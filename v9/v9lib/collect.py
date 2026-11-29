@@ -32,6 +32,7 @@ $V9_ROOT/paper/
                       incremental cost, Staged - dynamic sampling and dynamic sampling - Random / Alignment / SR
   x12_bench.tex       X12 public benchmarks of the update-275 snapshots (MATH cohorts: MATH-500, AIME 2024, AIME 2025,
                       AMC23; MBPP cohorts: HumanEval): arm means and Staged - Alignment, Staged - SR
+  x19_curves.tex/.dat, x20_rescore.tex, x21_holdwarmup.tex, x22_tau.tex   reviewer controls (v9lib/reviewer.py)
   x6_ledger.tex       appendix E.3 / Table 3 Cache: per cohort and seed per-refresh, incremental, cold-start
                       (prefix + cache) costs, cache cost; Llama times exclude restarted work
 A cell is a number only when every seed it needs was measured; otherwise it is \\pending{Xk}.
@@ -939,7 +940,7 @@ def collect():
     rec = read_json(tau_path())
     tau = rec["tau"]
     items = {}
-    for s in ("x1", "x2", "x3", "x4", "x5", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17"):
+    for s in ("x1", "x2", "x3", "x4", "x5", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x19", "x20", "x21"):
         try:
             items[s] = stages.PLANNERS[s]()
         except Exception as exc:  # noqa: BLE001 - one stage's planning error leaves its cells pending
@@ -967,6 +968,8 @@ def collect():
     x15, x15_tex = x15_tables(items["x15"])
     x16, x16_tex = x16_tables(x1, items["x16"])
     x18, x18_tex = x18_tables(x1, x16, x5_rows)
+    from . import reviewer
+    rev, rev_files = reviewer.write_all(tau, items, x1, x13)
     written = [write("p0_tau.tex", tau_table(rec)), write("x1_cohorts.tex", x1_tex),
                write("x1_cohorts.dat", x1_cohorts_dat(x1)), write("x1_seeds.tex", x1_seeds_tex(x1)),
                write("x1_cost.tex", x1_cost_tex(costs)), write("x2_budget.tex", x2_tex + x2x_tex),
@@ -979,6 +982,7 @@ def collect():
                write("x16_refresh.tex", x16_tex), write("x18_rule.tex", x18_tex),
                write_csv("x1_seeds.csv", x1_rows, ["cohort", "seed", "arm", "reward_fraction", "status", "reason"]),
                write_csv("x5_summary.csv", x5_rows, ["cohort", "seed", "update", "status", *X5_FIELDS, *X5_EXTRA, "reason"])]
+    written += rev_files
     atomic_write_json(paper_dir() / "x5_summary.json", {"per_seed": x5_rows, "seed_means": x5_summary})
     written.append(paper_dir() / "x5_summary.json")
     for old in ("x1_staged.tex", "x1_per_seed.csv", "tau_sweep.tex", "x5_summary.tex"):  # names before the checklist
@@ -986,7 +990,7 @@ def collect():
     blocked = {s: sorted({f"{i['cohort']}: {i['reason']}" for i in its if i["state"] in ("blocked", "failed")})
                for s, its in items.items()}
     results = {"generated_at": utc_now(), "tau": rec, "x1": x1, "x2": x2, "x2_extra": x2x,
-               "costs_gpu_seconds": {c: {str(k): v for k, v in r.items()} for c, r in costs.items()}, "x3": x3, "x4": x4, "x8": x8, "x9": x9, "x10": x10, "x11": x11, "x12": x12, "x13": x13, "x14": x14, "x15": x15, "x16": x16, "x18": x18,
+               "costs_gpu_seconds": {c: {str(k): v for k, v in r.items()} for c, r in costs.items()}, "x3": x3, "x4": x4, "x8": x8, "x9": x9, "x10": x10, "x11": x11, "x12": x12, "x13": x13, "x14": x14, "x15": x15, "x16": x16, "x18": x18, **rev,
                "x5": {"seed_means": x5_summary, "rows": len(x5_rows)}, "open_items": blocked,
                "units": "reward fractions in [0,1]; deltas in percentage points; costs in GPU-seconds unless named",
                "pending_rule": "a cell is pending until every seed it needs is measured; nothing is estimated"}

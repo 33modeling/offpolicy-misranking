@@ -54,8 +54,21 @@ X16_COHORTS = ("qwen_mbpp", "olmo_math", "qwen_math", "olmo_mbpp")
 X17_COHORTS = ("olmo_mbpp", "qwen_math", "qwen_mbpp")
 X17_UPDATES = (25, 50, 275)
 X18_THRESHOLD = 0.15
+# X19-X22 reviewer controls (paper repo v9/X19_X22_DESIGN.md): X19 held-out reward curves of the four X1 arms at every
+# retained snapshot; X20 the update-275 states re-scored with 32 responses from an independent generation stream;
+# X21 Random-hold until tau0 then SR (branch of the X8 Random-hold run); X22 (collect only) switch-time transfer
+# across cohorts, seed-bootstrap stability of the rule and multiplicity-adjusted switch-time contrasts.
+X19_COHORTS = ("olmo_math", "olmo_mbpp", "qwen_math", "qwen_mbpp")
+X19_ARMS = ("alignment", "sr", "staged", "random")
+X19_EVERY = 25
+X20_COHORTS = X19_COHORTS
+X20_RESPONSES = 32
+X20_SEED_PURPOSE = "reporting-evaluation-x20-r32"
+X21_COHORTS = ("olmo_math", "olmo_mbpp")
+X22_BOOTSTRAP = 2000
+X22_BOOTSTRAP_SEED = 20261129
 STAGES = ("freeze-tau", "x1", "x2", "x5", "x3", "x4", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
-          "x17", "collect")
+          "x17", "x21", "x19", "x20", "collect")
 
 
 def work():

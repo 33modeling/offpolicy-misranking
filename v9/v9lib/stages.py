@@ -1155,5 +1155,173 @@ def _x10_endpoint(cohort, c, b, loc, B, family, t, man, key, extra):
     return [item("x10", cohort, key + ".train", "done", **extra), ev]
 
 
+# ================================================================ X19 (held-out reward curves every 25 updates)
+def x19_items():
+    try:
+        tau = frozen_tau()
+    except Blocked as exc:
+        return [item("x19", c, "all", "blocked", str(exc)) for c in env.X19_COHORTS]
+    out = []
+    for cohort in env.X19_COHORTS:
+        try:
+            out += _x19_cohort(cohort, tau)
+        except Blocked as exc:
+            out.append(item("x19", cohort, "all", "blocked", str(exc)))
+    return out
+
+
+def _x19_cohort(cohort, tau):
+    """Final-split reward of every retained snapshot 50, 75, ..., 275 of the four X1 arms (evaluation only).
+    Alignment = V8 trajectory; SR = trajectory to 25 then the bank_sr_t025 branch; Staged = trajectory to tau then
+    the bank_sr_t{tau} branch; Random = trajectory to 25 then the X1 Random run (V9). A snapshot already evaluated
+    by V8 or V9 with the same spec is reused (same file name)."""
+    from switching import matrix as mx
+    from switching.cluster import ClusterLocator
+    loc = ensure_locator(cohort)
+    c = cfg(cohort)
+    root, src = v9c(cohort), v8c(cohort)
+    H, P = c["training"]["matched_update_endpoint"], c["training"]["prefix_updates"]
+    cl = ClusterLocator(root, c)
+    out = []
+    for seed in c["seeds"]["training"]:
+        try:
+            b = bank(cohort, seed)
+        except Exception as exc:  # noqa: BLE001
+            out.append(item("x19", cohort, f"s{seed}", "blocked", f"V8 bank unreadable: {exc}", seed=seed, late=True))
+            continue
+        if b.traj is None:
+            out.append(item("x19", cohort, f"s{seed}", "blocked", "waiting for V8 trajectory", seed=seed, late=True))
+            continue
+        rnd = None
+        try:
+            rnd = mx.train_task(c, role="v9_x1", seed=seed, method_id=RANDOM_METHOD, parent=cl.prefix(seed),
+                                horizon=H, stage="x1-random", interval=cl.interval)["run_id"]
+        except Exception:  # noqa: BLE001 - no prefix yet: the Random curve waits
+            pass
+        heads = {"alignment": (b.traj["run_id"], src, H), "sr": (b.traj["run_id"], src, P),
+                 "staged": (b.traj["run_id"], src, tau), "random": (b.traj["run_id"], src, P)}
+        tails = {"alignment": None, "sr": b.branches.get(("sr", P)), "staged": b.branches.get(("sr", tau)),
+                 "random": None if rnd is None else {"run_id": rnd, "root": "v9"}}
+        for arm in env.X19_ARMS:
+            head_rid, head_root, switch = heads[arm]
+            for u in range(P + env.X19_EVERY, H + 1, env.X19_EVERY):  # update P is the shared prefix state
+                key = f"s{seed}.{arm}.u{u:03d}"
+                if u <= switch:
+                    rid, r = head_rid, head_root
+                else:
+                    t = tails[arm]
+                    if t is None:
+                        out.append(item("x19", cohort, key + ".eval", "blocked", f"waiting for the {arm} run",
+                                        seed=seed, arm=arm, update=u, late=True))
+                        continue
+                    rid, r = t["run_id"], (root if t.get("root") == "v9" else src)
+                ev = eval_item("x19", cohort, r, rid, u, key + ".eval", loc=loc)
+                ev.update(seed=seed, arm=arm, update=u, run_id=rid, late=True)
+                out.append(ev)
+    return out
+
+
+# ================================================================ X20 (update-275 states re-scored with 32 responses)
+def x20_eval_task(cohort, out_root, run_id, update, *, loc=None):
+    """Same question set as eval-final, 32 responses per question and an independent generation stream
+    (seed purpose X20_SEED_PURPOSE): a second measurement of the same snapshot."""
+    import copy
+    from switching import matrix as mx
+    from .common import seed_bundle
+    c = copy.deepcopy(cfg(cohort))
+    c["evaluation"]["final"] = dict(c["evaluation"]["final"], responses=env.X20_RESPONSES,
+                                    seed_purpose=env.X20_SEED_PURPOSE)
+    man = mx.manifest(out_root, run_id)
+    if man is None:
+        raise Blocked(f"run {run_id} has no manifest under {out_root}")
+    tasks = mx.eval_tasks(c, seed_bundle(cohort, man["training_seed"], loc), out_root, [run_id], split="final",
+                          updates={update})
+    if not tasks:
+        raise Blocked(f"run {run_id} has no retained snapshot at update {update}")
+    t = tasks[0]
+    t["task_id"] = f"x20{t['task_id']}.{run_id.split('.')[-1][:6]}"
+    return t
+
+
+def x20_items():
+    """Every X1 update-275 snapshot of the bank cohorts (the evaluated snapshot of each X1 item), re-scored."""
+    from .common import eval_file_for
+    out = []
+    for it in x1_items():
+        if (it.get("cohort") not in env.X20_COHORTS or str(it["key"]).endswith(".train")
+                or it.get("arm") not in ("alignment", "sr", "staged", "random") or it.get("seed") is None):
+            continue
+        rid = it.get("run_id")
+        if rid is None or it["state"] != "done":
+            out.append(item("x20", it["cohort"], f"s{it['seed']}.{it['arm']}", "blocked",
+                            "waiting for the X1 update-275 snapshot", seed=it["seed"], arm=it["arm"], late=True))
+            continue
+        cohort = it["cohort"]
+        r = v9c(cohort) if (v9c(cohort) / "runs" / rid).is_dir() else v8c(cohort)
+        key = f"s{it['seed']}.{it['arm']}.r32.eval"
+        try:
+            t = x20_eval_task(cohort, r, rid, cfg(cohort)["training"]["matched_update_endpoint"])
+        except Blocked as exc:
+            out.append(item("x20", cohort, key, "blocked", str(exc), seed=it["seed"], arm=it["arm"], late=True))
+            continue
+        f = eval_file_for(cohort, t)
+        extra = dict(seed=it["seed"], arm=it["arm"], run_id=rid, base_eval_file=it.get("eval_file"), late=True)
+        if f is not None:
+            out.append(item("x20", cohort, key, "done", value=read_json(f)["reward_fraction"], eval_file=str(f), **extra))
+        else:
+            out.append(item("x20", cohort, key, "ready", task=t, **extra))
+    return out
+
+
+# ================================================================ X21 (Random-hold until tau0, then SR)
+def x21_items():
+    try:
+        tau = frozen_tau()
+    except Blocked as exc:
+        return [item("x21", c, "all", "blocked", str(exc)) for c in env.X21_COHORTS]
+    out = []
+    for cohort in env.X21_COHORTS:
+        try:
+            out += _x21_cohort(cohort, tau)
+        except Blocked as exc:
+            out.append(item("x21", cohort, "all", "blocked", str(exc)))
+    return out
+
+
+def _x21_cohort(cohort, tau):
+    """Random-hold (four uniformly drawn prompts kept for 25 updates, the X8 run) until tau, then SR to 275: an SR
+    branch (bank_sr_t{tau}) from the update-tau snapshot of the X8 Random-hold run of the same seed. It repeats a
+    batch like the Alignment phase of Staged but chooses it without scores."""
+    from switching import matrix as mx
+    from switching.cluster import ClusterLocator
+    loc = ensure_locator(cohort)
+    c = cfg(cohort)
+    root = v9c(cohort)
+    H = c["training"]["matched_update_endpoint"]
+    cl = ClusterLocator(root, c)
+    k = cl.interval
+    out = []
+    for seed in c["seeds"]["training"]:
+        key = f"s{seed}.randomhold_then_sr"
+        try:
+            prefix = cl.prefix(seed)
+        except Exception:  # noqa: BLE001
+            out.append(item("x21", cohort, key, "blocked", "waiting for the V8 prefix of this seed", seed=seed,
+                            arm="randomhold_then_sr"))
+            continue
+        hold = mx.train_task(c, role="v9_x8", seed=seed, method_id=f"uniform_hold{k:03d}", parent=prefix, horizon=H,
+                             stage="x8-hold", interval=k)
+        snap = mx.parent_from_snapshot(root, hold["run_id"], tau)
+        if snap is None:
+            out.append(item("x21", cohort, key, "blocked", f"waiting for the X8 Random-hold run to reach update {tau}",
+                            seed=seed, arm="randomhold_then_sr"))
+            continue
+        task = mx.train_task(c, role="v9_x21", seed=seed, method_id=f"bank_sr_t{tau:03d}", parent=snap, horizon=H,
+                             stage="x21-holdwarmup", interval=k)
+        out += _train_then_eval("x21", cohort, root, task, H, key, seed=seed, arm="randomhold_then_sr", loc=loc)
+    return out
+
+
 PLANNERS = {"x11": x11_items, "x12": x12_items, "x1": x1_items, "x2": x2_items, "x3": x3_items, "x4": x4_items, "x5": x5_items, "x8": x8_items,
-            "x9": x9_items, "x10": x10_items, "x13": x13_items, "x14": x14_items, "x15": x15_items, "x16": x16_items, "x17": x17_items}
+            "x9": x9_items, "x10": x10_items, "x13": x13_items, "x14": x14_items, "x15": x15_items, "x16": x16_items, "x17": x17_items,
+            "x19": x19_items, "x20": x20_items, "x21": x21_items}
