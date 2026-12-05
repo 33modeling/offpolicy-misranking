@@ -4,7 +4,8 @@
     sh scripts/v8_status.sh            # one snapshot of all four experiments (same as run_v8_nodes.sh status)
     sh scripts/v8_status.sh --watch    # refresh every 3 s until Ctrl-C (--watch 30 for 30 s)
 
-The screen, top to bottom: header and this node; time left per experiment and for all of them (KST clock, what
+The screen, top to bottom: the common top (scripts/status_box.py: title, LEFT/RUNNING/DONE/FAILED/WAITING box,
+one row per experiment) and this node; time left per experiment and for all of them (KST clock, what
 makes the range wide); per experiment the stage and "done N of M" per stage with how many are running / can start /
 restart by themselves / waiting / STOPPED; every unfinished task grouped by what happens next (running: where, how
 far, time left; waiting: the step it waits for); the seed x branch grid; live nodes and why idle ones are idle.
@@ -2305,6 +2306,47 @@ def side_note(model):
     return [note], warn
 
 
+def gpu_count(text):
+    """'0-3' -> 4, '0,1' -> 2; None when unknown ('?', 'a or b')."""
+    m = re.fullmatch(r'(\d+)-(\d+)', str(text or ''))
+    if m:
+        return int(m.group(2)) - int(m.group(1)) + 1
+    return len(str(text).split(',')) if re.fullmatch(r'\d+(,\d+)*', str(text or '')) else None
+
+
+def summary_top(models, nodes, now, path):
+    """Title, SUMMARY BOX and STAGE TABLE (one row per experiment). FAILED = STOPPED (needs you) + restart by
+    themselves; WAITING = can start + waiting. Counted from the same task_model() records as everything below."""
+    import status_box as box
+    bad = ('person', 'retrying')
+    rows, lows, highs, unknown = [], [], [], []
+    for m in models:
+        ts = m['tasks'] if m['started'] else []
+        _, _, lo, hi = time_left(m, now)
+        row = dict(name=m['label'], total=len(ts), done=sum(t['state'] == 'done' for t in ts),
+                   running=sum(t['state'] == 'running' for t in ts), failed=sum(t['state'] in bad for t in ts), lo=lo, hi=hi)
+        if not m['started']:
+            row['finish'] = 'not started'
+        elif row['done'] < row['total']:
+            (unknown.append(m['label']) if lo is None else (lows.append(lo), highs.append(hi)))
+        rows.append(row)
+    every = [t for m in models if m['started'] for t in m['tasks']]
+    c = box.counts(len(every), sum(t['state'] == 'done' for t in every), sum(t['state'] == 'running' for t in every),
+                   sum(t['state'] in bad for t in every))
+    lo = hi = None
+    if not unknown and lows:
+        lo, hi = max(lows), max(highs)   # the experiments run side by side
+    run = {(r['host'], str(r.get('gpus'))) for r in nodes if r['state'] == 'running'}
+    n_gpu = [gpu_count(g) for _, g in run]
+    ended = [t['row'].get('ended') for t in every if t['state'] == 'done' and t['row'] is not None]
+    ended = [e for e in ended if isinstance(e, (int, float)) and not isinstance(e, bool)]
+    return box.top('offpolicy-misranking V8', code_version(), now, rows, c, lo, hi,
+                   nodes=len({h for h, _ in run}), gpus=sum(n_gpu) if run and None not in n_gpu else None,
+                   start=f"sh scripts/run_v8_nodes.sh on every node", report='sh scripts/v8_export.sh',
+                   last_done=max(ended) if ended else None, color=COLOR, path=path,
+                   unknown_why=('no measured run yet for ' + ', '.join(unknown)) if unknown else 'no measured run yet')
+
+
 def _render_clean(bases, now, gpus, host, cohorts, width, all_nodes):
     models = [task_model(base, cohort, now) for base in bases for cohort in cohorts]
     started = [m for m in models if m['started']]
@@ -2322,12 +2364,10 @@ def _render_clean(bases, now, gpus, host, cohorts, width, all_nodes):
         if job and mine is None:
             mine = f"{tname(job, m)} ({m['label']}) · {progress_words(job)} · {left_words(job)}"
 
-    # header, as in srgc_live_status.render
-    stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now))
+    # common top (scripts/status_box.py, same in every repo): title, summary box, stage table; then this node
     gpu_line = ' '.join(f'{u}%' for i, u, _ in gpus) if gpus else 'unknown'
-    out = [paint(f"V8 status · {code_version()} · {stamp}", 'head'),
-           paint(', '.join(str(b) for b in bases), 'dim'),
-           f"this node ({host}): " + (paint(mine, 'run') if mine else 'no V8 task here') + f" · GPU {gpu_line}", '']
+    out = summary_top(models, nodes, now, ', '.join(str(b) for b in bases)) + [
+           '', f"this node ({host}): " + (paint(mine, 'run') if mine else 'no V8 task here') + f" · GPU {gpu_line}", '']
 
     # 1. time left: the first thing on the screen (user 11-16 '남은 시간도 모르겠어 얼마나 남은건지')
     out.append(paint(' time left', 'head'))

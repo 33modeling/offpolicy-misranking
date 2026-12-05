@@ -1,5 +1,15 @@
-V8 status · CODE · 2027-01-15 17:00:00
+offpolicy-misranking V8 status · code CODE · 2027-01-15 17:00 KST
 <root>
+┃ LEFT 134 of 181   RUNNING 13   DONE 47   FAILED 37   WAITING 84
+┃ finish 01-16 06:04–01-17 13:21 KST (in 14–45 h) · 13 nodes working
+
+ stage      done/total   running    left  failed   finish (KST)
+ OLMo MATH      47/181        13     134      37   01-16 06:04–01-17 13:21
+ OLMo MBPP         0/0         0       0       0   not started
+ Qwen MATH         0/0         0       0       0   not started
+ Qwen MBPP         0/0         0       0       0   not started
+ total          47/181        13     134      37   01-16 06:04–01-17 13:21
+
 this node (viewer): no V8 task here · GPU 97%
 
  time left

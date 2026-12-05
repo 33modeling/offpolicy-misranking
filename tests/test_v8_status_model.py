@@ -365,7 +365,7 @@ def golden_screen(tmp_path, stage):
                 (stage != "early" or not (qu.q / "plans" / "train.json").exists()):
             break
     text = status.render_clean([base], now=NOW, gpus=[("0", 97, 61000)], host="viewer", width=120)
-    text = re.sub(r"V8 status · \S+ · ", "V8 status · CODE · ", text).replace(str(base), "<root>")
+    text = re.sub(r"V8 status · code \S+ · ", "V8 status · code CODE · ", text).replace(str(base), "<root>")
     return text
 
 
@@ -378,6 +378,14 @@ def test_golden_screens(tmp_path):
             path.write_text(text)
         assert text == path.read_text(), stage
         assert "screen counts disagree" not in text
+        # common top (scripts/status_box.py): LEFT = RUNNING + FAILED + WAITING and the total row equals the box
+        lines = text.splitlines()
+        n = {k: int(v.replace(",", "")) for k, v in re.findall(r"(LEFT|RUNNING|DONE|FAILED|WAITING) ([\d,]+)", lines[2])}
+        total = int(re.search(r"LEFT [\d,]+ of ([\d,]+)", lines[2]).group(1).replace(",", ""))
+        assert n["LEFT"] == n["RUNNING"] + n["FAILED"] + n["WAITING"] == total - n["DONE"], lines[2]
+        row = next(ln for ln in lines if ln.startswith(" total")).split()
+        assert row[1:5] == [f"{n['DONE']}/{total}", str(n["RUNNING"]), str(n["LEFT"]), str(n["FAILED"])], row
+        assert "does not add up" not in text
 
 
 def test_screen_check_names_any_section_that_disagrees(tmp_path, monkeypatch):

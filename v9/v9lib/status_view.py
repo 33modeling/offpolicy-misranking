@@ -1,7 +1,7 @@
 """`sh v9/run.sh status`: one screen that says what V9 is doing, what is stuck and what to do.
 
 Read-only (the V9 locator copy written by the planners on first use aside). Sections:
-header (code commit, time, roots) -> tau -> totals -> running now -> FAILED (needs you) ->
+common top (scripts/status_box.py: title, LEFT/RUNNING/DONE/FAILED/WAITING box, stage table) -> this node -> tau -> totals -> running now -> FAILED (needs you) ->
 per stage and cohort done/total with the waiting reasons -> what a free node takes next -> result files.
 Nodes and "running" come from the heartbeat each worker rewrites every minute (.state/workers/, what it does
 now: working on a task, waiting and why, choosing); workers of older code without a heartbeat are read from their
@@ -425,6 +425,66 @@ def check_screen(by_stage, tasks, working_rows, counted):
     return broken
 
 
+def last_done_at():
+    """KST epoch of the newest finished V9 task (.state/done-times/), or None."""
+    d = env.v9_root() / ".state" / "done-times"
+    at = []
+    for p in sorted(d.glob("*.json")) if d.is_dir() else []:
+        try:
+            at.append(float(json.loads(p.read_text())["at"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return max(at) if at else None
+
+
+def n_work_nodes(working_rows):
+    return len({(w["host"], w["pid"]) for w in working_rows})
+
+
+def _box():
+    import sys
+    path = str(env.REPO / "scripts")
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    import status_box
+    return status_box
+
+
+def summary_top(by_stage, stages, tasks, working, times, n_work, now):
+    """Title, SUMMARY BOX and STAGE TABLE (scripts/status_box.py). FAILED = stopped (needs you) + restarts by itself."""
+    box = _box()
+    bad = ("failed", "retrying")
+    rows, lows, highs, unknown = [], [], [], []
+    for s in stages:
+        its = by_stage[s]
+        if not its:
+            continue
+        lo, hi, why = stage_eta(its, times, max(n_work, 1))
+        name = STAGE_TITLES[s].split(" ")[0]
+        label = STAGE_TITLES[s] if len(STAGE_TITLES[s]) <= 32 else STAGE_TITLES[s][:31] + "…"
+        rows.append(dict(name=label, total=len(its), done=sum(i["state"] == "done" for i in its),
+                         running=sum(i["state"] == "running" for i in its),
+                         failed=sum(i["state"] in bad for i in its), lo=lo, hi=hi))
+        if why != "finished":
+            if lo is None:
+                unknown.append(name)
+            else:
+                lows.append(lo); highs.append(hi)
+    # the box is counted from the task list itself, the table from the stages: check_table compares the two
+    c = box.counts(len(tasks), sum(i["state"] == "done" for i in tasks), sum(i["state"] == "running" for i in tasks),
+                   sum(i["state"] in bad for i in tasks))
+    lo = hi = None
+    if not unknown and lows:
+        lo, hi = sum(lows), sum(highs)
+    hosts = {i["run"].get("host") for i in working}
+    lines = box.top("offpolicy-misranking V9", code_commit(), now, rows, c, lo, hi, nodes=len(hosts),
+                    gpus=len(working) * int(os.environ.get("V9_NPROC", "4") or 4), start="sh v9/run.sh on every 4xH100 node",
+                    report="sh v9/run.sh collect", last_done=last_done_at(), color=COLOR,
+                    path=str(env.v9_root()),
+                    unknown_why=("no measured run yet for " + ", ".join(unknown)) if unknown else "no measured run yet")
+    return lines
+
+
 def render(plan, task_id, out=print, gpus=None):
     now = time.time()
     items, errors, running = collect_items(plan, task_id)
@@ -447,9 +507,10 @@ def render(plan, task_id, out=print, gpus=None):
     working_rows = [w for w in nodes if w.get("task_id")]
     times = done_times()
 
-    # header, as in V8 status
-    out(paint(f"V9 status · {code_commit()} · {datetime.now(KST).strftime('%Y-%m-%d %H:%M:%S')}", "head"))
-    out(paint(str(env.v9_root()), "dim"))
+    # common top (scripts/status_box.py, same in every repo): title, summary box, stage table
+    for line in summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now):
+        out(line)
+    out("")
     mine = [i for i in working if i["run"].get("host") == here]
     mine_text = ", ".join(f"{task_name(i)} ({STAGE_TITLES[i['stage']].split(' ')[0]})"
                           + (f" · {progress(i['run'])}" if progress(i["run"]) else "") for i in mine)

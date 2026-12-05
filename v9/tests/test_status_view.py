@@ -192,3 +192,30 @@ def test_ready_task_that_crashed_before_says_so(tmp_path, monkeypatch):
     assert "failed, restart by themselves (1):" in text
     assert "OLMo MATH s9.alignment.train: failed 1 time(s)" in text and "SIGSEGV" in text
     assert "1 restart by themselves" in text and "retry" in text
+
+
+def test_summary_box_and_stage_table_come_first_and_add_up(tmp_path, monkeypatch):
+    """Common status top (scripts/status_box.py): LEFT = RUNNING + FAILED + WAITING, the total row = the box."""
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    log = tmp_path / "worker.log"
+    log.write_text("[v9] start\nupdate 120/275 reward 0.41\n")
+    d = status_view.running_dir();d.mkdir(parents=True)
+    (d / "llama-s5.json").write_text(json.dumps(dict(task_id="llama-s5", host=socket.gethostname(), pid=os.getpid(),
+                                                     started_at=time.time() - 3700, log=str(log))))
+    lines = render(fake_plan("llama-s5")).splitlines()
+    assert lines[0].startswith("offpolicy-misranking V9 status · code ") and lines[0].endswith(" KST")
+    assert lines[2] == "┃ LEFT 5 of 6   RUNNING 1   DONE 1   FAILED 1   WAITING 3", lines[2]
+    assert lines[3].startswith("┃ finish unknown (") and lines[3].endswith("· 1 node, 4 GPUs working"), lines[3]
+    assert lines[5].split() == ["stage", "done/total", "running", "left", "failed", "finish", "(KST)"]
+    assert lines[6].startswith(" X1 Staged vs SR vs Alignment at…") and "1/6" in lines[6], lines[6]
+    total = next(ln for ln in lines if ln.startswith(" total"))
+    assert total.split()[1:5] == ["1/6", "1", "5", "1"], total
+    assert not any("does not add up" in ln for ln in lines)
+    assert lines.index("") < next(i for i, ln in enumerate(lines) if ln.startswith("this node ("))
+
+
+def test_summary_box_says_how_to_start_when_nothing_runs(tmp_path, monkeypatch):
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    lines = render(fake_plan("nobody")).splitlines()
+    assert lines[2] == "┃ LEFT 5 of 6   RUNNING 0   DONE 1   FAILED 1   WAITING 4"
+    assert lines[3] == "┃ no node is working · start: sh v9/run.sh on every 4xH100 node"
