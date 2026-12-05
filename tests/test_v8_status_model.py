@@ -399,7 +399,8 @@ def test_default_screen_is_short_and_ends_with_the_box(tmp_path):
     assert len(lines) <= 30, text
     assert lines[0].startswith("offpolicy-misranking V8 status · code ") and lines[-2].startswith("┃ LEFT ")
     assert lines[-2:] == full.splitlines()[-2:]
-    assert lines[-4].startswith(" total") and lines[-11].startswith(" nodes ") and "working" in lines[-11]
+    assert lines[-4].startswith(" total") and any(l.startswith(" nodes ") and "working" in l for l in lines)
+    assert any(l.startswith("   idle01 idle") for l in lines)   # what each node holds, under the nodes line
     assert lines[2].startswith(" needs attention (")
     for gone in ("this node (", " time left", " experiments", "running now", "cells:", "nodes: "):
         assert gone not in text, gone

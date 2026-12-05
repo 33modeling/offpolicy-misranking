@@ -2501,7 +2501,9 @@ def _render_clean(bases, now, gpus, host, cohorts, width, all_nodes, full=True):
     hosts = lambda *st: {r['host'] for r in nodes if r['state'] in st}
     screen = box.screen(details=out if full else (), attention=attention, problems=broken,
                         working=hosts('running'), idle=hosts('idle', 'busy', 'starting') - hosts('running'),
-                        silent=hosts('hung'), **top)
+                        silent=hosts('hung'), holding=[((t['row'] or {}).get('host'), m['label'], tname(t, m))
+                                                       for m in started for t in m['tasks'] if t['state'] == 'running'],
+                        **top)
     return '\n'.join(screen) + '\n'
 
 

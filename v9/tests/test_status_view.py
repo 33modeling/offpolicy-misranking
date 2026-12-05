@@ -212,7 +212,8 @@ def test_default_screen_ends_with_table_and_box_and_adds_up(tmp_path, monkeypatc
     assert total.split()[:5] == ["total", "1/6", "1", "5", "1"], total
     head = next(i for i, ln in enumerate(lines) if ln.startswith(" stage "))
     assert lines[head + 1].startswith(" X1 Staged vs SR vs Alignment at…") and "1/6" in lines[head + 1]
-    assert lines[head - 2] == " nodes 1 working"
+    assert lines[head - 3] == " nodes 1 working"
+    assert lines[head - 2] == "   n01 X1: Llama MATH s5.on.train"   # what each node holds
     att = lines.index(" needs attention (1 task)")
     assert lines[att + 1].startswith("   Llama MBPP s5.on.train · - · STOPPED · exit code 1"), lines[att + 1]
     text = "\n".join(lines)

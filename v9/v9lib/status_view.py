@@ -499,7 +499,9 @@ def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, count
     problems = [f"{s}: planning error: {why}" for s, why in errors]
     problems += [f"screen counts disagree: {b}" for b in check_screen(by_stage, tasks, working_rows, counted)]
     busy = {w["host"] for w in working}
-    return dict(attention=attention, problems=problems, working=busy,
+    holding = [(i["run"].get("host"), STAGE_TITLES[i["stage"]].split(" ")[0], task_name(i))
+               for i in tasks if i["state"] == "running"]
+    return dict(attention=attention, problems=problems, working=busy, holding=holding,
                 idle={w["host"] for w in nodes if not w.get("task_id")} - busy,
                 silent={i["stale"].get("host") for i in tasks if i.get("stale")})
 

@@ -215,20 +215,52 @@ def nodes_line(working, idle=(), silent=(), color=False):
     return ' ' + text if not q else paint(' ' + text, 'bad', color)
 
 
+def node_cells(holding, idle=(), width=None, color=False):
+    """What each node holds, packed into columns under the nodes line. holding: (node, stage, task name) per running
+    task. A node with one task shows `n03 X1: s3 SR100 training`; with more, `n03 X1 ×2, X5 ×1`; idle ones `n04 idle`."""
+    import shutil
+    from collections import Counter
+    width = width or max(80, min(shutil.get_terminal_size((120, 40)).columns, 200))
+    held = {}
+    for node, stage, name in holding:
+        held.setdefault(str(node or '?'), []).append((str(stage), str(name or '')))
+    key = lambda x: [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', x)]   # noqa: E731
+    cells = []
+    for n in sorted(held, key=key):
+        tasks = held[n]
+        if len(tasks) == 1:
+            cells.append((f"{n} {tasks[0][0]}" + (f": {tasks[0][1]}" if tasks[0][1] else ''), None))
+        else:
+            c = Counter(s for s, _ in tasks)
+            cells.append((f"{n} " + ', '.join(f"{s} ×{k}" for s, k in sorted(c.items(), key=lambda x: (-x[1], key(x[0])))), None))
+    cells += [(f"{n} idle", 'warn') for n in sorted(set(map(str, filter(None, idle))) - set(held), key=key)]
+    if not cells:
+        return []
+    cw = max(len(c) for c, _ in cells) + 3
+    per = max(1, (width - 3) // cw)
+    out = []
+    for i in range(0, len(cells), per):
+        row = cells[i:i + per]
+        text = [c if j == len(row) - 1 else f"{c:<{cw}}" for j, (c, _) in enumerate(row)]
+        out.append('   ' + ''.join(paint(t, st, color) if st else t for t, (_, st) in zip(text, row)))
+    return out
+
+
 def screen(repo, code, now, rows, box, lo=None, hi=None, gpus=None, start='', report='', last_done=None,
            color=False, path=None, unknown_why='no measured run yet', details=(), attention=(), problems=(),
-           working=(), idle=(), silent=()):
+           working=(), idle=(), silent=(), holding=()):
     """The whole screen, key numbers at the bottom: title, details (--full only), needs attention, nodes line,
     stage table, summary box (the last 2 lines)."""
     problems = list(problems) + [f"summary does not add up: {p}" for p in check_table(rows, box)]
     head = [paint(title(repo, code, now), 'bold', color)] + ([paint(path, 'dim', color)] if path else [])
     shown = table_rows(rows)
+    cells = [] if details else node_cells(holding, set(idle) - set(silent), color=color)   # --full lists every node
     fixed = len(head) + 4 + 1 + 2 + len(shown) + 2   # head, 4 blank lines, nodes line, table head/total, rows, box
     att = attention_lines(attention, problems, min(ATTENTION_MAX, SCREEN_LINES - fixed - 2 - len(problems)), color)
     out = head + list(details)
     if att:
         out += [''] + att
-    out += ['', nodes_line(working, idle, silent, color), '']
+    out += ['', nodes_line(working, idle, silent, color)] + cells + ['']
     out += table_lines(shown, dict(box, lo=lo, hi=hi), now, color)
     out += [''] + box_lines(box, now, lo, hi, len(set(filter(None, working))), gpus, start, report, last_done, color,
                             unknown_why)
