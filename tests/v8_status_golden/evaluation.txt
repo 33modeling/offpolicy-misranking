@@ -1,15 +1,5 @@
 offpolicy-misranking V8 status · code CODE · 2027-01-15 17:00 KST
 <root>
-┃ LEFT 53 of 102   RUNNING 17   DONE 49   FAILED 24   WAITING 12
-┃ finish 01-15 20:10–01-16 03:07 KST (in 4–11 h) · 17 nodes working
-
- stage      done/total   running    left  failed   finish (KST)
- OLMo MATH      49/102        17      53      24   01-15 20:10–01-16 03:07
- OLMo MBPP         0/0         0       0       0   not started
- Qwen MATH         0/0         0       0       0   not started
- Qwen MBPP         0/0         0       0       0   not started
- total          49/102        17      53      24   01-15 20:10–01-16 03:07
-
 this node (viewer): no V8 task here · GPU 97%
 
  time left
@@ -123,3 +113,21 @@ this node (viewer): no V8 task here · GPU 97%
    idle01  idle     idle although 27 tasks could start (GPU busy? see its console) · seen 67s ago
    44 tasks could run now (running + can start + will restart) on 19 live nodes → 25 more nodes would finish sooner
    (2 gone not shown; --all-nodes)
+
+ needs attention (24 tasks)
+   11× restarts by itself · exit 1 · h18 h19 h21 h29 h32 h36 h50 h64 +3
+   8× STOPPED · exit 1 · h13 h31 h37 h38 h71 h73 h80 h83
+   3× restarts by itself · was interrupted · h05 h44 h63
+   2× restarts by itself · its node stopped sending heartbeats · h25 h54
+
+ nodes 17 working · 2 idle (idle00, idle01)
+
+ stage      done/total   running    left  failed   finish (KST)
+ OLMo MATH      49/102        17      53      24   01-15 20:10–01-16 03:07
+ OLMo MBPP         0/0         0       0       0   not started
+ Qwen MATH         0/0         0       0       0   not started
+ Qwen MBPP         0/0         0       0       0   not started
+ total          49/102        17      53      24   01-15 20:10–01-16 03:07
+
+┃ LEFT 53 of 102   RUNNING 17   DONE 49   FAILED 24   WAITING 12
+┃ finish 01-15 20:10–01-16 03:07 KST (in 4–11 h) · 17 nodes working

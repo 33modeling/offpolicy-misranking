@@ -2,7 +2,7 @@
 # No arguments: reuse SRGC, verify this node and retry failed tasks with saved checkpoints.
 #   sh scripts/run_v8_nodes.sh            worker for this node (same command on every node)
 #   sh scripts/run_v8_nodes.sh --status   queue state of all four cohorts (read-only, JSON)
-#   sh scripts/run_v8_nodes.sh status     status table like `run_srgc.sh <dataset> status` (read-only;
+#   sh scripts/run_v8_nodes.sh status     short status: needs attention, nodes, stage table, box last (--full: all;
 #                                         add --watch to refresh). Same as sh scripts/v8_status.sh
 #   sh scripts/run_v8_nodes.sh stop       stop this node's worker (same as sh scripts/v8_stop.sh)
 #   cohort words: olmo_math|math, qwen_mbpp|mbpp, olmo_mbpp, qwen_math, all; mode words: run (default), status, stop
@@ -44,7 +44,7 @@ for arg in "$@"; do
         --gpus|--root|--python|--poll-seconds|--runner-root|--max-attempts|--retry-delay|--cohorts) VALUE_NEXT=1; set -- "$@" "$arg" ;;
         --watch) WATCH=--watch; WATCH_NEXT=1 ;;
         --watch=*) WATCH="--watch ${arg#--watch=}" ;;
-        --all-nodes|--simple|--classic) VIEW="$VIEW $arg" ;;
+        --all-nodes|--simple|--classic|--full) VIEW="$VIEW $arg" ;;
         -*) set -- "$@" "$arg" ;;
         olmo_math|math) [ -z "$COHORT" ] && COHORT=olmo_math || { usage; exit 2; } ;;
         qwen_mbpp|mbpp) [ -z "$COHORT" ] && COHORT=qwen_mbpp || { usage; exit 2; } ;;

@@ -1,5 +1,6 @@
-"""Common top of every `status` screen (user 12-05 '몇 개가 남았고 run 몇 개고 그게 제일 보기 쉽게', '양식 좀 맞춰서'):
-title line, SUMMARY BOX, STAGE TABLE. Same words, same order in every repo; the detail sections follow below.
+"""Common `status` screen of every repo (user 12-05 '몇 개가 남았고 run 몇 개고', '양식 좀 맞춰서', '쓸데없는 거 길게',
+'노드 50개씩', '하단에 핵심만'): title -> (--full only: detail sections) -> needs attention -> nodes line -> STAGE TABLE
+-> SUMMARY BOX as the last 2 lines. Default screen about 30 lines whatever the number of nodes/tasks.
 
     ┃ LEFT 312 of 1,664   RUNNING 24   DONE 1,352   FAILED 2   WAITING 286
     ┃ finish 12-06 03:10–05:40 KST (in 18–20 h) · 3 nodes, 24 GPUs working
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import math
+import re
 
 KST = timezone(timedelta(hours=9))
 STYLE = {'left': '1;33', 'running': '1;32', 'done': '32', 'failed': '1;31', 'dim': '2', 'bad': '1;31',
@@ -86,7 +88,7 @@ def box_lines(c, now, lo=None, hi=None, nodes=0, gpus=None, start='', report='',
     else:
         fin = (f"finish {when(lo, hi, now)} KST ({in_text(lo, hi)})" if lo is not None and hi is not None
                else f"finish unknown ({unknown_why})")
-        work = f"{nodes} node{'s' if nodes != 1 else ''}" + (f", {gpus} GPUs" if gpus else '') + " working"
+        work = f"{nodes} node{'s' if nodes != 1 else ''}" + (f", {num(gpus)} GPUs" if gpus else '') + " working"
         second = paint(f"{fin} · {work}", 'bold', color)
     return [first, f"{bar} {second}"]
 
@@ -138,16 +140,96 @@ def check_table(rows, box):
     return out
 
 
-def top(repo, code, now, rows, box, lo=None, hi=None, nodes=0, gpus=None, start='', report='', last_done=None,
-        total_finish=None, color=False, path=None, unknown_why='no measured run yet'):
-    """Title (+ dim path), box, blank line, stage table, red self-check lines: the common top of the screen."""
-    out = [paint(title(repo, code, now), 'bold', color)] + ([paint(path, 'dim', color)] if path else [])
-    out += box_lines(box, now, lo, hi, nodes, gpus, start, report, last_done, color, unknown_why)
-    out.append('')
-    total = dict(box, lo=lo, hi=hi)
-    if total_finish:
-        total['finish'] = total_finish
-    out += table_lines(rows, total, now, color)
-    for p in check_table(rows, box):
-        out.append(paint(f" ✗ summary does not add up: {p} (report this; the work itself is not changed)", 'bad', color))
+def table_rows(rows):
+    """Finished stages folded into one row when there are two or more (display only; sums unchanged)."""
+    done = [r for r in rows if r['total'] and r['done'] == r['total']]
+    if len(done) < 2:
+        return rows
+    fold = dict(name=f"finished ({len(done)} stages)", finish='done',
+                **{k: sum(r[k] for r in done) for k in ('total', 'done', 'running', 'failed')})
+    return [fold] + [r for r in rows if r not in done]
+
+
+# ---- Default screen (REVISIONS 1-3, user 12-05 '쓸데없는 거 길게', '노드 50개씩', '하단에 핵심만'):
+# title -> (--full: every detail section) -> needs attention -> nodes line -> stage table -> summary box LAST.
+# Nothing per task or per node on the default screen; it stays about 30 lines whatever the number of nodes/tasks.
+ATTENTION_MAX, NAMES_MAX, ERROR_CHARS, SCREEN_LINES = 10, 8, 100, 30
+
+
+def clip(text, n=ERROR_CHARS):
+    text = ' '.join(str(text or '').split())
+    return text if len(text) <= n else text[:n - 1] + '…'
+
+
+def error_core(text):
+    """The error itself without attempt counts ('failed 2 of 3 so far (X)', '… · last error: X' -> X)."""
+    text = ' '.join(str(text or '').split())
+    for pat in (r'last(?: error)?: (.+)$', r'^failure \d+/\d+, (.+)$', r'^failed \d+ of \d+ so far \((.+)\)$'):
+        m = re.search(pat, text)
+        if m:
+            return m.group(1)
+    return text or 'no error recorded'
+
+
+def names(hosts):
+    hosts = sorted({h for h in hosts if h}, key=lambda h: [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', h)])
+    return ' '.join(hosts[:NAMES_MAX]) + (f" +{len(hosts) - NAMES_MAX}" if len(hosts) > NAMES_MAX else '')
+
+
+def attention_lines(rows, problems=(), limit=ATTENTION_MAX, color=False):
+    """rows: (task id, node, kind, error) of failed / stopped / hung tasks; identical errors become one line
+    `12× kind · error · n03 n05 …`. problems: red lines for real problems (counts disagree). [] when nothing."""
+    groups = {}
+    for tid, node, kind, err in rows:
+        groups.setdefault((kind, clip(error_core(err))), []).append((tid, node))
+    order = sorted(groups.items(), key=lambda kv: -len(kv[1]))
+    out = []
+    for (kind, err), got in order:
+        if len(got) == 1:
+            tid, node = got[0]
+            out.append(f"   {tid} · {node or '-'} · {kind} · {err}")
+        else:
+            where = names(n for _, n in got)
+            out.append(f"   {len(got)}× {kind} · {err}" + (f" · {where}" if where else ''))
+    limit = max(1, limit)
+    if len(out) > limit:
+        rest = sum(len(g) for _, g in order[limit:])
+        out = out[:limit] + [f"   +{len(order) - limit} more ({rest} tasks) · status --full"]
+    lines = [paint(line, 'failed', color) for line in out] + \
+            [paint(f"   ✗ {clip(p, 150)}", 'bad', color) for p in problems]
+    if not lines:
+        return []
+    return [paint(f" needs attention ({len(rows)} task{'s' if len(rows) != 1 else ''}"
+                  + (f", {len(problems)} problem{'s' if len(problems) != 1 else ''}" if problems else '') + ")", 'bad', color)] + lines
+
+
+def nodes_line(working, idle=(), silent=(), color=False):
+    """`nodes 50 working · 3 idle (n12, n31, n47) · 1 silent >30 min (n08)` (host names; names only when not working)."""
+    w, i, q = set(filter(None, working)), set(filter(None, idle)), set(filter(None, silent))
+    i -= w | q
+    text = f"nodes {len(w)} working"
+    if i:
+        text += f" · {len(i)} idle ({names(i).replace(' ', ', ').replace(', +', ' +')})"
+    if q:
+        text += f" · {len(q)} silent >30 min ({names(q).replace(' ', ', ').replace(', +', ' +')})"
+    return ' ' + text if not q else paint(' ' + text, 'bad', color)
+
+
+def screen(repo, code, now, rows, box, lo=None, hi=None, gpus=None, start='', report='', last_done=None,
+           color=False, path=None, unknown_why='no measured run yet', details=(), attention=(), problems=(),
+           working=(), idle=(), silent=()):
+    """The whole screen, key numbers at the bottom: title, details (--full only), needs attention, nodes line,
+    stage table, summary box (the last 2 lines)."""
+    problems = list(problems) + [f"summary does not add up: {p}" for p in check_table(rows, box)]
+    head = [paint(title(repo, code, now), 'bold', color)] + ([paint(path, 'dim', color)] if path else [])
+    shown = table_rows(rows)
+    fixed = len(head) + 4 + 1 + 2 + len(shown) + 2   # head, 4 blank lines, nodes line, table head/total, rows, box
+    att = attention_lines(attention, problems, min(ATTENTION_MAX, SCREEN_LINES - fixed - 2 - len(problems)), color)
+    out = head + list(details)
+    if att:
+        out += [''] + att
+    out += ['', nodes_line(working, idle, silent, color), '']
+    out += table_lines(shown, dict(box, lo=lo, hi=hi), now, color)
+    out += [''] + box_lines(box, now, lo, hi, len(set(filter(None, working))), gpus, start, report, last_done, color,
+                            unknown_why)
     return out

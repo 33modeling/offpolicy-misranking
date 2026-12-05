@@ -26,9 +26,10 @@ def fake_plan(running_tid):
     return plan
 
 
-def render(plan):
+def render(plan, full=True):
+    """--full screen (detail sections); full=False is the default `status` screen."""
     lines = []
-    status_view.render(plan, lambda t: t["run_id"], out=lines.append)
+    status_view.render(plan, lambda t: t["run_id"], out=lines.append, full=full)
     return "\n".join(lines)
 
 
@@ -194,28 +195,74 @@ def test_ready_task_that_crashed_before_says_so(tmp_path, monkeypatch):
     assert "1 restart by themselves" in text and "retry" in text
 
 
-def test_summary_box_and_stage_table_come_first_and_add_up(tmp_path, monkeypatch):
-    """Common status top (scripts/status_box.py): LEFT = RUNNING + FAILED + WAITING, the total row = the box."""
+def test_default_screen_ends_with_table_and_box_and_adds_up(tmp_path, monkeypatch):
+    """Default screen (REVISIONS 1-3): title, needs attention, nodes line, stage table, box as the last 2 lines."""
     monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
     log = tmp_path / "worker.log"
     log.write_text("[v9] start\nupdate 120/275 reward 0.41\n")
     d = status_view.running_dir();d.mkdir(parents=True)
-    (d / "llama-s5.json").write_text(json.dumps(dict(task_id="llama-s5", host=socket.gethostname(), pid=os.getpid(),
+    (d / "llama-s5.json").write_text(json.dumps(dict(task_id="llama-s5", host="n01", pid=os.getpid(),
                                                      started_at=time.time() - 3700, log=str(log))))
-    lines = render(fake_plan("llama-s5")).splitlines()
+    lines = render(fake_plan("llama-s5"), full=False).splitlines()
     assert lines[0].startswith("offpolicy-misranking V9 status · code ") and lines[0].endswith(" KST")
-    assert lines[2] == "┃ LEFT 5 of 6   RUNNING 1   DONE 1   FAILED 1   WAITING 3", lines[2]
-    assert lines[3].startswith("┃ finish unknown (") and lines[3].endswith("· 1 node, 4 GPUs working"), lines[3]
-    assert lines[5].split() == ["stage", "done/total", "running", "left", "failed", "finish", "(KST)"]
-    assert lines[6].startswith(" X1 Staged vs SR vs Alignment at…") and "1/6" in lines[6], lines[6]
-    total = next(ln for ln in lines if ln.startswith(" total"))
-    assert total.split()[1:5] == ["1/6", "1", "5", "1"], total
-    assert not any("does not add up" in ln for ln in lines)
-    assert lines.index("") < next(i for i, ln in enumerate(lines) if ln.startswith("this node ("))
+    assert lines[-2] == "┃ LEFT 5 of 6   RUNNING 1   DONE 1   FAILED 1   WAITING 3", lines[-2]
+    assert lines[-1].startswith("┃ finish unknown (") and lines[-1].endswith("· 1 node, 4 GPUs working"), lines[-1]
+    assert lines[-3] == ""
+    total = lines[-4]
+    assert total.split()[:5] == ["total", "1/6", "1", "5", "1"], total
+    head = next(i for i, ln in enumerate(lines) if ln.startswith(" stage "))
+    assert lines[head + 1].startswith(" X1 Staged vs SR vs Alignment at…") and "1/6" in lines[head + 1]
+    assert lines[head - 2] == " nodes 1 working"
+    att = lines.index(" needs attention (1 task)")
+    assert lines[att + 1].startswith("   Llama MBPP s5.on.train · - · STOPPED · exit code 1"), lines[att + 1]
+    text = "\n".join(lines)
+    for gone in ("this node (", " time left", "running now", "by seed and arm", "nodes: ", "does not add up"):
+        assert gone not in text, gone
+    full = render(fake_plan("llama-s5")).splitlines()
+    assert full[-2:-1] == lines[-2:-1] and "running now (1):" in "\n".join(full) and full[2].startswith("this node (")
 
 
-def test_summary_box_says_how_to_start_when_nothing_runs(tmp_path, monkeypatch):
+def test_default_screen_says_how_to_start_when_nothing_runs(tmp_path, monkeypatch):
     monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
-    lines = render(fake_plan("nobody")).splitlines()
-    assert lines[2] == "┃ LEFT 5 of 6   RUNNING 0   DONE 1   FAILED 1   WAITING 4"
-    assert lines[3] == "┃ no node is working · start: sh v9/run.sh on every 4xH100 node"
+    lines = render(fake_plan("nobody"), full=False).splitlines()
+    assert lines[-2] == "┃ LEFT 5 of 6   RUNNING 0   DONE 1   FAILED 1   WAITING 4"
+    assert lines[-1] == "┃ no node is working · start: sh v9/run.sh on every 4xH100 node"
+
+
+def test_default_screen_stays_short_with_50_nodes_and_400_tasks(tmp_path, monkeypatch):
+    """REVISION 2: 50 nodes x 8 running tasks, 30 failures with 3 errors -> one nodes line, grouped errors, <= 30 lines."""
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    beats = tmp_path / "v9" / ".state" / "workers";beats.mkdir(parents=True)
+    log = tmp_path / "w.log";log.write_text("update 10/275\n")
+    now = time.time()
+    for n in range(1, 54):
+        for k in range(8 if n <= 50 else 1):
+            tid = f"t{n:02d}-{k}"
+            rec = dict(host=f"n{n:02d}", pid=1000 + k, at=now, state="working" if n <= 50 else "waiting", log=str(log),
+                       doing="waiting for V8 results")
+            if n <= 50:
+                rec.update(task_id=tid, stage="x1", cohort="olmo_math", task_started=now - 600)
+            (beats / f"n{n:02d}-{k}.json").write_text(json.dumps(rec))
+    errors = ["exit code 1", "CUDA out of memory", "SIGSEGV in nccl"]
+
+    def plan(stage):
+        if stage == "freeze-tau":
+            return [item("freeze-tau", "olmo_math", "tau", "done", "tau=75")]
+        if stage not in ("x1", "x2", "x3"):
+            return []
+        out = []
+        if stage == "x1":
+            out += [item("x1", "olmo_math", f"s{n}.k{k}", "ready", task={"run_id": f"t{n:02d}-{k}"})
+                    for n in range(1, 51) for k in range(8)]
+            out += [item("x1", "qwen_math", f"s{j}.staged", "failed", f"failed 2 times, no more automatic retries · "
+                         f"last error: {errors[j % 3]}") for j in range(30)]
+        out += [item(stage, "llama_math", f"s{j}.on", "done") for j in range(20)]
+        out += [item(stage, "llama_mbpp", f"s{j}.on", "blocked", "waiting for V8 eval-final") for j in range(10)]
+        return out
+    lines = render(plan, full=False).splitlines()
+    assert len(lines) <= 30, "\n".join(lines)
+    assert lines[-2] == "┃ LEFT 460 of 520   RUNNING 400   DONE 60   FAILED 30   WAITING 30", lines[-2]
+    assert lines[-1].endswith("· 50 nodes, 1,600 GPUs working"), lines[-1]
+    assert " nodes 50 working · 3 idle (n51, n52, n53)" in lines
+    assert "   10× STOPPED · exit code 1" in lines and "   10× STOPPED · CUDA out of memory" in lines
+    assert not any("s5.k3" in ln for ln in lines)   # no per-task running list

@@ -306,7 +306,8 @@ def test_every_view_prints_the_same_numbers(tmp_path, monkeypatch):
     rnd = random.Random(7)
     base = tmp_path / "v8"
     random_queue(base, rnd)
-    views = {style: status.render([base], now=NOW, gpus=[], host="viewer", style=style) for style in ("clean", "simple", "srgc")}
+    views = {style: status.render([base], now=NOW, gpus=[], host="viewer", style=style, full=True)
+             for style in ("clean", "simple", "srgc")}
     assert len(set(views.values())) == 1
     row = table_row(views["clean"])
     model = status.task_model(base, "olmo_math", NOW)
@@ -378,14 +379,31 @@ def test_golden_screens(tmp_path):
             path.write_text(text)
         assert text == path.read_text(), stage
         assert "screen counts disagree" not in text
-        # common top (scripts/status_box.py): LEFT = RUNNING + FAILED + WAITING and the total row equals the box
+        # common screen (scripts/status_box.py): box last, LEFT = RUNNING + FAILED + WAITING, total row = box
         lines = text.splitlines()
-        n = {k: int(v.replace(",", "")) for k, v in re.findall(r"(LEFT|RUNNING|DONE|FAILED|WAITING) ([\d,]+)", lines[2])}
-        total = int(re.search(r"LEFT [\d,]+ of ([\d,]+)", lines[2]).group(1).replace(",", ""))
-        assert n["LEFT"] == n["RUNNING"] + n["FAILED"] + n["WAITING"] == total - n["DONE"], lines[2]
-        row = next(ln for ln in lines if ln.startswith(" total")).split()
+        n = {k: int(v.replace(",", "")) for k, v in re.findall(r"(LEFT|RUNNING|DONE|FAILED|WAITING) ([\d,]+)", lines[-2])}
+        total = int(re.search(r"LEFT [\d,]+ of ([\d,]+)", lines[-2]).group(1).replace(",", ""))
+        assert n["LEFT"] == n["RUNNING"] + n["FAILED"] + n["WAITING"] == total - n["DONE"], lines[-2]
+        row = lines[-4].split()
         assert row[1:5] == [f"{n['DONE']}/{total}", str(n["RUNNING"]), str(n["LEFT"]), str(n["FAILED"])], row
         assert "does not add up" not in text
+
+
+def test_default_screen_is_short_and_ends_with_the_box(tmp_path):
+    """Default `status` (REVISIONS 1-3): title, needs attention (grouped errors), one nodes line, stage table, box last."""
+    golden_screen(tmp_path, "extension")
+    base = tmp_path / "extension" / "v8"
+    full = status.render_clean([base], now=NOW, gpus=[], host="viewer", width=120)
+    text = status.render([base], now=NOW, gpus=[], host="viewer")
+    lines = text.splitlines()
+    assert len(lines) <= 30, text
+    assert lines[0].startswith("offpolicy-misranking V8 status · code ") and lines[-2].startswith("┃ LEFT ")
+    assert lines[-2:] == full.splitlines()[-2:]
+    assert lines[-4].startswith(" total") and lines[-11].startswith(" nodes ") and "working" in lines[-11]
+    assert lines[2].startswith(" needs attention (")
+    for gone in ("this node (", " time left", " experiments", "running now", "cells:", "nodes: "):
+        assert gone not in text, gone
+    assert "does not add up" not in text and "screen counts disagree" not in text
 
 
 def test_screen_check_names_any_section_that_disagrees(tmp_path, monkeypatch):

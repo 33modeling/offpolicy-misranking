@@ -450,7 +450,7 @@ def _box():
     return status_box
 
 
-def summary_top(by_stage, stages, tasks, working, times, n_work, now):
+def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True):
     """Title, SUMMARY BOX and STAGE TABLE (scripts/status_box.py). FAILED = stopped (needs you) + restarts by itself."""
     box = _box()
     bad = ("failed", "retrying")
@@ -476,16 +476,36 @@ def summary_top(by_stage, stages, tasks, working, times, n_work, now):
     lo = hi = None
     if not unknown and lows:
         lo, hi = sum(lows), sum(highs)
-    hosts = {i["run"].get("host") for i in working}
-    lines = box.top("offpolicy-misranking V9", code_commit(), now, rows, c, lo, hi, nodes=len(hosts),
-                    gpus=len(working) * int(os.environ.get("V9_NPROC", "4") or 4), start="sh v9/run.sh on every 4xH100 node",
-                    report="sh v9/run.sh collect", last_done=last_done_at(), color=COLOR,
-                    path=str(env.v9_root()),
-                    unknown_why=("no measured run yet for " + ", ".join(unknown)) if unknown else "no measured run yet")
-    return lines
+    return dict(repo="offpolicy-misranking V9", code=code_commit(), now=now, rows=rows, box=c, lo=lo, hi=hi,
+                gpus=len(working) * int(os.environ.get("V9_NPROC", "4") or 4), start="sh v9/run.sh on every 4xH100 node",
+                report="sh v9/run.sh collect", last_done=last_done_at(), color=COLOR,
+                path=str(env.v9_root()) if full else None,
+                unknown_why=("no measured run yet for " + ", ".join(unknown)) if unknown else "no measured run yet")
 
 
-def render(plan, task_id, out=print, gpus=None):
+def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted):
+    """Needs attention (failed, stopped, hung), real problems and the nodes line's host sets (status_box.screen)."""
+    bad = sorted((i for i in tasks if i["state"] in ("failed", "retrying")), key=lambda i: i["state"] != "failed")
+    attention = [(task_name(i), (i.get("stale") or {}).get("host"),
+                  "restarts by itself" if i["state"] == "retrying" else "STOPPED", i.get("reason") or "")
+                 for i in bad]
+    attention += [(task_name(i), i["stale"].get("host"), "hung", "no output > 30 min (a free node takes it again)")
+                  for i in tasks if i.get("stale") and i["state"] not in ("failed", "retrying")]
+    working = working_rows
+    if gpus and not any(u >= 10 for u in gpus):
+        attention += [(task_name(i), here, "hung", "no output > 30 min and this node's GPUs are idle")
+                      for s in by_stage.values() for i in s
+                      if i["state"] == "running" and i["run"].get("host") == here and i["run"].get("quiet", 0) > STALE_SECONDS]
+    problems = [f"{s}: planning error: {why}" for s, why in errors]
+    problems += [f"screen counts disagree: {b}" for b in check_screen(by_stage, tasks, working_rows, counted)]
+    busy = {w["host"] for w in working}
+    return dict(attention=attention, problems=problems, working=busy,
+                idle={w["host"] for w in nodes if not w.get("task_id")} - busy,
+                silent={i["stale"].get("host") for i in tasks if i.get("stale")})
+
+
+def render(plan, task_id, out=print, gpus=None, full=False):
+    """Default: the short screen (title, box, stage table, needs attention, running, red lines). full: everything."""
     now = time.time()
     items, errors, running = collect_items(plan, task_id)
     for i in items:   # V8 rule: a task the worker restarts by itself is not drawn as a dead end
@@ -507,10 +527,10 @@ def render(plan, task_id, out=print, gpus=None):
     working_rows = [w for w in nodes if w.get("task_id")]
     times = done_times()
 
-    # common top (scripts/status_box.py, same in every repo): title, summary box, stage table
-    for line in summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now):
-        out(line)
-    out("")
+    # REVISION 3 (user '하단에 핵심만'): title, (--full) details, needs attention, nodes line, stage table, box last
+    final, details = out, []
+    out = details.append
+    top = summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now, full)
     mine = [i for i in working if i["run"].get("host") == here]
     mine_text = ", ".join(f"{task_name(i)} ({STAGE_TITLES[i['stage']].split(' ')[0]})"
                           + (f" · {progress(i['run'])}" if progress(i["run"]) else "") for i in mine)
@@ -723,17 +743,10 @@ def render(plan, task_id, out=print, gpus=None):
         out("   no V9 worker is live" + (f" · {n_ready} tasks could start now" if n_ready else "")
             + " — command on every 4xH100 node: `sh v9/run.sh`")
 
-    # invariants and this node's idle GPUs
-    broken = check_screen(by_stage, tasks, working_rows, counted)
-    if broken:
-        out(paint(f" ✗ screen counts disagree ({len(broken)}): report this; the work itself is not changed", "bad"))
-        for line in broken[:8]:
-            out(paint(f"   {line}", "bad"))
-    if gpus and not any(u >= 10 for u in gpus):
-        for i in mine:
-            if i["run"].get("quiet", 0) > STALE_SECONDS:
-                out(paint(f" WARNING {task_name(i)}: no output for {span(i['run']['quiet'])} and this node's GPUs are "
-                          f"idle (log: {i['run'].get('log')})", "bad"))
+    # invariants: read back in --full against the drawn counts, in the default screen against the stages
+    parts = bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted if full else {})
+    for line in _box().screen(details=details if full else (), **top, **parts):
+        final(line)
 
 
 def main(plan, task_id, argv=()):
@@ -743,6 +756,8 @@ def main(plan, task_id, argv=()):
     ap = argparse.ArgumentParser(prog="sh v9/run.sh status")
     ap.add_argument("--watch", nargs="?", const=3.0, type=float, default=None, metavar="SECONDS",
                     help="refresh every SECONDS (default 3) until Ctrl-C")
+    ap.add_argument("--full", action="store_true", help="every section (time left, experiments, waiting reasons, "
+                    "grids, nodes); default: title, box, stage table, needs attention, running")
     args = ap.parse_args(list(argv))
     global COLOR
     COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
@@ -751,14 +766,14 @@ def main(plan, task_id, argv=()):
         import shutil
         WIDTH = max(80, min(shutil.get_terminal_size((120, 40)).columns, 160))
     if args.watch is None:
-        render(plan, task_id)
+        render(plan, task_id, full=args.full)
         return 0
     try:
         while True:
             lines = []
-            render(plan, task_id, out=lines.append)
-            sys.stdout.write("\033[H\033[2J\033[3J" + "\n".join(lines) +
-                             f"\n\n(refresh every {int(args.watch)}s · Ctrl-C to stop)\n")
+            render(plan, task_id, out=lines.append, full=args.full)
+            sys.stdout.write("\033[H\033[2J\033[3J" + f"(refresh every {int(args.watch)}s · Ctrl-C to stop)\n"
+                             + "\n".join(lines) + "\n")   # the box stays the last line
             sys.stdout.flush()
             time.sleep(max(1.0, args.watch))
     except KeyboardInterrupt:

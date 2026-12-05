@@ -991,7 +991,7 @@ def code_version():
         return 'unknown code'
 
 
-def render_clean(bases, now=None, gpus=None, host=None, cohorts=COHORTS, width=None, all_nodes=False):
+def render_clean(bases, now=None, gpus=None, host=None, cohorts=COHORTS, width=None, all_nodes=False, full=True):
     import shutil
     now = time.time() if now is None else now
     host = host or socket.gethostname()
@@ -1000,7 +1000,7 @@ def render_clean(bases, now=None, gpus=None, host=None, cohorts=COHORTS, width=N
     global _COLLECT_CACHE
     _COLLECT_CACHE = {}
     try:
-        return _render_clean(bases, now, gpus, host, cohorts, width, all_nodes)
+        return _render_clean(bases, now, gpus, host, cohorts, width, all_nodes, full)
     finally:
         _COLLECT_CACHE = None
 
@@ -2340,14 +2340,14 @@ def summary_top(models, nodes, now, path):
     n_gpu = [gpu_count(g) for _, g in run]
     ended = [t['row'].get('ended') for t in every if t['state'] == 'done' and t['row'] is not None]
     ended = [e for e in ended if isinstance(e, (int, float)) and not isinstance(e, bool)]
-    return box.top('offpolicy-misranking V8', code_version(), now, rows, c, lo, hi,
-                   nodes=len({h for h, _ in run}), gpus=sum(n_gpu) if run and None not in n_gpu else None,
-                   start=f"sh scripts/run_v8_nodes.sh on every node", report='sh scripts/v8_export.sh',
-                   last_done=max(ended) if ended else None, color=COLOR, path=path,
-                   unknown_why=('no measured run yet for ' + ', '.join(unknown)) if unknown else 'no measured run yet')
+    return dict(repo='offpolicy-misranking V8', code=code_version(), now=now, rows=rows, box=c, lo=lo, hi=hi,
+                gpus=sum(n_gpu) if run and None not in n_gpu else None,
+                start="sh scripts/run_v8_nodes.sh on every node", report='sh scripts/v8_export.sh',
+                last_done=max(ended) if ended else None, color=COLOR, path=path,
+                unknown_why=('no measured run yet for ' + ', '.join(unknown)) if unknown else 'no measured run yet')
 
 
-def _render_clean(bases, now, gpus, host, cohorts, width, all_nodes):
+def _render_clean(bases, now, gpus, host, cohorts, width, all_nodes, full=True):
     models = [task_model(base, cohort, now) for base in bases for cohort in cohorts]
     started = [m for m in models if m['started']]
     models_by = {(m['base'], m['cohort']): m for m in started}
@@ -2366,8 +2366,8 @@ def _render_clean(bases, now, gpus, host, cohorts, width, all_nodes):
 
     # common top (scripts/status_box.py, same in every repo): title, summary box, stage table; then this node
     gpu_line = ' '.join(f'{u}%' for i, u, _ in gpus) if gpus else 'unknown'
-    out = summary_top(models, nodes, now, ', '.join(str(b) for b in bases)) + [
-           '', f"this node ({host}): " + (paint(mine, 'run') if mine else 'no V8 task here') + f" · GPU {gpu_line}", '']
+    top = summary_top(models, nodes, now, ', '.join(str(b) for b in bases) if full else None)
+    out = [f"this node ({host}): " + (paint(mine, 'run') if mine else 'no V8 task here') + f" · GPU {gpu_line}", '']
 
     # 1. time left: the first thing on the screen (user 11-16 '남은 시간도 모르겠어 얼마나 남은건지')
     out.append(paint(' time left', 'head'))
@@ -2489,15 +2489,28 @@ def _render_clean(bases, now, gpus, host, cohorts, width, all_nodes):
                 out.append(paint(clip(f" WARNING {m['label']} {tname(t, m)}: no log or progress record for "
                                       f"{age_text(r['activity_age'])} and this node's GPUs are idle (stack dumps: "
                                       f"{Path(m['base']) / m['cohort'] / '.multi-node' / 'stacks'})", width), 'bad'))
-    return '\n'.join(out) + '\n'
+    # REVISION 3 (user '하단에 핵심만'): title, (--full) details, needs attention, nodes line, stage table, box last
+    import status_box as box
+    bad = [(m, t) for m in started for t in m['tasks'] if t['state'] in ('person', 'retrying')]
+    attention = [(f"{m['label']} {tname(t, m)}", (t['row'] or {}).get('host'),
+                  'STOPPED' if t['state'] == 'person' else 'restarts by itself',
+                  person_words(t['why']) if t['state'] == 'person' else retry_words(t['why'])) for m, t in bad]
+    attention += [(f"{m['label']} {tname(t, m)}", t['row'].get('host'), 'hung', 'no log or progress record > 30 min')
+                  for m in started for t in m['tasks'] if t['state'] == 'running' and t['row'] is not None
+                  and (t['row'].get('activity_age') or 0) > 1800]
+    hosts = lambda *st: {r['host'] for r in nodes if r['state'] in st}
+    screen = box.screen(details=out if full else (), attention=attention, problems=broken,
+                        working=hosts('running'), idle=hosts('idle', 'busy', 'starting') - hosts('running'),
+                        silent=hosts('hung'), **top)
+    return '\n'.join(screen) + '\n'
 
 
-def render(bases, now=None, gpus=None, host=None, cohorts=COHORTS, style='clean', all_nodes=False):
+def render(bases, now=None, gpus=None, host=None, cohorts=COHORTS, style='clean', all_nodes=False, full=False):
     """The one V8 status screen. --simple / --classic used to print two more layouts that counted tasks their own
     way (user 11-16 'status가 정보가 하나도 안맞는다고 여러개가 있는데'); every style is now this screen."""
     now = time.time() if now is None else now
     host = host or socket.gethostname()
-    return render_clean(bases, now=now, gpus=gpus, host=host, cohorts=cohorts, all_nodes=all_nodes)
+    return render_clean(bases, now=now, gpus=gpus, host=host, cohorts=cohorts, all_nodes=all_nodes, full=full)
 
 
 def main(argv=None):
@@ -2511,6 +2524,8 @@ def main(argv=None):
     parser.add_argument('--simple', action='store_true', help='same screen (kept so old commands still work)')
     parser.add_argument('--classic', action='store_true', help='same screen (kept so old commands still work)')
     parser.add_argument('--all-nodes', action='store_true', help='also list gone and finished workers')
+    parser.add_argument('--full', action='store_true', help='every section (time left, experiments, unfinished tasks, '
+                        'grids, nodes); default: needs attention, nodes line, stage table, summary box')
     parser.add_argument('--watch', nargs='?', const=3.0, type=float, default=None, metavar='SECONDS',
                         help='refresh every SECONDS (default 3) until Ctrl-C')
     args = parser.parse_args(argv)
@@ -2519,11 +2534,12 @@ def main(argv=None):
     # An explicit V8_ROOT wins; otherwise the roots of this node's running V8 processes, else the default.
     bases = [Path(os.environ['V8_ROOT'])] if os.environ.get('V8_ROOT') else (active_roots() or [root(os.environ)])
     if args.watch is None:
-        sys.stdout.write(render(bases, cohorts=tuple(args.cohort or COHORTS), all_nodes=args.all_nodes))
+        sys.stdout.write(render(bases, cohorts=tuple(args.cohort or COHORTS), all_nodes=args.all_nodes, full=args.full))
         return 0
     try:
         while True:
-            sys.stdout.write('\033[H\033[2J\033[3J' + render(bases, cohorts=tuple(args.cohort or COHORTS), all_nodes=args.all_nodes) + f"\n(refresh every {int(args.watch)}s · Ctrl-C to stop)\n")
+            sys.stdout.write('\033[H\033[2J\033[3J' + f"(refresh every {int(args.watch)}s · Ctrl-C to stop)\n" +
+                             render(bases, cohorts=tuple(args.cohort or COHORTS), all_nodes=args.all_nodes, full=args.full))
             sys.stdout.flush()
             time.sleep(max(1.0, args.watch))
     except KeyboardInterrupt:
