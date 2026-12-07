@@ -11,7 +11,7 @@ started. The launcher uses torchrun only when the user runs a worker command.
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager
 import errno
 import fcntl
 import hashlib
@@ -31,8 +31,7 @@ import time
 import uuid
 
 SCHEMA = 1
-DISPATCH_POLICY = 'retain-ready-offer-control-until-sequential-claim-v34'
-COHORT_ORDER = 'complete-one-cohort-before-next-v1'
+DISPATCH_POLICY = 'native-crash-retry-other-host-v25'
 EVAL_NATIVE_RECOVERY = 'evaluation-sigsegv-recovery-v1'
 NODE_NATIVE_FAILURE_LIMIT = 2
 # A task that died of a native signal (SIGSEGV etc.) is retried from its last checkpoint on a host where it has
@@ -58,21 +57,7 @@ def digest(value):
 
 
 def read(path):
-    try:return json.loads(Path(path).read_text())
-    except json.JSONDecodeError as exc:
-        error=json.JSONDecodeError(f'{path}: {exc.msg}',exc.doc,exc.pos)
-        error.filename=str(path)
-        raise error from exc
-
-
-def metadata_error_path(error):
-    if getattr(error,'filename',None):return str(error.filename)
-    trace=error.__traceback__;found=None
-    while trace is not None:
-        value=trace.tb_frame.f_locals.get('path')
-        if isinstance(value,(str,Path)) and Path(value).suffix in ('.json','.jsonl'):found=str(value)
-        trace=trace.tb_next
-    return found
+    return json.loads(Path(path).read_text())
 
 
 def atomic(path, value):
@@ -84,28 +69,6 @@ def atomic(path, value):
         os.replace(temporary,path)
     finally:
         if temporary.exists():temporary.unlink()
-
-
-class WorkerStatus:
-    """Diagnostic receipts only: scheduler activity is never training progress."""
-    def __init__(self,base,worker,controller):
-        self.path=Path(base)/'.v8-worker-status'/(digest(worker)+'.json')
-        self.worker=worker;self.controller=controller;self.last=None;self.written=-float('inf');self.since=time.time()
-
-    def publish(self,state,cohort,reason,**details):
-        now=time.time();signature=(state,cohort,reason)
-        if signature!=self.last:self.since=now
-        elif time.monotonic()-self.written<15:return
-        self.last=signature;self.written=time.monotonic()
-        record=dict(schema=1,worker=self.worker,pid=os.getpid(),launch_id=os.environ.get('V8_LAUNCH_ID'),
-                    controller_sha256=self.controller,at=now,since=self.since,state=state,cohort=cohort,
-                    reason=reason,**details)
-        try:atomic(self.path,record)
-        except OSError as exc:print(f'[V8 STATUS ERROR] cannot save worker diagnosis: {exc}',flush=True)
-        counts=' '.join(f'{k}={details[k]}' for k in ('phase','kind','method','seed','ready','leased','native_busy','dependencies','failed') if k in details)
-        stamp=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(now))
-        print(f'[V8 STATUS] {stamp} node={self.worker} state={state} experiment={cohort or "-"} '
-              f'{reason}; {counts} same_state={now-self.since:.0f}s',flush=True)
 
 
 class Lock:
@@ -182,25 +145,6 @@ def counted_failures(job):
     return count
 
 
-def misclassified_stops(job):
-    """Recognize the old whole-history SIGSEGV check; retain every original field."""
-    prior_native=False;corrected=[]
-    for attempt in job.get('attempts',[]):
-        native=fatal_native_failure(dict(attempts=[attempt]))
-        if (prior_native and not native and attempt.get('id') and attempt.get('outcome')=='failed'
-                and attempt.get('exit_code')==75 and not attempt.get('output_validation_error')
-                and not (attempt.get('child_failure') or {}).get('failures')
-                and str(attempt.get('error','')).startswith('task exit=75; output verified=')):
-            corrected.append(attempt['id'])
-        prior_native=prior_native or bool(native)
-    return corrected
-
-
-def budget_attempts(job,attempts):
-    ignored=set(misclassified_stops(job))
-    return [a for a in attempts if a.get('id') not in ignored]
-
-
 def retry_budget_failures(job):
     """Lifetime task faults, except the single user-requested native evaluation replay.
 
@@ -209,8 +153,8 @@ def retry_budget_failures(job):
     Native crashes count once per host (v25): relaunches on one crashing node are one node fault.
     """
     recovery=evaluation_recovery_attempts(job)
-    if recovery is not None:return counted_failures(dict(attempts=budget_attempts(job,recovery)))
-    attempts=budget_attempts(job,[a for a in job.get('attempts',[]) if isinstance(a,dict)])
+    if recovery is not None:return counted_failures(dict(attempts=recovery))
+    attempts=[a for a in job.get('attempts',[]) if isinstance(a,dict)]
     other=[a for a in attempts if not fatal_native_failure(dict(attempts=[a]))]
     return counted_failures(dict(attempts=other))+native_crash_count(job)
 
@@ -280,7 +224,7 @@ def native_failure_blocks(job,place=None):
     replay=evaluation_recovery_attempts(job)
     if replay is None:return native_crash_count(job)>=TASK_NATIVE_HOST_LIMIT
     # A replay crash, including one mislabelled as an interruption, never buys more work.
-    return bool(fatal_native_failure(dict(attempts=replay))) or counted_failures(dict(attempts=budget_attempts(job,replay)))>=1
+    return bool(fatal_native_failure(dict(attempts=replay))) or counted_failures(dict(attempts=replay))>=1
 
 
 def fatal_native_failure(job):
@@ -325,64 +269,11 @@ def node_native_hold(pool,runtime):
     if not path.exists():return None
     row=read(path)
     if row.get('identity')!=node_native_identity(pool,runtime):raise NodeFailure('Node native-fault identity differs')
-    if getattr(pool,'readmitted',False):
-        if len(row.get('failures',[]))<=pool.readmit_fault_baseline:return None
-        return 'A new native crash followed successful GPU re-admission; stop this node instead of repeating recovery'
     if len(row.get('failures',[]))>=NODE_NATIVE_FAILURE_LIMIT:
         return (f'This GPU set recorded {len(row["failures"])} native crashes for this cohort/controller; '
                 f'no further tasks on this GPU set. Other nodes/cohorts and saved checkpoints are retained. '
                 f'Original evidence: {path}; underlying native cause remains unconfirmed')
     return None
-
-
-def recheck_crashed_node(pool,runtime,device_fds,worker,diagnostic):
-    """One fresh verified admission after a native fault; never renew task failure budgets."""
-    if not hasattr(runtime,'fresh_admission'):return
-    identity=node_native_identity(pool,runtime)
-    path=pool.root/'node-native-reentry'/(digest(identity)+'.json')
-    faults=node_native_path(pool,runtime)
-    count=len(read(faults).get('failures',[])) if faults.exists() else 0
-    previous=read(path) if path.exists() else None
-    if previous and previous.get('state')=='passed' and previous.get('fault_count')==count:
-        receipt=Path(previous['receipt'])
-        if receipt.is_file() and hashlib.sha256(receipt.read_bytes()).hexdigest()==previous['receipt_sha256']:
-            pool.readmitted=True;pool.readmit_fault_baseline=count;return
-    if previous and previous.get('state')=='passed' and previous.get('fault_count')!=count:
-        raise NodeFailure('A new native crash followed verified re-admission; stop repeated recovery; evidence: '+str(path))
-    needed=count>=NODE_NATIVE_FAILURE_LIMIT
-    for source in pool.root.glob('jobs/*.json'):
-        job=read(source)
-        if job.get('state')!='done' and crashed_here(job,pool.place()) and not native_failure_blocks(job) and not pool.retry_limit_reached(job):
-            needed=True;break
-    if not needed:return
-    if previous and previous.get('state')=='passed':
-        raise NodeFailure('A new native crash followed verified re-admission; stop repeated recovery; evidence: '+str(path))
-    history=list((previous or {}).get('attempts',[]))
-    if previous and not history:history=[dict(state=previous.get('state'),at=previous.get('at'))]
-    if len(history)>=2:raise NodeFailure('GPU/NCCL re-admission reached its two-probe limit; evidence: '+str(path))
-    lease=Lock(path.with_suffix('.lock'))
-    if not lease.acquire():raise NodeFailure('GPU re-admission is already in progress on this GPU set')
-    try:
-        if (read(path) if path.exists() else None)!=previous:raise NodeFailure('GPU re-admission record changed on another worker')
-        if read(pool.root/'binding.json')!=pool.binding:raise BindingMismatch('Queue identity changed before GPU re-admission')
-        history.append(dict(state='checking',worker=worker,at=time.time()))
-        record=dict(schema=1,identity=identity,state='checking',worker=worker,at=time.time(),fault_count=count,attempts=history)
-        atomic(path,record)
-        diagnostic.publish('CHECKING',pool.binding['cohort'],'rechecking four-GPU NCCL after a native crash; no task claimed')
-        try:
-            result=runtime.fresh_admission(device_fds)
-            receipt=Path(result['receipt']);checked=read(receipt)
-            if checked.get('state')!='passed':raise NodeFailure('Fresh GPU/NCCL admission did not pass')
-            if read(pool.root/'binding.json')!=pool.binding:raise BindingMismatch('Queue identity changed during GPU re-admission')
-            record.update(state='passed',receipt=str(receipt),receipt_sha256=hashlib.sha256(receipt.read_bytes()).hexdigest(),completed_at=time.time())
-            record['attempts'][-1].update(state='passed',completed_at=record['completed_at'])
-            atomic(path,record);pool.readmitted=True;pool.readmit_fault_baseline=count
-            diagnostic.publish('RECOVERED',pool.binding['cohort'],'fresh four-GPU NCCL admission passed; existing task failure caps retained')
-        except Exception as exc:
-            record.update(state='failed',error=f'{type(exc).__name__}: {exc}',completed_at=time.time());atomic(path,record)
-            record['attempts'][-1].update(state='failed',error=record['error']);atomic(path,record)
-            raise NodeFailure('GPU re-admission failed; no training task was claimed: '+str(exc)) from exc
-    finally:lease.close()
 
 
 def aggregate_task_failure(failure):
@@ -670,24 +561,6 @@ class Pool:
         """Task restarts admitted on this node; keep the existing shared retry marker."""
         return self.automatic_retry or self.retry_failed or bool((state or {}).get('retry_failed_requested_at'))
 
-    def metadata_wait(self,error):
-        """Only a known append-only file may be transient, for at most 30 unchanged seconds."""
-        path=metadata_error_path(error)
-        active=bool(self.held_leases())
-        detail=f'file={path or "unidentified"}; {error}'
-        if not active:raise ValueError('Invalid run metadata with no active writer; '+detail) from error
-        if not path or Path(path).suffix!='.jsonl':
-            raise ValueError('Invalid fixed JSON; an unrelated running task cannot repair it; '+detail) from error
-        try:Path(path).stat();signature=(path,error.lineno)
-        except OSError:raise ValueError('Unreadable append-only metadata; '+detail) from error
-        now=time.monotonic();previous=getattr(self,'metadata_error_wait',None)
-        if previous is None or previous[0]!=signature:self.metadata_error_wait=(signature,now)
-        elif now-previous[1]>=30:
-            raise ValueError('The same JSONL line has remained invalid for 30 seconds despite a live lease; '+detail) from error
-        self.observation=dict(checked_at=time.time(),phase=self.queue_state()['phase'],metadata_error=detail,
-                              metadata_wait_seconds=now-self.metadata_error_wait[1])
-        return 'waiting',None
-
     def place(self):
         return (getattr(self,'host',None) or socket.gethostname(),tuple(str(g) for g in getattr(self,'gpus',()) or ()))
 
@@ -699,8 +572,7 @@ class Pool:
         """One immediate retry by default; repeated faults stay excluded across joins."""
         receipt=job.get('evaluation_native_recovery')
         if receipt and receipt.get('binding_sha256')!=digest(self.binding):return False
-        place=None if getattr(self,'readmitted',False) else self.place()
-        if native_failure_blocks(job,place) or self.retry_limit_reached(job):return False
+        if native_failure_blocks(job,self.place()) or self.retry_limit_reached(job):return False
         if job.get('state')=='interrupted' and job.get('resume_not_before'):
             return self.retry_delay<=0 or (time.time() if now is None else now)>=job['resume_not_before']
         if job.get('state')!='failed':return True
@@ -800,20 +672,6 @@ class Pool:
         state_path=self.root/'state.json'
         if not state_path.exists():atomic(state_path,dict(phase='prepare',failure=None,actions=[],failure_history=[]))
         state=read(state_path)
-        for job_path in self.root.glob('jobs/*.json'):
-            job=read(job_path);corrected=misclassified_stops(job)
-            if not corrected or (job.get('stop_accounting_correction') or {}).get('attempts')==corrected:continue
-            lease=Lock(self.root/'leases'/(job_path.stem+'.lock'))
-            if not lease.acquire():continue
-            try:
-                job=read(job_path);corrected=misclassified_stops(job)
-                if not corrected:continue
-                job['stop_accounting_correction']=dict(policy=DISPATCH_POLICY,attempts=corrected,worker=worker,at=time.time(),
-                    reason='exit75 after an older native crash was incorrectly counted as a new failure; raw attempts retained')
-                atomic(job_path,job)
-                print(f'[v8] REFUNDED_EXIT75 {job_path.stem}: {len(corrected)} old stop(s) were miscounted; '
-                      'original failures, attempts and checkpoints retained',flush=True)
-            finally:lease.close()
         failure=state.get('failure')
         # Original SRGC keeps a failed task separate from independent ready work.
         # Older V8 finish() promoted any single task exit into a cohort-wide stop.
@@ -979,8 +837,7 @@ class Pool:
         state=self.queue_state()
         if not getattr(runtime,'primary_results_first',False):return state
         order=state.get('execution_order') or {};updated=False
-        scope=([self.binding['cohort']] if getattr(runtime,'sequential_cohorts',()) else
-               list(dict.fromkeys([*order.get('cohorts',[]),*getattr(runtime,'primary_cohort_scope',(self.binding['cohort'],))])))
+        scope=list(dict.fromkeys([*order.get('cohorts',[]),*getattr(runtime,'primary_cohort_scope',(self.binding['cohort'],))]))
         if getattr(runtime,'streaming_ready_tasks',False):
             if order.get('policy')!=CONCURRENT_ORDER or order.get('cohorts')!=scope:
                 state.setdefault('actions',[]).append(dict(action='enable_ready_checkpoint_parallel_work',
@@ -1035,7 +892,6 @@ class Pool:
                 if state.get('extension_waiting_for')!=blocked:
                     state['extension_waiting_for']=blocked;atomic(self.root/'state.json',state)
                     print(f'[{worker}] {self.binding["cohort"]}: extension deferred; matched-step results pending: '+', '.join(blocked),flush=True)
-                self.observation=dict(checked_at=time.time(),phase=phase,extension_waiting_for=blocked)
                 return 'waiting',None
             if state.pop('extension_waiting_for',None):atomic(self.root/'state.json',state)
         base_error=None;deferred_base=(getattr(runtime,'streaming_ready_tasks',False) and phase in ('extension','evaluation')
@@ -1054,8 +910,16 @@ class Pool:
                 tasks,sealed=runtime.plan(phase)
                 if sealed and (tasks or phase=='extension'):
                     atomic(cached,dict(tasks=tasks,sealed=True,**({'planner':CORRECTED_PLANNER} if corrected else {})))
-        except json.JSONDecodeError as exc:
-            return self.metadata_wait(exc)
+        except json.JSONDecodeError:
+            # Only incomplete append-only metadata with an active writer is
+            # transient. Broken completed metadata must fail visibly.
+            active=False
+            for path in self.root.glob('jobs/*.json'):
+                probe=Lock(self.root/'leases'/(path.stem+'.lock'))
+                if not probe.acquire():active=True
+                probe.close()
+            if active:return 'waiting',None
+            raise ValueError('Invalid run metadata with no active writer')
         except ValueError as exc:
             if not getattr(runtime,'streaming_ready_tasks',False) or phase not in ('extension','evaluation','primary_evaluation'):raise
             tasks,sealed=[],False;base_error=f'{type(exc).__name__}: {exc}'
@@ -1068,8 +932,9 @@ class Pool:
         side_keys=set();side_budget=None;side_rule=None
         if getattr(runtime,'streaming_ready_tasks',False):
             try:side=runtime.side_tasks()
-            except json.JSONDecodeError as exc:
-                return self.metadata_wait(exc)
+            except json.JSONDecodeError:
+                if self.held_leases():return 'waiting',None
+                raise
             summary={k:v for k,v in side.items() if k!='tasks'}
             if state.get('ready_side_work')!=summary:
                 state['ready_side_work']=summary;atomic(self.root/'state.json',state)
@@ -1080,7 +945,6 @@ class Pool:
                 if not side_budget and (item['phase']=='extension' or not side_rule):
                     raise ValueError('Ready side work has no frozen budget or precommitted evaluation rule')
                 side_keys.add(self.register(item['task'],item['phase']))
-        self.metadata_error_wait=None
         jobs=[];side_rule_record=read(self.root/'budget-rule.json') if side_rule else None
         for path in sorted(self.root.glob('jobs/*.json')):
             job=read(path)
@@ -1095,18 +959,13 @@ class Pool:
             if (job['phase']==job_phase and (not (phase=='primary_evaluation' or deferred_base or base_error) or path.stem in selected)) or path.stem in side_keys:
                 jobs.append((path,job))
         if not jobs and phase!='extension':
-            if deferred_base or base_error:
-                self.observation=dict(checked_at=time.time(),phase=phase,ready=0,leased=0,native_busy=0,
-                                      dependencies=0,failed=0,planning_error=base_error,
-                                      deferred_budget=deferred_base)
-                return 'waiting',None
+            if deferred_base or base_error:return 'waiting',None
             raise ValueError('No tasks produced for '+phase+'; refusing to declare an empty experiment complete')
         pending=[];all_done=True;active=False;failed=[];later=False
-        leased=native_count=dependencies=0
         for path,job in jobs:
             lease=Lock(self.root/'leases'/(path.stem+'.lock'))
             if not lease.acquire():
-                all_done=False;active=True;leased+=1;continue
+                all_done=False;active=True;continue
             try:
                 native_busy=runtime.native_busy(job['task'])
                 active=active or native_busy
@@ -1117,7 +976,7 @@ class Pool:
                     continue
                 all_done=False
                 if job['state']=='done':raise ValueError('Previously completed output disappeared or became inconsistent: '+path.stem)
-                if native_busy:active=True;native_count+=1;continue
+                if native_busy:active=True;continue
                 if (native_failure_blocks(job) or self.retry_limit_reached(job)) and job['state']!='failed':
                     # Old controllers may have reset a failed job to pending/running.
                     # Only migrate it after its lease/native lock is free and outputs
@@ -1126,14 +985,9 @@ class Pool:
                 if not self.retryable(job,state=state):
                     if job['state']=='failed':failed.append(path.stem)
                     later=later or self.retry_later(job,state);continue
-                if not runtime.ready(job['task']):dependencies+=1;continue
+                if not runtime.ready(job['task']):continue
                 pending.append((path,job))
             finally:lease.close()
-        self.observation=dict(checked_at=time.time(),phase=phase,ready=len(pending),leased=leased,
-                              native_busy=native_count,dependencies=dependencies,failed=len(failed),
-                              recovery_wait=later,planning_error=base_error,deferred_budget=deferred_base,
-                              planning_errors=(state.get('ready_side_work') or {}).get('planning_errors'),
-                              unsealed_plan=all_done and not sealed)
         if aggregate and (all_done or active or later or pending):
             # Only validated completed/active/eligible work invalidates an old
             # aggregate exhaustion record. Input/setup failures never reach here.
@@ -1258,8 +1112,7 @@ class Pool:
             attempt.update(outcome='interrupted',termination=termination,
                            error='Forced process termination; origin unconfirmed; resume from last saved checkpoint')
             job.update(state='interrupted',resume_not_before=time.time()+self.retry_delay)
-        elif (rc==75 or stop.is_set()) and not fatal_native_failure(dict(attempts=[attempt])):
-            attempt['outcome']='interrupted';job['state']='interrupted'
+        elif (rc==75 or stop.is_set()) and not fatal_native_failure(job):attempt['outcome']='interrupted';job['state']='interrupted'
         else:
             attempt.update(outcome='failed',error=f'task exit={rc}; output verified={done}'+
                            (f"; {attempt['output_validation_error']}" if attempt.get('output_validation_error') else ''))
@@ -1410,16 +1263,13 @@ def record_worker_retirement(pairs,worker,reason,faults=()):
 
 class TaskScan:
     """One original actor's metadata scan, holding only its own cohort control lease."""
-    def __init__(self,pool,runtime,worker,stop,fd,*,verify=False,retry=False,retain_offer=False):
-        self.offer_control=os.fdopen(os.dup(fd),'rb');self.finished=threading.Event();self.result=None;self.error=None
-        self.cancelled=threading.Event()
+    def __init__(self,pool,runtime,worker,stop,fd,*,verify=False,retry=False):
+        held=os.dup(fd);self.finished=threading.Event();self.result=None;self.error=None
         self.started=self.reported=time.monotonic();self.kind='node verification' if verify else 'task inspection'
         def scan():
             try:
                 if verify:
-                    runtime.verify_node()
-                    if self.cancelled.is_set() or stop.is_set():raise NodeFailure('node verification cancelled before queue initialization')
-                    pool.initialize(retry=retry,worker=worker,recover=pool.controller_sha256)
+                    runtime.verify_node();pool.initialize(retry=retry,worker=worker,recover=pool.controller_sha256)
                     self.result=('verified',None)
                 else:self.result=pool.tick(runtime,worker,stop,claim=False,offer=True)
             except BaseException as exc:
@@ -1429,73 +1279,24 @@ class TaskScan:
                 if not verify and not stop.is_set() and not isinstance(exc,(BindingMismatch,*NODE_LOCAL)):
                     try:pool.fail(f'{type(exc).__name__}: {exc}')
                     except Exception as record_error:self.error=record_error
-            finally:
-                if not (retain_offer and self.error is None and self.result and self.result[0]=='ready'
-                        and not self.cancelled.is_set() and not stop.is_set()):self.offer_control.close()
-                self.finished.set()
+            finally:os.close(held);self.finished.set()
         self.thread=threading.Thread(target=scan,name='v8-scan-'+pool.binding.get('cohort','unknown'),daemon=True)
         try:self.thread.start()
-        except BaseException:self.offer_control.close();raise
-
-
-def unfinished_cohort(pairs,order,*,check_leases=True):
-    """Read shared completion, never infer it from no offers, progress %, or a failed job.
-
-    Called again under the dispatch lock before every claim. Missing/unreadable state
-    blocks the sequence; a complete queue with a live task lease still owns its turn.
-    """
-    base=pairs[0][0].root.parent.parent
-    pools={pool.binding['cohort']:pool for pool,_ in pairs}
-    for name in order:
-        queue=base/name/'.multi-node'
-        try:state=read(queue/'state.json')
-        except FileNotFoundError:return name
-        if state.get('phase')!='complete' or state.get('failure'):return name
-        # Probe existing lease files only; do not create a missing cohort queue.
-        if not check_leases:continue  # admission probes are serialized by the dispatch lock
-        pool=pools.get(name)
-        if pool is not None:
-            if pool.held_leases():return name
-        else:
-            for path in queue.glob('leases/*.lock'):
-                lease=Lock(path)
-                try:
-                    if not lease.acquire():return name
-                finally:lease.close()
-    return None
+        except BaseException:os.close(held);raise
 
 
 def worker_loop_many(pairs,worker,stop,*,poll=3,device_fds=(),retry=False,gpu_gate=None,
-                     max_attempts=MAX_ATTEMPTS,retry_delay=RETRY_DELAY,automatic_retry=True,cohort_order=()):
-    # Only finished inspection leases enter this stack. A still-running scan
-    # keeps its own lease until its thread exits, even during worker retirement.
-    with ExitStack() as offer_cleanup:
-        return _worker_loop_many(pairs,worker,stop,poll=poll,device_fds=device_fds,retry=retry,gpu_gate=gpu_gate,
-            max_attempts=max_attempts,retry_delay=retry_delay,automatic_retry=automatic_retry,
-            cohort_order=cohort_order,offer_cleanup=offer_cleanup)
-
-
-def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
-                     max_attempts,retry_delay,automatic_retry,cohort_order,offer_cleanup):
-    """Schedule within cohort_order; an empty order retains archival fair dispatch."""
+                     max_attempts=MAX_ATTEMPTS,retry_delay=RETRY_DELAY,automatic_retry=True):
+    """Original actors prepare independently; serialize lease-count comparison and task claim."""
     if not pairs:raise ValueError('At least one cohort is required')
     if stop.is_set():return 75
     initialized=set();terminal={};offers={};scans={};last_report=0;reasons={};busy_report=0;setup_report=0
-    shared_failures=set();recovery_checked={};claim_contention_since={};exit_recheck_started={};node_rechecks=set();control_waits={};offer_controls={}
-    def discard_offer(i):
-        offers.pop(i,None)
-        owned=offer_controls.pop(i,None)
-        if owned is not None:owned.close()
+    shared_failures=set();recovery_checked={};claim_contention_since={};exit_recheck_started={}
     cursor=int(digest(worker)[:8],16)%len(pairs)
     roots=[p.root.parent.parent if p.root.name=='.multi-node' else p.root.parent for p,_ in pairs]
     dispatch_lock=Path(os.path.commonpath([str(p.resolve()) for p in roots]))/'.v8-dispatch.lock'
     controller_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    diagnostic=WorkerStatus(dispatch_lock.parent,worker,controller_sha256)
-    cohort_order=tuple(cohort_order)
-    sequence_report=None
     for pool,runtime in pairs:
-        runtime.sequential_cohorts=cohort_order
-        if cohort_order:runtime.primary_cohort_scope=(pool.binding['cohort'],)
         if getattr(runtime,'primary_results_first',False) and not getattr(runtime,'primary_cohort_scope',None):
             runtime.primary_cohort_scope=tuple(p.binding['cohort'] for p,_ in pairs)
         pool.retry_failed=retry;pool.max_attempts=max_attempts;pool.retry_delay=retry_delay
@@ -1510,7 +1311,6 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
     def cohort(pool):
         return pool.binding.get('cohort','?')
     def give_up(index,pool,kind,exc):
-        discard_offer(index)
         shared_failures.discard(index)  # node/source faults need fresh admission, not automatic rejoining
         terminal[index]='failed';reasons[cohort(pool)]=f'{type(exc).__name__}: {exc}'
         print(f'[{worker}] {cohort(pool)}: {kind} failed: {type(exc).__name__}: {exc}',flush=True)
@@ -1521,8 +1321,7 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                   'failed and the other nodes continue. Fix this node (message above), then start the same command '
                   'here again.',flush=True)
         else:
-            following='later cohorts remain queued' if cohort_order else 'the other cohort continues'
-            print(f'[{worker}] {cohort(pool)}: no new work is taken for this cohort; {following}. '
+            print(f'[{worker}] {cohort(pool)}: no new work is taken for this cohort; the other cohort continues. '
                   f'Logs: {pool.root/"logs"}. Inspect the cause; the plain launcher recovers older-controller '
                   'failed tasks once after verification.',flush=True)
     def advance_barrier(pool,action):
@@ -1538,46 +1337,10 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                         'primary_finalize':'extension','finalize':'complete'}[action]
         atomic(pool.root/'state.json',state)
         print(f'[{worker}] {cohort(pool)}: CPU stage finished; phase={state["phase"]}',flush=True)
-    def report_wait(active,claim_ok,busy):
-        candidates=[i for i,(p,_) in enumerate(pairs) if cohort(p)==active] if cohort_order else [i for i in range(len(pairs)) if i not in terminal]
-        if not candidates:return
-        i=candidates[0];pool,runtime=pairs[i];name=cohort(pool)
-        facts=dict(getattr(pool,'observation',{}));facts['order']=list(cohort_order)
-        if not claim_ok:diagnostic.publish('WAIT_GPU',name,str(busy),**facts)
-        elif i in scans:
-            detail=getattr(runtime,'verification_stage',scans[i].kind) if scans[i].kind=='node verification' else getattr(runtime,'inspection_stage',scans[i].kind)
-            diagnostic.publish('CHECKING',name,detail+'; no GPU task assigned',**facts)
-        elif getattr(runtime,'pending_barrier',None) is not None:
-            diagnostic.publish('CPU_STAGE',name,'CPU stage '+runtime.pending_barrier[0]+' pending',**facts)
-        elif i in control_waits:
-            diagnostic.publish('WAIT_QUEUE_LOCK',name,'another worker holds queue control lock: '+str(pool.root/'control.lock'),
-                               lock_wait_seconds=round(time.monotonic()-control_waits[i],1),**facts)
-        elif i not in initialized:
-            diagnostic.publish('STARTING',name,getattr(runtime,'startup_stage','node verification pending'),**facts)
-        elif i in offers:diagnostic.publish('WAIT_CLAIM',name,'ready offer found; waiting to acquire or revalidate its lease',**facts)
-        elif facts.get('metadata_error'):
-            diagnostic.publish('WAIT_METADATA',name,'append-only JSONL is being written; bounded metadata retry: '+facts['metadata_error'],**facts)
-        elif facts.get('planning_error') or facts.get('planning_errors'):
-            diagnostic.publish('BLOCKED_INPUT',name,'planner reported unresolved input: '+canonical(facts.get('planning_error') or facts['planning_errors']),**facts)
-        elif facts.get('leased') or facts.get('native_busy'):
-            diagnostic.publish('WAIT_OTHER_WORKERS',name,'tasks hold execution leases; this node has no task',**facts)
-        elif facts.get('dependencies'):
-            diagnostic.publish('WAIT_CHECKPOINT',name,'parent checkpoint or evaluation snapshot is not ready',**facts)
-        elif facts.get('deferred_budget'):
-            diagnostic.publish('WAIT_BUDGET',name,'reference endpoint costs have not produced the frozen budget',**facts)
-        elif facts.get('extension_waiting_for'):
-            diagnostic.publish('WAIT_PRIMARY_RESULTS',name,'extension waits for matched-step result receipt: '+', '.join(facts['extension_waiting_for']),**facts)
-        elif facts.get('recovery_wait'):
-            diagnostic.publish('WAIT_RECOVERY',name,'failed work is waiting for retry eligibility or another GPU host',**facts)
-        elif facts.get('unsealed_plan'):
-            diagnostic.publish('WAIT_PLANNER',name,'observed jobs are done but original planner has not sealed this phase',**facts)
-        else:diagnostic.publish('WAIT_UNEXPLAINED',name,'no ready task observed; no proven wait reason; inspect queue and task logs',**facts)
     def refresh_before_exit():
         """Recheck original readiness after the stale scan; never claim under this check."""
         refreshed=False
-        active=unfinished_cohort(pairs,cohort_order,check_leases=False) if cohort_order else None
         for i,(pool,runtime) in enumerate(pairs):
-            if cohort_order and cohort(pool)!=active:continue
             if (i not in initialized or (i in terminal and i not in shared_failures)
                     or getattr(runtime,'pending_barrier',None) is not None):continue
             try:
@@ -1603,53 +1366,10 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
         return refreshed
     while not stop.is_set():
         progressed=False;dispatched=False;short_claim_wait=False
-        active=None
-        if cohort_order:
-            # Serialize lease probes: two metadata readers must not mistake each
-            # other's brief flock probe for an executing task. This also gates CPU
-            # preparation of the next cohort, not just its GPU claims.
-            gate=Lock(dispatch_lock)
-            try:
-                if not gate.acquire():
-                    diagnostic.publish('WAIT_DISPATCH_LOCK',None,'another worker holds the shared dispatch lock',order=list(cohort_order))
-                    stop.wait(min(poll,.05));continue
-                active=unfinished_cohort(pairs,cohort_order)
-            finally:gate.close()
-        if cohort_order:
-            for i,(pool,_) in enumerate(pairs):
-                if terminal.get(i)!='complete' or cohort(pool)!=active:continue
-                try:state=read(pool.root/'state.json')
-                except FileNotFoundError:state={}
-                if state.get('phase')!='complete' or state.get('failure'):
-                    # Another verified worker may reopen a historical phase.
-                    # Local completion is only a cache: recheck identity/readiness
-                    # normally, retaining finished outputs and failure budgets.
-                    terminal.pop(i);discard_offer(i)
-                    print(f'[{worker}] {active}: shared queue is no longer complete; '
-                          'rechecking it before later cohorts',flush=True)
-            # An offer can outlive its phase when another worker finishes the cohort.
-            # Drop it so discovery can observe 'complete', rather than waiting forever
-            # with a stale offer that the sequential claim gate will never admit.
-            for i in tuple(offers):
-                if cohort(pairs[i][0])!=active:discard_offer(i)
-            if active!=sequence_report:
-                print(f'[{worker}] cohort order: {" -> ".join(cohort_order)}; '
-                      f'active={active or "all complete"}; next cohort waits for full completion',flush=True)
-                sequence_report=active
-            available={cohort(pool) for pool,_ in pairs}
-            if active is not None and active not in available:
-                diagnostic.publish('BLOCKED',active,'required earlier runtime is unavailable; later cohorts remain queued',order=list(cohort_order))
-                print(f'[{worker}] BLOCKED: {active} is unavailable on this node; '
-                      'later cohorts are not started; queues/checkpoints retained',flush=True)
-                return 1
-            active_rank=cohort_order.index(active) if active is not None else len(cohort_order)
-            eligible={i for i,(pool,_) in enumerate(pairs) if cohort_order.index(cohort(pool))<=active_rank}
-        else:eligible=set(range(len(pairs)))
         # A different verified worker may recover the shared queue while this
         # worker is waiting on the other cohort. Do not cache that old failure
         # forever. This never clears a failure or retries a job on its own.
         for index in tuple(shared_failures):
-            if index not in eligible:continue
             now=time.monotonic()
             if now-recovery_checked.get(index,-float('inf'))<max(.1,min(poll,5)):continue
             recovery_checked[index]=now;pool,runtime=pairs[index]
@@ -1663,32 +1383,23 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                     if state.get('failure'):continue
                     shared_failures.discard(index);reasons.pop(cohort(pool),None)
                     if state['phase']=='complete':terminal[index]='complete';continue
-                    terminal.pop(index,None);initialized.discard(index);discard_offer(index)
+                    terminal.pop(index,None);initialized.discard(index);offers.pop(index,None)
                     print(f'[{worker}] {cohort(pool)}: shared queue recovered on another node; '
                           'rechecking original inputs before taking ready work',flush=True)
                     progressed=True
             except Exception as exc:give_up(index,pool,'queue recovery check',exc)
         claim_ok,busy=(True,None) if gpu_gate is None else gpu_gate()
-        if not claim_ok:
-            for index in tuple(offer_controls):discard_offer(index)
         if not claim_ok and time.monotonic()-busy_report>=300:
             print(f'[{worker}] waiting before new GPU work: {busy}',flush=True);busy_report=time.monotonic()
-        # Discovery/preparation is outside the global dispatch lock. Sequential
-        # callers only prepare the current cohort; archival callers warm all of them.
+        # Discovery/preparation is outside the global dispatch lock. Warm every cohort before
+        # taking any GPU job, rather than filling one model while the other is still undiscovered.
         for index in [(cursor+i)%len(pairs) for i in range(len(pairs))]:
-            if index not in eligible:continue
             if index in terminal:continue
             pool,runtime=pairs[index];action='waiting'
             if index in scans:
                 scan=scans[index]
                 if not scan.finished.is_set():
                     now=time.monotonic()
-                    limit=getattr(runtime,'timeout',120) if scan.kind=='node verification' else getattr(runtime,'scan_timeout',300)
-                    if now-scan.started>=limit:
-                        scan.cancelled.set();del scans[index]
-                        detail=getattr(runtime,'verification_stage','checking node inputs') if scan.kind=='node verification' else getattr(runtime,'inspection_stage','original planner/ready/done metadata')
-                        give_up(index,pool,scan.kind,NodeFailure(f'{scan.kind} timed out after {limit:g}s at {detail}; no GPU task claimed'))
-                        progressed=True;continue
                     if now-scan.reported>=30:
                         print(f'[{worker}] {cohort(pool)}: {scan.kind} pending {now-scan.started:.0f}s; '
                               'no cross-cohort dispatch lock held',flush=True);scan.reported=now
@@ -1698,17 +1409,8 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                 if scan.error is not None:
                     give_up(index,pool,scan.kind,scan.error);progressed=True;continue
                 action,offer=scan.result
-                if action=='verified':
-                    initialized.add(index);progressed=True
-                    if claim_ok:
-                        try:
-                            recheck_crashed_node(pool,runtime,device_fds,worker,diagnostic);node_rechecks.add(index)
-                        except Exception as exc:give_up(index,pool,'GPU re-admission',exc)
-                if action=='ready':
-                    offers[index]=offer
-                    if not scan.offer_control.closed:
-                        offer_controls[index]=offer_cleanup.enter_context(scan.offer_control)
-                        control_waits.pop(index,None)
+                if action=='verified':initialized.add(index);progressed=True
+                if action=='ready':offers[index]=offer
                 if action in ('advance','ready'):progressed=True
                 if action in ('failed','complete'):
                     terminal[index]=action
@@ -1740,8 +1442,6 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
             except NODE_LOCAL as exc:
                 give_up(index,pool,'queue access',exc);progressed=True;continue
             try:
-                if control is None:control_waits.setdefault(index,time.monotonic())
-                else:control_waits.pop(index,None)
                 if control is not None:
                     if index not in initialized:
                         # A mismatched joining node must not poison healthy workers: no pool.fail here.
@@ -1773,14 +1473,12 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                         if state['phase'] in PHASES and (not state.get('failure') or aggregate_task_failure(state['failure'])):
                             action='waiting'
                             if getattr(runtime,'independent_startup',False):
-                                scans[index]=TaskScan(pool,runtime,worker,stop,control.fd,
-                                    retain_offer=bool(cohort_order and claim_ok and index in node_rechecks))
+                                scans[index]=TaskScan(pool,runtime,worker,stop,control.fd)
                             else:
                                 action,offer=pool.tick(runtime,worker,stop,claim=False,offer=True)
                                 if action=='ready':offers[index]=offer
                             # Original actor scans never hold the cross-cohort dispatch lock.
                         if action in CPU_PHASES:
-                            diagnostic.publish('CPU_STAGE',cohort(pool),'CPU stage '+action,phase=action,order=list(cohort_order))
                             print(f'[{worker}] {cohort(pool)}: CPU stage {action} started',flush=True)
                             if getattr(runtime,'independent_startup',False):
                                 runtime.begin_barrier(action,control.fd,stop,device_fds);action='waiting'
@@ -1815,17 +1513,8 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                 if action=='failed':shared_failures.add(index)
                 terminal[index]=action;progressed=True;continue
             if action=='advance':progressed=True
-        if claim_ok:
-            for i,(pool,runtime) in enumerate(pairs):
-                if i not in eligible or i not in initialized or i in terminal or i in node_rechecks or i in scans:continue
-                if getattr(runtime,'pending_barrier',None) is not None:continue
-                node_rechecks.add(i)
-                try:recheck_crashed_node(pool,runtime,device_fds,worker,diagnostic)
-                except Exception as exc:
-                    give_up(i,pool,'GPU re-admission',exc);progressed=True
         pending_setup=[]
         for index,(pool,runtime) in enumerate(pairs):
-            if index not in eligible:continue
             if index in terminal:continue
             # Original Runtime actors prepare independently. A blocked Qwen setup must
             # not keep an otherwise verified OLMo node from claiming ready work.
@@ -1850,32 +1539,25 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                 if gate_held:
                     # Kernel-held task leases, not heartbeat age or stale running labels, are
                     # authoritative. Claim while this same shared lock remains held.
-                    current=unfinished_cohort(pairs,cohort_order) if cohort_order else None
                     live={i:len(pool.held_leases()) for i,(pool,_) in enumerate(pairs)
-                          if i in initialized and i not in terminal and i in offers
-                          and (not cohort_order or cohort(pool)==current)}
+                          if i in initialized and i not in terminal and i in offers}
                     order=sorted(live,key=lambda i:(live[i],(i-cursor)%len(pairs)))
                     for candidate in order:
                         pool,runtime=pairs[candidate]
                         try:
                             hold=node_native_hold(pool,runtime)
                             if hold:
-                                discard_offer(candidate)
+                                offers.pop(candidate,None)
                                 give_up(candidate,pool,'native crash quarantine',NodeFailure(hold))
                                 progressed=True;continue
                             # Another node's --new-queue may be replacing this folder right now: the next
                             # phase-1 pass reports the moved/replaced queue; never recreate its state here.
                             try:state=read(pool.root/'state.json')
                             except FileNotFoundError:
-                                discard_offer(candidate);continue
+                                offers.pop(candidate,None);continue
                             if state.get('phase') not in PHASES or state.get('failure'):
-                                discard_offer(candidate);continue
-                            # A ready inspector retains this exact control lease.
-                            # Reuse it instead of letting another whole DAG scan
-                            # overtake the claim between close() and reacquisition.
-                            owned=offer_controls.pop(candidate,None)
-                            control_context=owned if owned is not None else pool.control()
-                            control=control_context.__enter__()
+                                offers.pop(candidate,None);continue
+                            control_context=pool.control();control=control_context.__enter__()
                         except NODE_LOCAL as exc:
                             give_up(candidate,pool,'queue access',exc);progressed=True;continue
                         try:
@@ -1883,12 +1565,10 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                                 # Give short metadata writes a chance to preserve model balance.
                                 # A prolonged scan must not idle this GPU when another cohort is ready.
                                 since=claim_contention_since.setdefault(candidate,time.monotonic())
-                                control_waits.setdefault(candidate,since)
                                 if time.monotonic()-since<.25:
                                     short_claim_wait=True;break
                                 continue
                             claim_contention_since.pop(candidate,None)
-                            control_waits.pop(candidate,None)
                             try:
                                 action,claimed=pool.claim_offered(offers.pop(candidate),worker,stop)
                             except BindingMismatch as exc:
@@ -1909,9 +1589,6 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
             pool,runtime=pairs[index]
             lease,key,task,attempt=claimed;cursor=(index+1)%len(pairs)
             log=pool.root/'logs'/(attempt['id']+'.log')
-            diagnostic.publish('ASSIGNED',cohort(pool),'task lease acquired; waiting for child work records',
-                               task=key,kind=task['kind'],run_id=task.get('run_id'),seed=task.get('training_seed'),
-                               method=task.get('method_id'),log=str(log),order=list(cohort_order))
             print(f'[{worker}] {time.strftime("%Y-%m-%d %H:%M:%S")} {cohort(pool)} {task["kind"]} '
                   f'{task.get("method_id",task.get("task_id"))} seed={task.get("training_seed")} log={log}',flush=True)
             node_error=None
@@ -1923,7 +1600,6 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                     # this node before a training result exists: never a task failure or a queue failure.
                     rc=None;node_error=f'{type(exc).__name__}: {exc} (node {worker})'
                     print(f'[{worker}] launch failure on this node: {node_error}',flush=True)
-                diagnostic.publish('RECORDING_RESULT',cohort(pool),'child exited; recording and validating its result',exit_code=rc,task=key)
                 recorded=None
                 while recorded is None:
                     try:
@@ -1933,9 +1609,7 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
                         node_error=node_error or f'{type(exc).__name__}: {exc}';recorded='unrecorded'
                         print(f'[{worker}] could not record the attempt ({exc}); the released lease lets another '
                               'node adopt or rerun it',flush=True)
-                    if recorded is None:
-                        diagnostic.publish('RECORDING_RESULT',cohort(pool),'child exited; waiting for queue control lock to record its result',exit_code=rc,task=key)
-                        time.sleep(min(poll,.2))
+                    if recorded is None:time.sleep(min(poll,.2))
             finally:lease.close()
             print(f'[{worker}] {time.strftime("%Y-%m-%d %H:%M:%S")} {cohort(pool)} task finished rc={rc} '
                   f'state={recorded} log={log}',flush=True)
@@ -1943,19 +1617,11 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
             else:
                 hold=node_native_hold(pool,runtime)
                 if hold:give_up(index,pool,'native crash quarantine',NodeFailure(hold))
-                elif fatal_native_failure(read(pool.root/'jobs'/(key+'.json'))):node_rechecks.discard(index)
             dispatched=True
-        if cohort_order:
-            current=unfinished_cohort(pairs,cohort_order,check_leases=False)
-            failed=[i for i,(pool,_) in enumerate(pairs) if cohort(pool)==current and terminal.get(i)=='failed']
-            if failed:
-                if refresh_before_exit():continue
-                diagnostic.publish('BLOCKED',current,reasons.get(current,'active cohort cannot proceed'),order=list(cohort_order))
-                print(f'[{worker}] STOPPED: {current} is not complete; later cohorts remain queued; '
-                      f'{reasons.get(current,"see queue logs")}',flush=True)
-                record_worker_retirement(pairs,worker,'active sequential cohort unavailable on this node',
-                                         [dict(cohort=current,detail=reasons.get(current))])
-                return 1
+        if time.monotonic()-last_report>=60:
+            try:print(f'[{worker}] '+canonical({p.binding.get('cohort','?'):p.status() for p,_ in pairs}),flush=True)
+            except NODE_LOCAL as exc:print(f'[{worker}] status unavailable: {exc}',flush=True)
+            last_report=time.monotonic()
         if any(v=='failed' for v in terminal.values()) or any(getattr(r,'primary_unavailable_cohorts',()) for _,r in pairs):
             deferred=[]
             for i,(pool,runtime) in enumerate(pairs):
@@ -1977,26 +1643,20 @@ def _worker_loop_many(pairs,worker,stop,*,poll,device_fds,retry,gpu_gate,
             if done:print(f'[{worker}] complete: {", ".join(done)}',flush=True)
             if failed:record_worker_retirement(pairs,worker,'no eligible work after final readiness check',
                                                [dict(cohort=name,detail=reasons.get(name)) for name in failed])
-            diagnostic.publish('BLOCKED' if failed else 'COMPLETE',None,'; '.join(failed) if failed else 'all selected cohorts finalized')
             return 1 if failed else 0
         if (not dispatched and not progressed and not offers and not scans and not pending_setup
-                and all(i in initialized or i in terminal for i in eligible)
+                and all(i in initialized or i in terminal for i in range(len(pairs)))
                 and not any(getattr(r,'pending_barrier',None) is not None for _,r in pairs)):
-            inspected=[pair for pair in pairs if not cohort_order or cohort(pair[0])==active]
-            blocked=quiescent_failure(inspected)
+            blocked=quiescent_failure(pairs)
             if blocked:
                 if refresh_before_exit():continue
-                blocked=quiescent_failure(inspected)
+                blocked=quiescent_failure(pairs)
                 if not blocked:continue
                 record_worker_retirement(pairs,worker,blocked['reason'],blocked['faults'])
-                diagnostic.publish('BLOCKED',active,blocked['reason'],faults=blocked['faults'])
                 print(f'[{worker}] STOPPED: {blocked["reason"]}; '+canonical(blocked['faults'])+
                       '; failed checkpoints/logs retained; no torchrun relaunch',flush=True)
                 return 1
-        if not dispatched and not progressed:
-            report_wait(active,claim_ok,busy)
-            stop.wait(min(poll,.05) if short_claim_wait else poll)
-    diagnostic.publish('STOPPED',None,'stop requested; checkpoints and queue retained')
+        if not dispatched and not progressed:stop.wait(min(poll,.05) if short_claim_wait else poll)
     return 75
 
 
@@ -2340,10 +2000,6 @@ class Runtime:
         print(f'[v8] admission passed; overrides {sorted(added)}',flush=True)
         self.admitted=report;return report
 
-    def fresh_admission(self,device_fds):
-        self.verify_node();self.admitted=None
-        return self.admit(device_fds)
-
     def execute(self,task,matrix,fd,stop,device_fds,attempt):
         self.verify_node()
         self.admit(device_fds)
@@ -2409,9 +2065,9 @@ class Runtime:
         done.set();thread.join(timeout=10);return process.returncode
 
 
-def main(argv=None,*,selected_cohorts=None,cohort_order=None):
+def main(argv=None,*,selected_cohorts=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('cohort',nargs='?',default='all',help='default: finish olmo_math, qwen_mbpp, olmo_mbpp and qwen_math in order')
+    parser.add_argument('cohort',nargs='?',default='all',help='default: share olmo_math, qwen_mbpp, olmo_mbpp and qwen_math')
     parser.add_argument('--runner-root',type=Path,default=os.environ.get('V8_RUNNER_ROOT',str(Path.cwd()/'v8/experiments')))
     parser.add_argument('--root',type=Path,default=os.environ.get('V8_ROOT'))
     parser.add_argument('--python',default=os.environ.get('V8_PYTHON',sys.executable),help='fallback Python; cohort-specific environments take priority')
@@ -2494,8 +2150,7 @@ def main(argv=None,*,selected_cohorts=None,cohort_order=None):
         print(f'[{worker}] progress: sh scripts/run_v8_nodes.sh --status   (from any node)',flush=True)
         return worker_loop_many(pairs,worker,stop,poll=args.poll_seconds,device_fds=tuple(lock.fd for lock in locks),
                                 retry=args.retry_failed,gpu_gate=GpuGate(gpus) if inventory is not None else None,
-                                max_attempts=args.max_attempts,retry_delay=args.retry_delay,
-                                cohort_order=cohorts if cohort_order is None else cohort_order)
+                                max_attempts=args.max_attempts,retry_delay=args.retry_delay)
     finally:
         for signum,handler in previous.items():signal.signal(signum,handler)
         for lock in reversed(locks):lock.close()

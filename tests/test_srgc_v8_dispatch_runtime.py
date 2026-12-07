@@ -38,46 +38,6 @@ def test_large_messages_and_transferred_lease_stay_valid_after_sender_closes(tmp
         left.close();right.close()
 
 
-def test_policy_receipt_does_not_block_runtime_initialization_on_dispatch_thread(tmp_path,modules):
-    import time
-    dispatch,_=modules;script=tmp_path/'original.py'
-    script.write_text(FAKE.replace('__TAG__',repr('CPU init fixture')))
-    entry=dict(cohort='olmo_math',script=str(script),runner=str(tmp_path),python=sys.executable)
-    plan=dict(root=str(tmp_path/'runs'),gpus=['0','1','2','3'],entries=[entry],worker='fixture.1')
-    path=tmp_path/'plan.json';path.write_text(json.dumps(plan))
-    actor=dispatch.RuntimeProxy(entry,plan,path,asynchronous=True)
-    calls=[];release=threading.Event()
-    def policy(_):calls.append(True);release.wait(.5)
-    actor.on_ready=policy
-    try:
-        deadline=time.monotonic()+3
-        while not dispatch.select.select([actor.channel],[],[],0)[0] and time.monotonic()<deadline:time.sleep(.005)
-        began=time.monotonic();assert actor.startup_ready()
-        assert actor.initialized and not calls
-        assert time.monotonic()-began<.2
-        release.set();actor.verify_node();actor.verify_node()
-        assert calls==[True]
-    finally:release.set();actor.close()
-
-
-def test_unused_cohort_is_not_started_and_timeout_begins_only_when_selected(tmp_path,modules):
-    import time
-    dispatch,_=modules;script=tmp_path/'original.py'
-    script.write_text(FAKE.replace('__TAG__',repr('lazy CPU fixture')))
-    entry=dict(cohort='qwen_mbpp',script=str(script),runner=str(tmp_path),python=sys.executable)
-    plan=dict(root=str(tmp_path/'runs'),gpus=['0','1','2','3'],entries=[entry],worker='fixture.1')
-    path=tmp_path/'plan.json';path.write_text(json.dumps(plan))
-    actor=dispatch.RuntimeProxy(entry,plan,path,asynchronous=True,lazy=True)
-    try:
-        assert actor.process is None and actor.channel is None
-        start=time.monotonic();assert not actor.startup_ready()
-        assert actor.started>=start and actor.process is not None
-        deadline=time.monotonic()+3
-        while not actor.startup_ready() and time.monotonic()<deadline:time.sleep(.005)
-        assert actor.initialized and actor.error is None
-    finally:actor.close()
-
-
 FAKE=r'''
 import fcntl,hashlib,json,os,sys
 from pathlib import Path
@@ -160,15 +120,11 @@ def test_existing_cohort_bindings_and_checkpoints_survive_new_dispatcher(tmp_pat
     assert all(path.read_bytes()==data for path,data in checkpoints.items())
     for entry in entries:
         queue=root/entry['cohort']/'.multi-node'
-        # An unavailable earlier cohort now blocks later work, rather than
-        # silently borrowing these workers for the next model/data combination.
-        expected_phase=('train' if old_failed else 'prepare') if partial else 'complete'
-        assert dispatch.nodes.read(queue/'state.json')['phase']==expected_phase
-        assert len(list((root/entry['cohort']/'snapshots').glob('*.pt')))==(1 if partial else 3)
+        assert dispatch.nodes.read(queue/'state.json')['phase']=='complete'
+        assert len(list((root/entry['cohort']/'snapshots').glob('*.pt')))==3
     receipts=list((root/'.v8-dispatch-policies').glob('*.json'))
-    assert len(receipts)==(0 if partial else len(entries))
+    assert len(receipts)==len(entries)
     assert all(json.loads(p.read_text())['numerical_source_changed'] is False for p in receipts)
-    assert all(json.loads(p.read_text())['cohort_order']['cohorts']==['olmo_math','qwen_mbpp'] for p in receipts)
 
 
 @pytest.mark.parametrize('cohort',['olmo_math','qwen_mbpp'])
@@ -195,7 +151,7 @@ def test_actor_uses_real_frozen_runtime_identity_without_loading_models(tmp_path
 
 @pytest.mark.parametrize('stage',['initialization','prepare','verify_node','plan','native_busy','done','ready'])
 @pytest.mark.parametrize('blocked',['qwen_mbpp','olmo_math'])
-def test_historical_fair_worker_keeps_independent_runtime_preparation(tmp_path,blocked,stage):
+def test_other_cohort_starts_before_blocked_initialization_or_prepare_finishes(tmp_path,blocked,stage):
     other='olmo_math' if blocked=='qwen_mbpp' else 'qwen_mbpp'
     wait=f'''\n  if self.cohort=={blocked!r}:\n   import time\n   while not (self.root.parent/{('started-'+other)!r}).exists():time.sleep(.01)\n'''
     script=FAKE.replace('__TAG__',repr('original fixture')).replace(
@@ -220,8 +176,6 @@ d.nodes.gpu_lock_root=lambda:lease_root
 original_loop=d.nodes.worker_loop_many
 blocked=sys.argv[3]
 def blocked_first(pairs,worker,stop,**kwargs):
- # Exercise the retained historical fair worker, not the production sequential policy.
- kwargs.pop('cohort_order',None)
  target=next(i for i,(pool,_) in enumerate(pairs) if pool.binding['cohort']==blocked)
  while int(d.nodes.digest(worker)[:8],16)%len(pairs)!=target:worker+='x'
  return original_loop(pairs,worker,stop,**kwargs)

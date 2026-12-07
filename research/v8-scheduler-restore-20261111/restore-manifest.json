@@ -1,0 +1,18 @@
+{
+  "baseline_commit": "6beb84101d0461706a29525756ddbd5971898fa3",
+  "previous_head": "7b53f2eef5701780f29666ab5c9c11956931bfce",
+  "restored_source": {
+    "scripts/srgc_v8_nodes.py": "0c95f4f64d0c91c06b86ec5b21d4ba96e1261c25ce5af033a63cb6cd19318c79",
+    "scripts/v8_dispatch.py": "8f9ef3289cecc5a126ff3cef6682fe2fb21a82bd41f6b00c1943bcfb77b97da4",
+    "scripts/v8_runtime_worker.py": "2611f270c8e0315deeb89e8f68c27584a0d96596f6ce06825dc9273308e8518d"
+  },
+  "retired_test_sources": [
+    "research/v8-scheduler-restore-20261111/retired-tests/test_srgc_v8_json_metadata.py.txt",
+    "research/v8-scheduler-restore-20261111/retired-tests/test_srgc_v8_log_states.py.txt",
+    "research/v8-scheduler-restore-20261111/retired-tests/test_srgc_v8_node_reentry.py.txt",
+    "research/v8-scheduler-restore-20261111/retired-tests/test_srgc_v8_ready_claim_handoff.py.txt",
+    "research/v8-scheduler-restore-20261111/retired-tests/test_srgc_v8_sequential_cohorts.py.txt",
+    "research/v8-scheduler-restore-20261111/retired-tests/test_srgc_v8_sequential_real_runner.py.txt"
+  ],
+  "scope": "Code rollback and CPU verification; remote H100 startup and scientific rewards unmeasured."
+}
