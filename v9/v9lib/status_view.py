@@ -483,7 +483,7 @@ def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True)
                 report="sh v9/run.sh collect", last_done=last_done_at(), color=COLOR,
                 path=str(env.v9_root()) if full else None,
                 unknown_why=("no measured run yet for " + ", ".join(unknown)) if unknown else "no measured run yet",
-                unit="one experiment run (training, evaluation or measurement) of one model/task x seed x arm")
+                unit="one experiment run")
 
 
 def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted):

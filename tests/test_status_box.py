@@ -57,7 +57,7 @@ def test_screen_order_box_last_and_total_row_equals_box():
     assert lines[0] == "offpolicy-misranking V9 status · code abc1234 · 2027-01-15 17:00 KST"
     assert lines[-2].startswith("┃ LEFT 312 of 1,664") and lines[-1].endswith("· 3 nodes working") and lines[-3] == ""
     assert lines.index(" needs attention (1 task)") < lines.index(" nodes 3 working · 1 idle (n9)") < \
-        next(i for i, ln in enumerate(lines) if ln.startswith(" stage "))
+        next(i for i, ln in enumerate(lines) if ln.startswith(" experiments "))
     assert "   t1 · n1 · STOPPED · exit code 1" in lines
     total = lines[-4]
     assert total.split()[:6] == ["total", "1352/1664", "24", "312", "2", "unknown"], total
@@ -81,7 +81,7 @@ def test_fifty_nodes_one_line_and_errors_grouped():
     rows += [(f"u{k}", None, "hung", f"no progress record > 30 min (kind {k})") for k in range(40)]
     lines = box.attention_lines(rows)
     assert lines[0] == " needs attention (340 tasks)"
-    assert lines[1] == "   300× STOPPED · CUDA out of memory · n00 n01 n02 n03 n04 n05 n06 n07 +42"
+    assert lines[1] == "   300 tasks STOPPED · CUDA out of memory · n00 n01 n02 n03 n04 n05 n06 n07 +42"
     assert len(lines) == 1 + 10 + 1 and lines[-1] == "   +31 more (31 tasks) · status --full"
     c = box.counts(1000, 300, 400, 300)
     stages = [dict(name=f"x{k}", total=100, done=30, running=40, failed=30) for k in range(10)]
@@ -98,6 +98,8 @@ def test_in_text():
 def test_idle_nodes_in_color_do_not_crash():
     """Idle nodes are painted 'warn'; on a terminal (color on) that style must exist (cluster KeyError 12-08)."""
     import status_box as b
-    cells = b.node_cells({}, {"n1"}, color=True)
-    assert cells and "n1 idle" in cells[0]
+    assert b.node_cells({}, {"n1"}, color=True) == []   # idle nodes are named on the nodes line
+    assert "n1" in b.strip(b.nodes_line({"n2"}, {"n1"}, color=True)) if hasattr(b, "strip") else "n1" in b.nodes_line({"n2"}, {"n1"})
+    cells = b.node_cells([("n2", "X1:", "s3 SR100 training")], {"n1"}, color=True)
+    assert cells == ["   n2    1 task running: X1: (s3 SR100 training)"]
     assert b.paint("x", "no-such-style", True) == "x"

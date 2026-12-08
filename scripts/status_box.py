@@ -94,7 +94,7 @@ def box_lines(c, now, lo=None, hi=None, nodes=0, gpus=None, start='', report='',
     return [first, f"{bar} {second}"]
 
 
-HEAD = ('stage', 'done/total', 'running', 'left', 'failed', 'finish (KST)')
+HEAD = ('experiments', 'done/total', 'running', 'left', 'failed', 'finish (KST)')
 
 
 def finish_cell(r, now):
@@ -179,7 +179,7 @@ def names(hosts):
 
 def attention_lines(rows, problems=(), limit=ATTENTION_MAX, color=False):
     """rows: (task id, node, kind, error) of failed / stopped / hung tasks; identical errors become one line
-    `12× kind · error · n03 n05 …`. problems: red lines for real problems (counts disagree). [] when nothing."""
+    `12 tasks kind · error · n03 n05 …`. problems: red lines for real problems (counts disagree). [] when nothing."""
     groups = {}
     for tid, node, kind, err in rows:
         groups.setdefault((kind, clip(error_core(err))), []).append((tid, node))
@@ -191,7 +191,7 @@ def attention_lines(rows, problems=(), limit=ATTENTION_MAX, color=False):
             out.append(f"   {tid} · {node or '-'} · {kind} · {err}")
         else:
             where = names(n for _, n in got)
-            out.append(f"   {len(got)}× {kind} · {err}" + (f" · {where}" if where else ''))
+            out.append(f"   {len(got)} tasks {kind} · {err}" + (f" · {where}" if where else ''))
     limit = max(1, limit)
     if len(out) > limit:
         rest = sum(len(g) for _, g in order[limit:])
@@ -216,46 +216,46 @@ def nodes_line(working, idle=(), silent=(), color=False):
     return ' ' + text if not q else paint(' ' + text, 'bad', color)
 
 
+NODES_MAX = 20
+
+
 def node_cells(holding, idle=(), width=None, color=False):
-    """What each node holds, packed into columns under the nodes line. holding: (node, stage, task name) per running
-    task. A node with one task shows `n03 X1: s3 SR100 training`; with more, `n03 X1 ×2, X5 ×1`; idle ones `n04 idle`."""
-    import shutil
-    from collections import Counter
-    width = width or max(80, min(shutil.get_terminal_size((120, 40)).columns, 200))
+    """One line per node: what it runs now, in words. holding: (node, group, task) per running task.
+    `n01  3 tasks running: 2 preparation (generation), 1 qwen2.5-1.5b math (RL)`, `n02  1 task running: X1 (s3 train)`; idle nodes are on
+    the nodes line. At most NODES_MAX nodes (the rest: status --full)."""
     held = {}
-    for node, stage, name in holding:
-        held.setdefault(str(node or '?'), []).append((str(stage), str(name or '')))
+    for node, group, name in holding:
+        held.setdefault(str(node or '?'), []).append((str(group), str(name or '')))
     key = lambda x: [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', x)]   # noqa: E731
-    cells = []
-    for n in sorted(held, key=key):
-        tasks = held[n]
-        if len(tasks) == 1:
-            cells.append((f"{n} {tasks[0][0]}" + (f": {tasks[0][1]}" if tasks[0][1] else ''), None))
-        else:
-            c = Counter(s for s, _ in tasks)
-            cells.append((f"{n} " + ', '.join(f"{s} ×{k}" for s, k in sorted(c.items(), key=lambda x: (-x[1], key(x[0])))), None))
-    cells += [(f"{n} idle", 'warn') for n in sorted(set(map(str, filter(None, idle))) - set(held), key=key)]
-    if not cells:
-        return []
-    cw = max(len(c) for c, _ in cells) + 3
-    per = max(1, (width - 3) // cw)
+    nodes = sorted(held, key=key)
+    w = max([len(n) for n in nodes] + [4]) + 2
     out = []
-    for i in range(0, len(cells), per):
-        row = cells[i:i + per]
-        text = [c if j == len(row) - 1 else f"{c:<{cw}}" for j, (c, _) in enumerate(row)]
-        out.append('   ' + ''.join(paint(t, st, color) if st else t for t, (_, st) in zip(text, row)))
+    for n in nodes[:NODES_MAX]:
+        tasks = held[n]
+        groups = {}
+        for g, name in tasks:
+            groups.setdefault(g, []).append(name)
+        parts = []
+        for g, ns in sorted(groups.items(), key=lambda x: (-len(x[1]), key(x[0]))):
+            kinds = sorted(set(filter(None, ns)))
+            parts.append((f"{len(ns)} " if len(groups) > 1 else '') + g + (f" ({', '.join(kinds)})" if 0 < len(kinds) <= 3 else ''))
+        line = f"   {n:<{w}}{len(tasks)} task{'s' if len(tasks) != 1 else ''} running: " + ', '.join(parts)
+        out.append(line if len(line) <= 160 else line[:159] + '…')
+    if len(nodes) > NODES_MAX:
+        out.append(f"   +{len(nodes) - NODES_MAX} more nodes (status --full)")
     return out
 
 
 def screen(repo, code, now, rows, box, lo=None, hi=None, gpus=None, start='', report='', last_done=None,
            color=False, path=None, unknown_why='no measured run yet', details=(), attention=(), problems=(),
-           working=(), idle=(), silent=(), holding=(), unit=None):
-    """The whole screen (unit: what one count is, printed under the title), key numbers at the bottom: title, details (--full only), needs attention, nodes line,
+           working=(), idle=(), silent=(), holding=(), unit=None, notes=()):
+    """The whole screen (unit: what one count is, printed under the title; notes: lines under it), key numbers at the bottom: title, details (--full only), needs attention, nodes line,
     stage table, summary box (the last 2 lines)."""
     problems = list(problems) + [f"summary does not add up: {p}" for p in check_table(rows, box)]
     head = [paint(title(repo, code, now), 'bold', color)] + ([paint(path, 'dim', color)] if path else [])
     if unit:
         head.append(f"counts: one = {unit}")
+    head += [paint(n, 'warn', color) for n in notes]   # e.g. shared preparation not finished yet
     shown = table_rows(rows)
     cells = [] if details else node_cells(holding, set(idle) - set(silent), color=color)   # --full lists every node
     fixed = len(head) + 4 + 1 + 2 + len(shown) + 2   # head, 4 blank lines, nodes line, table head/total, rows, box

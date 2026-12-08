@@ -210,10 +210,10 @@ def test_default_screen_ends_with_table_and_box_and_adds_up(tmp_path, monkeypatc
     assert lines[-3] == ""
     total = lines[-4]
     assert total.split()[:5] == ["total", "1/6", "1", "5", "1"], total
-    head = next(i for i, ln in enumerate(lines) if ln.startswith(" stage "))
+    head = next(i for i, ln in enumerate(lines) if ln.startswith(" experiments "))
     assert lines[head + 1].startswith(" X1 Staged vs SR vs Alignment at…") and "1/6" in lines[head + 1]
     assert lines[head - 3] == " nodes 1 working"
-    assert lines[head - 2] == "   n01 X1: Llama MATH s5.on.train"   # what each node holds
+    assert lines[head - 2] == "   n01   1 task running: X1 (Llama MATH s5.on.train)"   # what each node holds
     att = lines.index(" needs attention (1 task)")
     assert lines[att + 1].startswith("   Llama MBPP s5.on.train · - · STOPPED · exit code 1"), lines[att + 1]
     text = "\n".join(lines)
@@ -261,9 +261,9 @@ def test_default_screen_stays_short_with_50_nodes_and_400_tasks(tmp_path, monkey
         out += [item(stage, "llama_mbpp", f"s{j}.on", "blocked", "waiting for V8 eval-final") for j in range(10)]
         return out
     lines = render(plan, full=False).splitlines()
-    assert len(lines) <= 30, "\n".join(lines)
+    assert len(lines) <= 30 + 21, "\n".join(lines)   # + one line per working node (at most 20) and "+N more"
     assert lines[-2] == "┃ LEFT 460 of 520   RUNNING 400   DONE 60   FAILED 30   WAITING 30", lines[-2]
     assert lines[-1].endswith("· 50 nodes, 1,600 GPUs working"), lines[-1]
     assert " nodes 50 working · 3 idle (n51, n52, n53)" in lines
-    assert "   10× STOPPED · exit code 1" in lines and "   10× STOPPED · CUDA out of memory" in lines
+    assert "   10 tasks STOPPED · exit code 1" in lines and "   10 tasks STOPPED · CUDA out of memory" in lines
     assert not any("s5.k3" in ln for ln in lines)   # no per-task running list
