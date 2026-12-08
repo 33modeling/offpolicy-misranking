@@ -22,6 +22,14 @@ sh v9/run.sh
 
 환경 변수는 V8 런처와 같다: `OM_WORK`/`GROUP_VOLUME`/`OM_USER`(기본 `/group-volume/minsoo3.kim/offpolicy-misranking`), 인터프리터 `V8_PYTHON_<COHORT>`·`QWEN_PYTHON`·`PAIR_PYTHON`(MATH)·`SWITCH_PYTHON`(MBPP)·`V8_PYTHON`, 기본은 `$WORK/.venv-cu126/bin/python`. 학습기 checkout은 `V8_CODE_ROOT`, 없으면 V8 locator에 기록된 경로, 없으면 이 checkout.
 
+## switch-v10 (2026-12-08)
+
+`git pull --ff-only && sh v10/run.sh` = 단계 `v10-seeds → v10-lr → collect`. 같은 `$WORK/v9` root, 같은 lease·재개·자동 재시작. `sh v9/run.sh`도 V9 단계 뒤에 이 두 단계를 가져간다. 설계·가설·비용: `docs/SWITCH_V10_DESIGN.md`, 코드 `v9lib/v10.py`.
+
+- **v10-seeds**: OLMo-3 MBPP → Qwen3.5 MBPP → Qwen3.5 MATH, seed 10–14, X4와 같은 prospective 경로(Alignment, SR, Staged(τ₀), Random은 `late`), 275 평가.
+- **v10-lr**: OLMo-3 MATH seed 5–9, 공유 25-update prefix에서 AdamW lr을 3e-5(먼저)·3e-6으로 바꿔 Alignment 궤적, SR, Staged(τ₀·100·150 분기). 275 평가, 25마다 held-out 곡선(Alignment·SR·Staged, `late`), 궤적 50·175·275에서 X5 측정(`late`). lr은 child가 AdamW 생성·state load 뒤마다 바꾼다(`child.py::install_lr_override`).
+- 결과: `paper/v10_seeds.tex`, `paper/v10_lr.tex`, 학습 batch 보상 `paper/v10_train_rewards.csv`(25마다), held-out 보상 `paper/v10_heldout_rewards.csv`(따로), `results.json`의 `v10`.
+
 ## 단계
 
 - **freeze-tau** (CPU, write-once, `$WORK/v9/frozen/tau.json`). OLMo MATH V8 Branch Bank(seed 5–9)만 읽는다. 후보 τ는 bank grid에서 25를 뺀 {50, 75, …, 250}(τ=25 분기는 SR 자체다). 두 기준을 모두 계산해 기록한다. (a) 같은 예산: V8 olmo_math의 고정 예산(평가 전 비용만으로 고정됨, 모든 τ에 공통) 아래 예산 endpoint의 보상. (b) matched update: update 275 보상. 사전 규칙상 (a)가 모든 τ·seed에서 계산되면 (a)를, 아니면 (b)를 쓴다. 고른 기준에서 최고 평균의 0.5 pp 이내인 가장 이른 τ를 고른다. 규칙 문장, τ별 평균, seed별 값, τ별 평균 Staged 비용, 다른 기준의 평균과 그 기준이 고를 τ, 입력 파일 sha256을 남긴다. V9 집계 파일(`$WORK/v9/paper`, `*/analysis`)이 이미 있으면 고정을 거부한다. collect와 x1–x4는 tau.json이 없으면 막힌다. 이후 모든 단계는 tau.json의 τ로 `bank_sr_t{τ}`를 쓴다(코드에 τ 값이 박혀 있지 않다).

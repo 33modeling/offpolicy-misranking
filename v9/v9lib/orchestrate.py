@@ -1,13 +1,15 @@
 """V9 worker: `sh v9/run.sh [stage]` -> python -m v9lib.orchestrate [stage].
 
-No stage: freeze-tau -> x1 -> x2 -> x5 -> x3 -> x4 -> x8 -> x9 -> x10 -> x11 -> x12 -> x13 -> x14 -> x15 -> x16 -> x17 -> x21 -> x19 -> x20 -> collect. GPU tasks are taken in that priority
+No stage: freeze-tau -> x1 -> x2 -> x5 -> x3 -> x4 -> x8 -> x9 -> x10 -> x11 -> x12 -> x13 -> x14 -> x15 -> x16 -> x17 -> x21 -> x19 -> x20 -> v10-seeds -> v10-lr -> collect. GPU tasks are taken in that priority
 order, one at a time; after each finished task the worker starts again from the first stage, so a
 newly unlocked high-priority task goes first. Stages with nothing ready are skipped. A failing
 stage or task is recorded and the worker continues with the rest. When nothing is ready anywhere
 the worker runs collect and exits. The same command on every node: a task is leased (flock) while
 it runs; a run resumes from its latest.pt; finished outputs are never redone.
 
-Words: status | freeze-tau | x1 | x2 | x3 | x4 | x5 | x8 | x9 | x10 | x11 | x12 | x13 | x14 | x15 | x16 | x17 | x21 | x19 | x20 | collect | retry-failed
+Word v10 (bash v10/run.sh): the switch-v10 stages v10-seeds -> v10-lr, then collect.
+
+Words: status | v10 | freeze-tau | x1 | x2 | x3 | x4 | x5 | x8 | x9 | x10 | x11 | x12 | x13 | x14 | x15 | x16 | x17 | x21 | x19 | x20 | collect | retry-failed
 """
 
 from __future__ import annotations
@@ -575,12 +577,13 @@ def main(argv=None):
     if word == "retry-failed":
         retry_failed()
         return 0
-    if word not in ("all", *env.STAGES):
+    if word not in ("all", "v10", *env.STAGES):
         print(f"unknown stage {word!r}; use one of: status {' '.join(env.STAGES)} retry-failed", file=sys.stderr)
         return 2
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
-    stages = list(env.STAGES) if word == "all" else [word]
+    stages = (list(env.STAGES) if word == "all" else
+              [*env.V10_STAGES, "collect"] if word == "v10" else [word])  # v10: switch-v10 stages first, then collect
     BEAT["beat"] = Beat()
     BEAT["beat"].start()
     try:

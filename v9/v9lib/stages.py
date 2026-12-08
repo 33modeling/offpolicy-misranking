@@ -1325,3 +1325,16 @@ def _x21_cohort(cohort, tau):
 PLANNERS = {"x11": x11_items, "x12": x12_items, "x1": x1_items, "x2": x2_items, "x3": x3_items, "x4": x4_items, "x5": x5_items, "x8": x8_items,
             "x9": x9_items, "x10": x10_items, "x13": x13_items, "x14": x14_items, "x15": x15_items, "x16": x16_items, "x17": x17_items,
             "x19": x19_items, "x20": x20_items, "x21": x21_items}
+
+
+def _v10_seeds():
+    from . import v10
+    return v10.seeds_items()
+
+
+def _v10_lr():
+    from . import v10
+    return v10.lr_items()
+
+
+PLANNERS.update({"v10-seeds": _v10_seeds, "v10-lr": _v10_lr})  # switch-v10 (v9lib/v10.py)

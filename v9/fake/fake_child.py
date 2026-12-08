@@ -67,6 +67,17 @@ def main(args, task, seed_loc):
             o = task["plan_overrides"]
             ctx.config = dataclasses.replace(ctx.config, training_prompts=o.get("training_prompts", ctx.config.training_prompts),
                                              scoring_prompts=o.get("scoring_prompts_per_set", ctx.config.scoring_prompts))
+        if task.get("learning_rate_override") is not None and hasattr(ctx.backend, "learning_rate"):
+            # switch-v10: ToyBackend keeps its rate outside torch (the real child patches torch optimizers)
+            lr, b = float(task["learning_rate_override"]), ctx.backend
+            b.learning_rate = lr
+            load = b.load_state_dict
+
+            def load_state_dict(state, *a, **k):
+                out = load(state, *a, **k)
+                b.learning_rate = lr
+                return out
+            b.load_state_dict = load_state_dict
         if os.environ.get("V9_FAKE_STOP_AFTER_UPDATE") and task["kind"] == "train":
             task["debug_stop_after_update"] = int(os.environ["V9_FAKE_STOP_AFTER_UPDATE"])
         if task["kind"] == "evaluate":

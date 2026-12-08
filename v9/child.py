@@ -119,6 +119,45 @@ def install_plan_overrides(overrides):
     coderepo.activate_source_runtime = wrap(coderepo.activate_source_runtime)
 
 
+LR_STATE = {"lr": None, "applied": 0}
+
+
+def _set_lr(optimizer):
+    for g in optimizer.param_groups:
+        g["lr"] = LR_STATE["lr"]
+    LR_STATE["applied"] += 1
+    if LR_STATE["applied"] <= 2 and os.environ.get("RANK", "0") == "0":
+        print(f"V10 child: AdamW learning rate set to {LR_STATE['lr']:.3g} ({type(optimizer).__name__})", flush=True)
+
+
+def install_lr_override(lr):
+    """switch-v10 v10-lr: every torch optimizer in this child gets lr after it is built and after every
+    load_state_dict (a fork or a resume restores the saved param_groups, whose lr is the parent's 1e-5). The trainer
+    (srgc_rebuttal.torch_backend) builds one AdamW over the LoRA parameters and no other optimizer, so this changes
+    the policy learning rate only. Patched on torch itself, so it holds for any activated srgc_rebuttal copy."""
+    import torch
+    lr = float(lr)
+    if not (0 < lr < 1):
+        raise SystemExit(f"learning_rate_override out of range: {lr}")
+    LR_STATE["lr"] = lr
+    opt = torch.optim.Optimizer
+    if getattr(opt.load_state_dict, "_v10_lr", False):
+        return
+    load, init = opt.load_state_dict, torch.optim.AdamW.__init__
+
+    def load_state_dict(self, state_dict):
+        out = load(self, state_dict)
+        _set_lr(self)
+        return out
+
+    def adamw_init(self, *a, **k):
+        init(self, *a, **k)
+        _set_lr(self)
+    load_state_dict._v10_lr = True
+    opt.load_state_dict = load_state_dict
+    torch.optim.AdamW.__init__ = adamw_init
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cohort", required=True)
@@ -132,6 +171,8 @@ def main():
     if seed_loc.get("fake"):
         if os.environ.get("V9_ALLOW_FAKE") != "1":
             raise SystemExit("fake locator on a real run root; refusing")
+        if task.get("learning_rate_override") is not None:
+            install_lr_override(task["learning_rate_override"])
         from fake.fake_child import main as fake_main
         return fake_main(args, task, seed_loc)
     from switching import runner
@@ -146,6 +187,8 @@ def main():
     runner.execute_train = dispatch_factory(runner.execute_train)
     if task.get("plan_overrides"):
         install_plan_overrides(task["plan_overrides"])
+    if task.get("learning_rate_override") is not None:
+        install_lr_override(task["learning_rate_override"])
     sys.argv = [sys.argv[0], "--cohort", args.cohort, "--matrix", str(args.task_file), "--task", task_id,
                 "--v8-root", str(args.root)]
     return cluster_child.main()
