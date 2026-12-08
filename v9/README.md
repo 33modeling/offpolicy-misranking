@@ -24,7 +24,7 @@ sh v9/run.sh
 
 ## switch-v10 (2026-12-08)
 
-`git pull --ff-only && sh v10/run.sh` = 단계 `v10-seeds → v10-lr → collect`. 같은 `$WORK/v9` root, 같은 lease·재개·자동 재시작. `sh v9/run.sh`도 V9 단계 뒤에 이 두 단계를 가져간다. 설계·가설·비용: `docs/SWITCH_V10_DESIGN.md`, 코드 `v9lib/v10.py`.
+`git pull --ff-only && sh v10/run.sh` = `sh v9/run.sh`와 같다. V9 단계(X8~X21)를 먼저 돌리고, 바로 돌릴 V9 작업이 없는 노드만 `v10-seeds → v10-lr → collect`. 같은 `$WORK/v9` root, 같은 lease·재개·자동 재시작. `sh v9/run.sh`도 V9 단계 뒤에 이 두 단계를 가져간다. 설계·가설·비용: `docs/SWITCH_V10_DESIGN.md`, 코드 `v9lib/v10.py`.
 
 - **v10-seeds**: OLMo-3 MBPP → Qwen3.5 MBPP → Qwen3.5 MATH, seed 10–14, X4와 같은 prospective 경로(Alignment, SR, Staged(τ₀), Random은 `late`), 275 평가.
 - **v10-lr**: OLMo-3 MATH seed 5–9, 공유 25-update prefix에서 AdamW lr을 3e-5(먼저)·3e-6으로 바꿔 Alignment 궤적, SR, Staged(τ₀·100·150 분기). 275 평가, 25마다 held-out 곡선(Alignment·SR·Staged, `late`), 궤적 50·175·275에서 X5 측정(`late`). lr은 child가 AdamW 생성·state load 뒤마다 바꾼다(`child.py::install_lr_override`).

@@ -11,7 +11,9 @@ Cluster command (every 4xH100 node, no arguments):
 git pull --ff-only && sh v10/run.sh
 ```
 
-`sh v10/run.sh status` shows the usual V9 status screen (V10 stages included); `sh v10/run.sh export` writes the
+`sh v10/run.sh` is the same as `sh v9/run.sh`: the V9 stages (X8-X21) keep priority and switch-v10 tasks start
+only on a node that finds no V9 task ready, so the V9 results arrive first and this design can be revised from them before
+its GPU hours are spent. `sh v10/run.sh status` shows the usual V9 status screen (V10 stages included); `sh v10/run.sh export` writes the
 one-file text export (`sh v9/export_text.sh`). `sh v9/run.sh` also takes switch-v10 tasks after its own stages.
 The cluster checkout is `33modeling/offpolicy-misranking` branch `master` (the 2026-11-28 export header shows
 `code_root=/user-volume/offpolicy-misranking`, commit ff2e6ec on origin/master; the repository is public, no mirror).
