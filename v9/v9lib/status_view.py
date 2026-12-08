@@ -751,6 +751,30 @@ def render(plan, task_id, out=print, gpus=None, full=False):
         final(line)
 
 
+def _cache_event_reads():
+    """status only reads: parse each events/snapshots JSONL once per process (keyed by path, size and mtime), so the
+    budget endpoints of every X10 branch do not re-read the same large files (12-08: status took minutes)."""
+    try:
+        from switching import runner
+    except ImportError:
+        return
+    if getattr(runner.read_jsonl, "_status_cache", False):
+        return
+    raw, cache = runner.read_jsonl, {}
+
+    def cached(path, *a, **k):
+        try:
+            st = os.stat(path)
+            key = (str(path), st.st_size, st.st_mtime_ns, a, tuple(sorted(k.items())))
+        except (OSError, TypeError):
+            return raw(path, *a, **k)
+        if key not in cache:
+            cache[key] = raw(path, *a, **k)
+        return [dict(r) if isinstance(r, dict) else r for r in cache[key]]
+    cached._status_cache = True
+    runner.read_jsonl = cached
+
+
 def main(plan, task_id, argv=()):
     """`sh v9/run.sh status [--watch [SECONDS]]`."""
     import argparse
@@ -761,6 +785,7 @@ def main(plan, task_id, argv=()):
     ap.add_argument("--full", action="store_true", help="every section (time left, experiments, waiting reasons, "
                     "grids, nodes); default: title, box, stage table, needs attention, running")
     args = ap.parse_args(list(argv))
+    _cache_event_reads()
     global COLOR
     COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
     global WIDTH

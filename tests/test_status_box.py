@@ -93,3 +93,11 @@ def test_in_text():
     assert box.in_text(40 * 60, 40 * 60) == "in 40 m"
     assert box.in_text(40 * 60, 2 * 3600) == "in 40 m–2 h"
     assert box.in_text(18 * 3600 - 1, 20 * 3600) == "in 18–20 h"
+
+
+def test_idle_nodes_in_color_do_not_crash():
+    """Idle nodes are painted 'warn'; on a terminal (color on) that style must exist (cluster KeyError 12-08)."""
+    import status_box as b
+    cells = b.node_cells({}, {"n1"}, color=True)
+    assert cells and "n1 idle" in cells[0]
+    assert b.paint("x", "no-such-style", True) == "x"

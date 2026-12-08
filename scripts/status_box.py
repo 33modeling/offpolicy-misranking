@@ -17,11 +17,12 @@ import re
 
 KST = timezone(timedelta(hours=9))
 STYLE = {'left': '1;33', 'running': '1;32', 'done': '32', 'failed': '1;31', 'dim': '2', 'bad': '1;31',
-         'ok': '1;32', 'bold': '1'}
+         'ok': '1;32', 'bold': '1', 'warn': '33'}
 
 
 def paint(text, style, color):
-    return f"\033[{STYLE[style]}m{text}\033[0m" if color and style else str(text)
+    code = STYLE.get(style) if style else None   # an unknown style prints plain text, never a crash
+    return f"\033[{code}m{text}\033[0m" if color and code else str(text)
 
 
 def num(n):
