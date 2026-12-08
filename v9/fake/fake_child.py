@@ -68,7 +68,7 @@ def main(args, task, seed_loc):
             ctx.config = dataclasses.replace(ctx.config, training_prompts=o.get("training_prompts", ctx.config.training_prompts),
                                              scoring_prompts=o.get("scoring_prompts_per_set", ctx.config.scoring_prompts))
         if task.get("learning_rate_override") is not None and hasattr(ctx.backend, "learning_rate"):
-            # switch-v10: ToyBackend keeps its rate outside torch (the real child patches torch optimizers)
+            # X23-X24: ToyBackend keeps its rate outside torch (the real child patches torch optimizers)
             lr, b = float(task["learning_rate_override"]), ctx.backend
             b.learning_rate = lr
             load = b.load_state_dict

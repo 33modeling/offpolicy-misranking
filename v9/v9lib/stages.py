@@ -1327,14 +1327,14 @@ PLANNERS = {"x11": x11_items, "x12": x12_items, "x1": x1_items, "x2": x2_items, 
             "x19": x19_items, "x20": x20_items, "x21": x21_items}
 
 
-def _v10_seeds():
-    from . import v10
-    return v10.seeds_items()
+def _x23():
+    from . import x23_x24
+    return x23_x24.seeds_items()
 
 
-def _v10_lr():
-    from . import v10
-    return v10.lr_items()
+def _x24():
+    from . import x23_x24
+    return x23_x24.lr_items()
 
 
-PLANNERS.update({"v10-seeds": _v10_seeds, "v10-lr": _v10_lr})  # switch-v10 (v9lib/v10.py)
+PLANNERS.update({"x23": _x23, "x24": _x24})  # X23-X24 (v9lib/x23_x24.py)

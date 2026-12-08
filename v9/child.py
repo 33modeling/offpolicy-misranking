@@ -127,11 +127,11 @@ def _set_lr(optimizer):
         g["lr"] = LR_STATE["lr"]
     LR_STATE["applied"] += 1
     if LR_STATE["applied"] <= 2 and os.environ.get("RANK", "0") == "0":
-        print(f"V10 child: AdamW learning rate set to {LR_STATE['lr']:.3g} ({type(optimizer).__name__})", flush=True)
+        print(f"X23-X24 child: AdamW learning rate set to {LR_STATE['lr']:.3g} ({type(optimizer).__name__})", flush=True)
 
 
 def install_lr_override(lr):
-    """switch-v10 v10-lr: every torch optimizer in this child gets lr after it is built and after every
+    """X23-X24 x24: every torch optimizer in this child gets lr after it is built and after every
     load_state_dict (a fork or a resume restores the saved param_groups, whose lr is the parent's 1e-5). The trainer
     (srgc_rebuttal.torch_backend) builds one AdamW over the LoRA parameters and no other optimizer, so this changes
     the policy learning rate only. Patched on torch itself, so it holds for any activated srgc_rebuttal copy."""
@@ -141,7 +141,7 @@ def install_lr_override(lr):
         raise SystemExit(f"learning_rate_override out of range: {lr}")
     LR_STATE["lr"] = lr
     opt = torch.optim.Optimizer
-    if getattr(opt.load_state_dict, "_v10_lr", False):
+    if getattr(opt.load_state_dict, "_x24", False):
         return
     load, init = opt.load_state_dict, torch.optim.AdamW.__init__
 
@@ -153,7 +153,7 @@ def install_lr_override(lr):
     def adamw_init(self, *a, **k):
         init(self, *a, **k)
         _set_lr(self)
-    load_state_dict._v10_lr = True
+    load_state_dict._x24 = True
     opt.load_state_dict = load_state_dict
     torch.optim.AdamW.__init__ = adamw_init
 

@@ -22,13 +22,13 @@ sh v9/run.sh
 
 환경 변수는 V8 런처와 같다: `OM_WORK`/`GROUP_VOLUME`/`OM_USER`(기본 `/group-volume/minsoo3.kim/offpolicy-misranking`), 인터프리터 `V8_PYTHON_<COHORT>`·`QWEN_PYTHON`·`PAIR_PYTHON`(MATH)·`SWITCH_PYTHON`(MBPP)·`V8_PYTHON`, 기본은 `$WORK/.venv-cu126/bin/python`. 학습기 checkout은 `V8_CODE_ROOT`, 없으면 V8 locator에 기록된 경로, 없으면 이 checkout.
 
-## switch-v10 (2026-12-08)
+## X23-X24 (2026-12-08)
 
-`git pull --ff-only && sh v10/run.sh` = `sh v9/run.sh`와 같다. V9 단계(X8~X21)를 먼저 돌리고, 바로 돌릴 V9 작업이 없는 노드만 `v10-seeds → v10-lr → collect`. 같은 `$WORK/v9` root, 같은 lease·재개·자동 재시작. `sh v9/run.sh`도 V9 단계 뒤에 이 두 단계를 가져간다. 설계·가설·비용: `docs/SWITCH_V10_DESIGN.md`, 코드 `v9lib/v10.py`.
+V9의 마지막 두 단계다. 명령은 그대로 `git pull --ff-only && sh v9/run.sh`. X8~X21이 먼저 돌고, 바로 돌릴 다른 작업이 없는 노드만 `x23 → x24`를 가져간다. 같은 `$WORK/v9` root, 같은 lease·재개·자동 재시작. 설계·가설·비용: `docs/SWITCH_V9_X23_X24_DESIGN.md`, 코드 `v9lib/x23_x24.py`.
 
-- **v10-seeds**: OLMo-3 MBPP → Qwen3.5 MBPP → Qwen3.5 MATH, seed 10–14, X4와 같은 prospective 경로(Alignment, SR, Staged(τ₀), Random은 `late`), 275 평가.
-- **v10-lr**: OLMo-3 MATH seed 5–9, 공유 25-update prefix에서 AdamW lr을 3e-5(먼저)·3e-6으로 바꿔 Alignment 궤적, SR, Staged(τ₀·100·150 분기). 275 평가, 25마다 held-out 곡선(Alignment·SR·Staged, `late`), 궤적 50·175·275에서 X5 측정(`late`). lr은 child가 AdamW 생성·state load 뒤마다 바꾼다(`child.py::install_lr_override`).
-- 결과: `paper/v10_seeds.tex`, `paper/v10_lr.tex`, 학습 batch 보상 `paper/v10_train_rewards.csv`(25마다), held-out 보상 `paper/v10_heldout_rewards.csv`(따로), `results.json`의 `v10`.
+- **x23**: OLMo-3 MBPP → Qwen3.5 MBPP → Qwen3.5 MATH, seed 10–14, X4와 같은 prospective 경로(Alignment, SR, Staged(τ₀), Random은 `late`), 275 평가.
+- **x24**: OLMo-3 MATH seed 5–9, 공유 25-update prefix에서 AdamW lr을 3e-5(먼저)·3e-6으로 바꿔 Alignment 궤적, SR, Staged(τ₀·100·150 분기). 275 평가, 25마다 held-out 곡선(Alignment·SR·Staged, `late`), 궤적 50·175·275에서 X5 측정(`late`). lr은 child가 AdamW 생성·state load 뒤마다 바꾼다(`child.py::install_lr_override`).
+- 결과: `paper/x23_seeds.tex`, `paper/x24_lr.tex`, 학습 batch 보상 `paper/x23_x24_train_rewards.csv`(25마다), held-out 보상 `paper/x23_x24_heldout_rewards.csv`(따로), `results.json`의 `x23_x24`.
 
 ## 단계
 

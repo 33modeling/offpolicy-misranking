@@ -67,20 +67,20 @@ X20_SEED_PURPOSE = "reporting-evaluation-x20-r32"
 X21_COHORTS = ("olmo_math", "olmo_mbpp")
 X22_BOOTSTRAP = 2000
 X22_BOOTSTRAP_SEED = 20261129
-# switch-v10 (design: docs/SWITCH_V10_DESIGN.md; code v9/v9lib/v10.py; entry `bash v10/run.sh`).
-# v10-seeds: fresh seeds 10-14 (four arms, V8 prospective path as in X4) in the three cohorts that X4 did not cover,
-# in this priority order. v10-lr: learning-rate intervention on OLMo-3 MATH seeds 5-9 from the shared update-25
+# X23-X24 (design: docs/SWITCH_V9_X23_X24_DESIGN.md; code v9/v9lib/x23_x24.py; entry `bash v9/run.sh`).
+# x23: fresh seeds 10-14 (four arms, V8 prospective path as in X4) in the three cohorts that X4 did not cover,
+# in this priority order. x24: learning-rate intervention on OLMo-3 MATH seeds 5-9 from the shared update-25
 # prefix (the prefix keeps the original 1e-5); per rate one Alignment trajectory and SR / Staged branches.
-V10_SEED_COHORTS = ("olmo_mbpp", "qwen_mbpp", "qwen_math")
-V10_SEEDS = X4_SEEDS
-V10_LR_COHORT = "olmo_math"
-V10_LR_BASE = 1e-5                 # srgc_rebuttal.torch_backend AdamW lr of every V8/V9 run
-V10_LR = (("lrx3", 3e-5), ("lrx03", 3e-6))   # tag (no dots: status keys split on '.'), AdamW lr from update 25
-V10_LR_SWITCH = (100, 150)         # extra Staged branches besides tau0 (switch-time shift under the rate change)
-V10_LR_MEASURE_UPDATES = (50, 175, 275)
-V10_STAGES = ("v10-seeds", "v10-lr")
+X23_COHORTS = ("olmo_mbpp", "qwen_mbpp", "qwen_math")
+X23_SEEDS = X4_SEEDS
+X24_COHORT = "olmo_math"
+X24_BASE = 1e-5                 # srgc_rebuttal.torch_backend AdamW lr of every V8/V9 run
+X24_LR = (("lrx3", 3e-5), ("lrx03", 3e-6))   # tag (no dots: status keys split on '.'), AdamW lr from update 25
+X24_SWITCH = (100, 150)         # extra Staged branches besides tau0 (switch-time shift under the rate change)
+X24_MEASURE_UPDATES = (50, 175, 275)
+X23_X24_STAGES = ("x23", "x24")
 STAGES = ("freeze-tau", "x1", "x2", "x5", "x3", "x4", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
-          "x17", "x21", "x19", "x20", *V10_STAGES, "collect")
+          "x17", "x21", "x19", "x20", *X23_X24_STAGES, "collect")
 
 
 def work():

@@ -983,19 +983,19 @@ def collect():
                write_csv("x1_seeds.csv", x1_rows, ["cohort", "seed", "arm", "reward_fraction", "status", "reason"]),
                write_csv("x5_summary.csv", x5_rows, ["cohort", "seed", "update", "status", *X5_FIELDS, *X5_EXTRA, "reason"])]
     written += rev_files
-    v10res = {}
-    try:  # switch-v10 (v9lib/v10.py): its own files; an error there leaves every V9 file as written
-        from . import v10
-        v10items = {s: stages.PLANNERS[s]() for s in env.V10_STAGES}
-        v10res, v10files, v10train, v10held = v10.tables(tau, v10items["v10-seeds"], v10items["v10-lr"], x1, x5_rows)
-        written += [write(n, t) for n, t in v10files.items()]
-        written += [write_csv("v10_train_rewards.csv", v10train, v10.TRAIN_FIELDS),
-                    write_csv("v10_heldout_rewards.csv", v10held, v10.HELD_FIELDS)]
-        blocked_v10 = {s: sorted({f"{i['cohort']}: {i['reason']}" for i in its if i["state"] in ("blocked", "failed")})
-                       for s, its in v10items.items()}
-        v10res["open_items"] = blocked_v10
+    x23_x24res = {}
+    try:  # X23-X24 (v9lib/x23_x24.py): its own files; an error there leaves every V9 file as written
+        from . import x23_x24
+        x23_x24items = {s: stages.PLANNERS[s]() for s in env.X23_X24_STAGES}
+        x23_x24res, x23_x24files, x23_x24train, x23_x24held = x23_x24.tables(tau, x23_x24items["x23"], x23_x24items["x24"], x1, x5_rows)
+        written += [write(n, t) for n, t in x23_x24files.items()]
+        written += [write_csv("x23_x24_train_rewards.csv", x23_x24train, x23_x24.TRAIN_FIELDS),
+                    write_csv("x23_x24_heldout_rewards.csv", x23_x24held, x23_x24.HELD_FIELDS)]
+        blocked_x23_x24 = {s: sorted({f"{i['cohort']}: {i['reason']}" for i in its if i["state"] in ("blocked", "failed")})
+                       for s, its in x23_x24items.items()}
+        x23_x24res["open_items"] = blocked_x23_x24
     except Exception as exc:  # noqa: BLE001
-        v10res = {"status": f"switch-v10 collect error: {type(exc).__name__}: {exc}"}
+        x23_x24res = {"status": f"X23-X24 collect error: {type(exc).__name__}: {exc}"}
     atomic_write_json(paper_dir() / "x5_summary.json", {"per_seed": x5_rows, "seed_means": x5_summary})
     written.append(paper_dir() / "x5_summary.json")
     for old in ("x1_staged.tex", "x1_per_seed.csv", "tau_sweep.tex", "x5_summary.tex"):  # names before the checklist
@@ -1003,7 +1003,7 @@ def collect():
     blocked = {s: sorted({f"{i['cohort']}: {i['reason']}" for i in its if i["state"] in ("blocked", "failed")})
                for s, its in items.items()}
     results = {"generated_at": utc_now(), "tau": rec, "x1": x1, "x2": x2, "x2_extra": x2x,
-               "costs_gpu_seconds": {c: {str(k): v for k, v in r.items()} for c, r in costs.items()}, "x3": x3, "x4": x4, "x8": x8, "x9": x9, "x10": x10, "x11": x11, "x12": x12, "x13": x13, "x14": x14, "x15": x15, "x16": x16, "x18": x18, **rev, "v10": v10res,
+               "costs_gpu_seconds": {c: {str(k): v for k, v in r.items()} for c, r in costs.items()}, "x3": x3, "x4": x4, "x8": x8, "x9": x9, "x10": x10, "x11": x11, "x12": x12, "x13": x13, "x14": x14, "x15": x15, "x16": x16, "x18": x18, **rev, "x23_x24": x23_x24res,
                "x5": {"seed_means": x5_summary, "rows": len(x5_rows)}, "open_items": blocked,
                "units": "reward fractions in [0,1]; deltas in percentage points; costs in GPU-seconds unless named",
                "pending_rule": "a cell is pending until every seed it needs is measured; nothing is estimated"}

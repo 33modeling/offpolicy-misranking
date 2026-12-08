@@ -1,14 +1,14 @@
-"""switch-v10: two new experiments on the V9 infrastructure (design: docs/SWITCH_V10_DESIGN.md).
+"""X23-X24: two new experiments on the V9 infrastructure (design: docs/SWITCH_V9_X23_X24_DESIGN.md).
 
-v10-seeds  Fresh training seeds 10-14 in OLMo-3 MBPP, Qwen3.5 MBPP and Qwen3.5 MATH (X4 did OLMo-3 MATH only).
+x23  Fresh training seeds 10-14 in OLMo-3 MBPP, Qwen3.5 MBPP and Qwen3.5 MATH (X4 did OLMo-3 MATH only).
            Same V8 prospective path as X4: V8 prepare-seeds logic in the V9 locator copy (same split and initial
            cache, only the training RNG seed changes) -> 25-update prefix -> Alignment (on_continued), SR (sr_early),
            Staged (fixed_sr_t{tau0}) and Random (uniform_early, `late`) to 275 -> eval-final at 275.
-v10-lr     Learning-rate intervention on OLMo-3 MATH seeds 5-9. From each seed's shared update-25 prefix (trained at
-           the original 1e-5), the AdamW learning rate is set to each env.V10_LR value for every later update. Per rate:
+x24     Learning-rate intervention on OLMo-3 MATH seeds 5-9. From each seed's shared update-25 prefix (trained at
+           the original 1e-5), the AdamW learning rate is set to each env.X24_LR value for every later update. Per rate:
            one Alignment trajectory to 275 (snapshots every 25), SR from the prefix, Staged = SR branches of that
-           trajectory at tau0 and env.V10_LR_SWITCH. eval-final at 275 for every arm; held-out curves every 25 updates
-           (Alignment, SR, Staged at tau0) and the X5 drift measurement at env.V10_LR_MEASURE_UPDATES are `late`.
+           trajectory at tau0 and env.X24_SWITCH. eval-final at 275 for every arm; held-out curves every 25 updates
+           (Alignment, SR, Staged at tau0) and the X5 drift measurement at env.X24_MEASURE_UPDATES are `late`.
 
 Every run keeps a snapshot every 25 updates (V8 retain_every) and its per-update training-batch reward. collect writes
 training-batch rewards and held-out evaluation rewards to two separate files; a value that was not measured is written
@@ -23,19 +23,19 @@ from pathlib import Path
 from . import env
 from .common import Blocked, cfg, ensure_locator, eval_item, frozen_tau, is_complete, item, v9c
 
-SEEDS_STAGE = "v10-seeds"
-LR_STAGE = "v10-lr"
+SEEDS_STAGE = "x23"
+LR_STAGE = "x24"
 SEEDS_ARMS = {"alignment": "on_continued", "sr": "sr_early", "random": "uniform_early"}
 
 
-# ================================================================ v10-seeds
+# ================================================================ x23
 def seeds_items():
     try:
         tau = frozen_tau()
     except Blocked as exc:
-        return [item(SEEDS_STAGE, c, "all", "blocked", str(exc)) for c in env.V10_SEED_COHORTS]
+        return [item(SEEDS_STAGE, c, "all", "blocked", str(exc)) for c in env.X23_COHORTS]
     out = []
-    for cohort in env.V10_SEED_COHORTS:
+    for cohort in env.X23_COHORTS:
         try:
             out += _seeds_cohort(cohort, tau)
         except Blocked as exc:
@@ -54,7 +54,7 @@ def _seeds_cohort(cohort, tau):
     c = cfg(cohort, role="test")
     root = v9c(cohort)
     H = c["training"]["matched_update_endpoint"]
-    seeds = list(env.V10_SEEDS)
+    seeds = list(env.X23_SEEDS)
     cl = ClusterLocator(root, c)
     arms = dict(SEEDS_ARMS, staged=f"fixed_sr_t{tau:03d}")
     out = []
@@ -78,18 +78,18 @@ def _seeds_cohort(cohort, tau):
     return out
 
 
-# ================================================================ v10-lr
+# ================================================================ x24
 def lr_task(c, tag, lr, **kw):
     """V8 train task with the learning rate in the role (run id) and in the method record (manifest); the child sets
     every AdamW parameter group to `learning_rate_override` after the optimizer is built and after every state load."""
     from switching import matrix as mx
-    t = mx.train_task(c, role=f"v10_{tag}", stage=LR_STAGE, extra={"v10_learning_rate": lr}, **kw)
+    t = mx.train_task(c, role=f"x23_x24_{tag}", stage=LR_STAGE, extra={"x24_learning_rate": lr}, **kw)
     t["learning_rate_override"] = lr
     return t
 
 
 def lr_switch_times(tau):
-    return sorted({tau, *env.V10_LR_SWITCH})
+    return sorted({tau, *env.X24_SWITCH})
 
 
 def staged_arm(t, tau):
@@ -100,11 +100,11 @@ def lr_items():
     try:
         tau = frozen_tau()
     except Blocked as exc:
-        return [item(LR_STAGE, env.V10_LR_COHORT, "all", "blocked", str(exc))]
+        return [item(LR_STAGE, env.X24_COHORT, "all", "blocked", str(exc))]
     try:
-        return _lr_cohort(env.V10_LR_COHORT, tau)
+        return _lr_cohort(env.X24_COHORT, tau)
     except Blocked as exc:
-        return [item(LR_STAGE, env.V10_LR_COHORT, "all", "blocked", str(exc))]
+        return [item(LR_STAGE, env.X24_COHORT, "all", "blocked", str(exc))]
 
 
 def lr_runs(c, cl, root, tag, lr, seed, tau):
@@ -149,7 +149,7 @@ def _lr_cohort(cohort, tau):
     cl = ClusterLocator(root, c)
     arms = ["alignment", "sr"] + [staged_arm(t, tau) for t in lr_switch_times(tau)]
     out, late = [], []
-    for tag, lr in env.V10_LR:
+    for tag, lr in env.X24_LR:
         for seed in c["seeds"]["training"]:
             runs = lr_runs(c, cl, root, tag, lr, seed, tau)
             if runs is None:
@@ -197,7 +197,7 @@ def _lr_measure_items(cohort, traj, tag, seed, root):
     from switching.common import sha256_json
     from .measure import MEASURE_SPEC, HALF
     out = []
-    for u in env.V10_LR_MEASURE_UPDATES:
+    for u in env.X24_MEASURE_UPDATES:
         key = f"s{seed}.{tag}.measure.u{u:03d}"
         s = mx.snapshot_index(root, traj["run_id"]).get(u)
         if not s:
@@ -206,11 +206,11 @@ def _lr_measure_items(cohort, traj, tag, seed, root):
             continue
         snap = {"path": str(root / "runs" / traj["run_id"] / s["path"]), "sha256": s["sha256"]}
         spec = {"spec": MEASURE_SPEC, "half": HALF, "snapshot": snap["sha256"]}
-        task = {"kind": "measure", "task_id": f"v10lr.{tag}.{cohort}.s{seed}.u{u:03d}.{sha256_json(spec)[:8]}",
+        task = {"kind": "measure", "task_id": f"x24lr.{tag}.{cohort}.s{seed}.u{u:03d}.{sha256_json(spec)[:8]}",
                 "cohort_id": cohort, "training_seed": seed, "completed_update": u,
                 "snapshot_path": snap["path"], "snapshot_sha256": snap["sha256"],
-                "source": {"kind": "v10_lr_trajectory", "run_id": traj["run_id"], "learning_rate_tag": tag},
-                "responses_half": HALF, "validation_responses": 8, "out_dir": f"v10lr/{tag}/s{seed}/u{u:03d}",
+                "source": {"kind": "x24_lr_trajectory", "run_id": traj["run_id"], "learning_rate_tag": tag},
+                "responses_half": HALF, "validation_responses": 8, "out_dir": f"x24lr/{tag}/s{seed}/u{u:03d}",
                 "beta": {"policy": "pretrained base model without the LoRA adapter (theta_0, the SR-cache policy)",
                          "log_prob": "peft disable_adapter()"}}
         state = "done" if (v9c(cohort) / task["out_dir"] / "summary.json").is_file() else "ready"
@@ -284,15 +284,15 @@ def tables(tau, items_seeds, items_lr, x1, x5_rows):
     """(results dict, {file name: text}, training-curve rows, held-out rows)."""
     from .collect import NAMES, PREAMBLE, contrast, fmt_delta, fmt_pct, mean, pct
     res, files, train_rows, held_rows = {"seeds": {}, "lr": {}}, {}, [], []
-    S = list(env.V10_SEEDS)
+    S = list(env.X23_SEEDS)
     old = [5, 6, 7, 8, 9]
 
-    # ---- v10-seeds
-    lines = [PREAMBLE, f"% switch-v10 fresh seeds 10--14 (V8 prospective path, Staged = fixed switch at tau0={tau}); "
+    # ---- x23
+    lines = [PREAMBLE, f"% X23-X24 fresh seeds 10--14 (V8 prospective path, Staged = fixed switch at tau0={tau}); "
              "update-275 reward, paired differences in pp [95\\% paired-t CI] (W/T/L). Pooled = seeds 5--14 with the "
              "X1 values of seeds 5--9.",
              "\\begin{tabular}{llll}", "\\toprule", "Cohort & Contrast & Seeds 10--14 & Seeds 5--14 \\\\", "\\midrule"]
-    for cohort in env.V10_SEED_COHORTS:
+    for cohort in env.X23_COHORTS:
         v = {a: _vals(items_seeds, stage=SEEDS_STAGE, cohort=cohort, seeds=S, arm=a)
              for a in ("alignment", "sr", "staged", "random")}
         prior = (x1.get(cohort) or {}).get("per_seed") or {}
@@ -304,7 +304,7 @@ def tables(tau, items_seeds, items_lr, x1, x5_rows):
             r[name] = contrast(v[a], v[b], S, name)
             r[name + "_pooled_5_14"] = contrast(both[a], both[b], old + S, name + " (seeds 5-14)")
             lines.append(f"{NAMES[cohort]} & {name.replace('_minus_', ' $-$ ').replace('_', ' ')} & "
-                         f"{fmt_delta(r[name], 'V10')} & {fmt_delta(r[name + '_pooled_5_14'], 'V10')} \\\\")
+                         f"{fmt_delta(r[name], 'X23-X24')} & {fmt_delta(r[name + '_pooled_5_14'], 'X23-X24')} \\\\")
         res["seeds"][cohort] = r
         for arm, mid in (*SEEDS_ARMS.items(), ("staged", f"fixed_sr_t{tau:03d}")):
             for s in S:
@@ -317,26 +317,26 @@ def tables(tau, items_seeds, items_lr, x1, x5_rows):
                                              c["training"]["prefix_updates"], c["training"]["matched_update_endpoint"],
                                              stage=SEEDS_STAGE, cohort=cohort, seed=s, arm=arm, lr="1e-05")
     lines += ["\\bottomrule", "\\end{tabular}", ""]
-    files["v10_seeds.tex"] = "\n".join(lines)
+    files["x23_seeds.tex"] = "\n".join(lines)
 
-    # ---- v10-lr
-    cohort = env.V10_LR_COHORT
+    # ---- x24
+    cohort = env.X24_COHORT
     taus = lr_switch_times(tau)
     arms = ["alignment", "sr"] + [staged_arm(t, tau) for t in taus]
     base = (x1.get(cohort) or {}).get("per_seed") or {}
-    lines = [PREAMBLE, f"% switch-v10 learning-rate intervention, {NAMES[cohort]}, seeds 5--9: AdamW lr changed at "
+    lines = [PREAMBLE, f"% X23-X24 learning-rate intervention, {NAMES[cohort]}, seeds 5--9: AdamW lr changed at "
              f"update 25 (shared prefix at 1e-5). Update-275 reward (\\%), paired differences in pp. Base row = X1 "
              f"(lr 1e-5, V8 bank). Interaction = (Staged $-$ Alignment at the rate) $-$ (same at 1e-5), paired by seed.",
              "\\begin{tabular}{lrrrll}", "\\toprule",
              "Rate & Alignment & SR & Staged & Staged$-$Alignment & Staged$-$SR \\\\", "\\midrule"]
     bm = {a: mean(base.get(a, {}).get(s) for s in old) if all(base.get(a, {}).get(s) is not None for s in old)
           else None for a in ("alignment", "sr", "staged")}
-    lines.append(f"1e-5 (X1) & {fmt_pct(pct(bm['alignment']), 'V10')} & {fmt_pct(pct(bm['sr']), 'V10')} & "
-                 f"{fmt_pct(pct(bm['staged']), 'V10')} & "
-                 f"{fmt_delta((x1.get(cohort) or {}).get('staged_minus_alignment'), 'V10')} & "
-                 f"{fmt_delta((x1.get(cohort) or {}).get('staged_minus_sr'), 'V10')} \\\\")
+    lines.append(f"1e-5 (X1) & {fmt_pct(pct(bm['alignment']), 'X23-X24')} & {fmt_pct(pct(bm['sr']), 'X23-X24')} & "
+                 f"{fmt_pct(pct(bm['staged']), 'X23-X24')} & "
+                 f"{fmt_delta((x1.get(cohort) or {}).get('staged_minus_alignment'), 'X23-X24')} & "
+                 f"{fmt_delta((x1.get(cohort) or {}).get('staged_minus_sr'), 'X23-X24')} \\\\")
     drift_lines = []
-    for tag, lr in env.V10_LR:
+    for tag, lr in env.X24_LR:
         v = {a: _vals(items_lr, stage=LR_STAGE, cohort=cohort, seeds=old, arm=a, tag=tag) for a in arms}
         means = {a: mean(v[a].values()) if all(x is not None for x in v[a].values()) else None for a in arms}
         r = {"learning_rate": lr, "per_seed": v, "means": means,
@@ -359,20 +359,20 @@ def tables(tau, items_seeds, items_lr, x1, x5_rows):
         else:
             r["rule_tau_275"] = None
         res["lr"][tag] = r
-        lines.append(f"{lr:.0e} & {fmt_pct(pct(means['alignment']), 'V10')} & {fmt_pct(pct(means['sr']), 'V10')} & "
-                     f"{fmt_pct(pct(means['staged']), 'V10')} & {fmt_delta(r['staged_minus_alignment'], 'V10')} & "
-                     f"{fmt_delta(r['staged_minus_sr'], 'V10')} \\\\")
-        drift_lines.append(f"% {tag} (lr {lr:.0e}): interaction {fmt_delta(r['interaction_staged_minus_alignment'], 'V10')}; "
-                           f"SR - Alignment {fmt_delta(r['sr_minus_alignment'], 'V10')}; rule tau at 275 = "
+        lines.append(f"{lr:.0e} & {fmt_pct(pct(means['alignment']), 'X23-X24')} & {fmt_pct(pct(means['sr']), 'X23-X24')} & "
+                     f"{fmt_pct(pct(means['staged']), 'X23-X24')} & {fmt_delta(r['staged_minus_alignment'], 'X23-X24')} & "
+                     f"{fmt_delta(r['staged_minus_sr'], 'X23-X24')} \\\\")
+        drift_lines.append(f"% {tag} (lr {lr:.0e}): interaction {fmt_delta(r['interaction_staged_minus_alignment'], 'X23-X24')}; "
+                           f"SR - Alignment {fmt_delta(r['sr_minus_alignment'], 'X23-X24')}; rule tau at 275 = "
                            f"{r['rule_tau_275'] if r['rule_tau_275'] is not None else 'pending'}; Staged(t) - Alignment: "
-                           + "; ".join(f"t={t} {fmt_delta(r[staged_arm(t, tau) + '_minus_alignment'], 'V10')}"
+                           + "; ".join(f"t={t} {fmt_delta(r[staged_arm(t, tau) + '_minus_alignment'], 'X23-X24')}"
                                        for t in taus))
         # drift of the rate's Alignment trajectory against the cache policy (X5 summary fields)
         r["drift"] = {}
-        for u in env.V10_LR_MEASURE_UPDATES:
+        for u in env.X24_MEASURE_UPDATES:
             got = []
             for s in old:
-                p = v9c(cohort) / "v10lr" / tag / f"s{s}" / f"u{u:03d}" / "summary.json"
+                p = v9c(cohort) / "x24lr" / tag / f"s{s}" / f"u{u:03d}" / "summary.json"
                 if p.is_file():
                     got.append(json.loads(p.read_text()))
             r["drift"][u] = {"n_seeds": len(got), "status": "measured" if len(got) == len(old) else "unmeasured",
@@ -401,7 +401,7 @@ def tables(tau, items_seeds, items_lr, x1, x5_rows):
                 train_rows += curve_rows(cl_root, segments(a, runs, tau, P, H), P, H, stage=LR_STAGE, cohort=cohort,
                                          seed=s, arm=a, lr=f"{lr:.0e}")
     lines += ["\\bottomrule", "\\end{tabular}", *drift_lines, ""]
-    files["v10_lr.tex"] = "\n".join(lines)
+    files["x24_lr.tex"] = "\n".join(lines)
 
     # ---- held-out rewards (eval-final split, 8 responses), every evaluated or planned snapshot
     for it in list(items_seeds) + list(items_lr):
@@ -409,7 +409,7 @@ def tables(tau, items_seeds, items_lr, x1, x5_rows):
             continue
         upd = it.get("update") or cfg(it["cohort"])["training"]["matched_update_endpoint"]
         held_rows.append({"stage": it["stage"], "cohort": it["cohort"], "seed": it["seed"], "arm": it.get("arm"),
-                          "lr": dict(env.V10_LR).get(it.get("lr_tag"), 1e-5), "update": upd,
+                          "lr": dict(env.X24_LR).get(it.get("lr_tag"), 1e-5), "update": upd,
                           "measure": "heldout_final_split_reward_8_responses",
                           "reward_fraction": it.get("value") if it["state"] == "done" else None,
                           "status": "measured" if it["state"] == "done" else "unmeasured",

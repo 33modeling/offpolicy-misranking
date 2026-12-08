@@ -277,8 +277,8 @@ STAGE_TITLES = {
     "x16": "X16 Staged with the SR cache rebuilt at the switch",
     "x17": "X17 drift measurement, seeds 6-9",
     "x12": "X12 public benchmarks",
-    "v10-seeds": "V10-seeds fresh seeds 10-14 (OLMo MBPP, Qwen MBPP, Qwen MATH)",
-    "v10-lr": "V10-lr learning-rate intervention (OLMo MATH)",
+    "x23": "X23 fresh seeds 10-14 (OLMo MBPP, Qwen MBPP, Qwen MATH)",
+    "x24": "X24 learning-rate intervention (OLMo MATH)",
     "collect": "result files",
 }
 COHORT_NAMES = {"olmo_math": "OLMo MATH", "olmo_mbpp": "OLMo MBPP", "qwen_math": "Qwen MATH",

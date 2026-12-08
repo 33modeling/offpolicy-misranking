@@ -1,20 +1,20 @@
-# switch-v10 design (2026-12-08)
+# switch-v9 X23-X24 design (2026-12-08)
 
-switch-v10 adds two experiments to the ICML 2027 staged-selection study (manuscript: paper repo `v9/`, plan
+X23-X24 adds two experiments to the ICML 2027 staged-selection study (manuscript: paper repo `v9/`, plan
 `v9/PLAN.md`). They run on the switch-v9 infrastructure (`v9/v9lib`, root `$WORK/v9`) as two more stages,
-`v10-seeds` and `v10-lr`; code in `v9/v9lib/v10.py`. Nothing in switch-v9 changes meaning: no V8 method hash, no
+`x23` and `x24`; code in `v9/v9lib/x23_x24.py`. Nothing in switch-v9 changes meaning: no V8 method hash, no
 V9 run id and no V9 table changes.
 
 Cluster command (every 4xH100 node, no arguments):
 
 ```sh
-git pull --ff-only && sh v10/run.sh
+git pull --ff-only && sh v9/run.sh
 ```
 
-`sh v10/run.sh` is the same as `sh v9/run.sh`: the V9 stages (X8-X21) keep priority and switch-v10 tasks start
-only on a node that finds no V9 task ready, so the V9 results arrive first and this design can be revised from them before
-its GPU hours are spent. `sh v10/run.sh status` shows the usual V9 status screen (V10 stages included); `sh v10/run.sh export` writes the
-one-file text export (`sh v9/export_text.sh`). `sh v9/run.sh` also takes switch-v10 tasks after its own stages.
+X23 and X24 are the last stages of switch-v9: X8-X21 keep priority and X23-X24 tasks start
+only on a node that finds no other task ready, so the V9 results arrive first and this design can be revised from them before
+its GPU hours are spent. `sh v9/run.sh status` shows the usual V9 status screen (X23-X24 stages included); `sh v9/run.sh export` writes the
+one-file text export (`sh v9/export_text.sh`).
 The cluster checkout is `33modeling/offpolicy-misranking` branch `master` (the 2026-11-28 export header shows
 `code_root=/user-volume/offpolicy-misranking`, commit ff2e6ec on origin/master; the repository is public, no mirror).
 
@@ -42,23 +42,23 @@ comparison (data exist, a reporting decision), a third task such as Knights-and-
 plan X7 on hold), full fine-tuning (about 330 GPU-h per arm set, new runtime), a cheaper Alignment implementation
 (partly covered by X8 hold arms and X15 candidate counts).
 
-## 2. v10-seeds: fresh seeds 10-14 in three more cohorts
+## 2. x23: fresh seeds 10-14 in three more cohorts
 
 - **Question.** Do the update-275 and pooled contrasts of X1 keep their sign with twice the seeds?
-- **Cohorts, in priority order:** OLMo-3 MBPP, Qwen3.5 MBPP, Qwen3.5 MATH (`env.V10_SEED_COHORTS`). Seeds 10-14
-  (`env.V10_SEEDS`, the seed registry's fresh test seeds; the stage blocks if the registry picks other seeds).
+- **Cohorts, in priority order:** OLMo-3 MBPP, Qwen3.5 MBPP, Qwen3.5 MATH (`env.X23_COHORTS`). Seeds 10-14
+  (`env.X23_SEEDS`, the seed registry's fresh test seeds; the stage blocks if the registry picks other seeds).
 - **Arms:** Alignment (`on_continued`), SR (`sr_early`), Staged (`fixed_sr_t{tau0}`, tau0 from `$WORK/v9/frozen/tau.json`,
   no re-tuning) and Random (`uniform_early`, `late`: only when no other task is ready). Same V8 prospective path as X4
   (`prepare-seeds` logic in the V9 locator copy: same split and initial SR cache as seed 5, only the training RNG seed
   changes), 25-update prefix, training to 275, eval-final at 275 (300 questions x 8 responses).
 - **Report (fixed now):** per cohort, seeds 10-14 alone and pooled seeds 5-14 (n = 10, X1 values for 5-9):
   Staged - Alignment, Staged - SR, SR - Alignment, Staged - Random; mean, 95% paired-t CI, W/T/L
-  (`v10_seeds.tex`, `results.json` key `v10.seeds`). Only the pre-declared contrasts; no new switch time.
+  (`x23_seeds.tex`, `results.json` key `x23_x24.seeds`). Only the pre-declared contrasts; no new switch time.
 - **Reading rule (fixed now):** a claim of the form "Staged >= the weaker selector" for a cohort is kept only if the
   pooled n = 10 mean of Staged minus the weaker single selector (weaker = lower pooled mean of SR and Alignment) is
   >= 0; a sign flip between seeds 5-9 and 10-14 is reported as such.
 
-## 3. v10-lr: learning-rate intervention (OLMo-3 MATH, seeds 5-9)
+## 3. x24: learning-rate intervention (OLMo-3 MATH, seeds 5-9)
 
 - **Question.** Is the Staged result robust to the learning rate, and does a faster-moving policy (more cache drift)
   shrink the gain from cached success rates, as the drift bound predicts?
@@ -66,8 +66,8 @@ plan X7 on hold), full fine-tuning (about 330 GPU-h per arm set, new runtime), a
   AdamW learning rate is set to 3e-5 (`lrx3`, run first) or 3e-6 (`lrx03`) for every later update; the base rate 1e-5
   is the existing X1 / V8 bank data of the same seeds. Per rate and seed: one Alignment trajectory to 275 (snapshots
   every 25), SR (`bank_sr_t025`) from the prefix, Staged = SR branches of that trajectory at tau0 and at 100 and 150
-  (`env.V10_LR_SWITCH`). Run ids carry the rate in the role (`v10_lrx3`, `v10_lrx03`) and the method record
-  (`v10_learning_rate`).
+  (`env.X24_SWITCH`). Run ids carry the rate in the role (`x24_lrx3`, `x24_lrx03`) and the method record
+  (`x24_learning_rate`).
 - **Implementation of the rate.** The trainer hard-codes `AdamW(lr=1e-5)`, and a fork or resume restores the saved
   param_groups (lr 1e-5). The V9 child (`v9/child.py::install_lr_override`) patches `torch.optim.AdamW.__init__` and
   `torch.optim.Optimizer.load_state_dict` in that child process only, so every parameter group has the task's rate
@@ -91,28 +91,28 @@ plan X7 on hold), full fine-tuning (about 330 GPU-h per arm set, new runtime), a
 ## 4. Records (every arm, every model)
 
 - Snapshots every 25 updates and `latest.pt` every update (V8 `retain_every` 25, `latest_every` 1), for every run.
-- `paper/v10_train_rewards.csv`: training-batch reward (`measure=training_batch_reward`) every 25 updates for every
+- `paper/x23_x24_train_rewards.csv`: training-batch reward (`measure=training_batch_reward`) every 25 updates for every
   arm and seed: the value at that update and the mean over the 25-update window, from `training_stats.jsonl` (finished
   runs) or the attempts' `updates.jsonl` (running runs); Staged curves are stitched from the trajectory before the
   switch and the branch after it; missing windows are `status=unmeasured`.
-- `paper/v10_heldout_rewards.csv`: held-out reward (`measure=heldout_final_split_reward_8_responses`) of every
+- `paper/x23_x24_heldout_rewards.csv`: held-out reward (`measure=heldout_final_split_reward_8_responses`) of every
   evaluated or planned snapshot, `status=unmeasured` with the reason where not evaluated. The two files are never
-  merged and one is never used in place of the other. Intermediate held-out points exist only for v10-lr (OLMo-3);
-  v10-seeds has held-out values at 275 only (Qwen eval-final costs about 15.5 GPU-h per snapshot) and its retained
+  merged and one is never used in place of the other. Intermediate held-out points exist only for x24 (OLMo-3);
+  x23 has held-out values at 275 only (Qwen eval-final costs about 15.5 GPU-h per snapshot) and its retained
   checkpoints allow later evaluation.
-- Tables: `paper/v10_seeds.tex`, `paper/v10_lr.tex`; numbers in `paper/results.json` under `v10`. A cell is a number
-  only when every seed it needs is measured, otherwise `\pending{V10}`.
+- Tables: `paper/x23_seeds.tex`, `paper/x24_lr.tex`; numbers in `paper/results.json` under `x23_x24`. A cell is a number
+  only when every seed it needs is measured, otherwise `\pending{X23-X24}`.
 
 ## 5. Cost estimate (4xH100 device-hours, from measured switch-v9 incremental costs at lr 1e-5)
 
 | Item | Per seed | Seeds | GPU-h |
 |---|---|---|---|
-| v10-seeds OLMo-3 MBPP: prefix 2.6 + Al 32.9 + SR 17.0 + Staged 18.6 | 71 | 5 | 356 |
-| v10-seeds Qwen3.5 MBPP: prefix 11.8 + Al 145.6 + SR 80.0 + Staged 86.2 | 324 | 5 | 1,618 |
-| v10-seeds Qwen3.5 MATH: prefix 14.4 + Al 139.4 + SR 89.5 + Staged 94.7 | 338 | 5 | 1,690 |
-| v10-seeds Random (late): 17.1 / 85.1 / 79.4 | | 15 | 908 |
-| v10-lr per rate: Al 31.7 + SR 16.4 + Staged branches 17.3 + 13.4 + 9.6 | 88 | 5 x 2 rates | 884 |
-| v10-lr X5 measurement (about 4 per snapshot) | 12 | 5 x 2 | 120 |
+| x23 OLMo-3 MBPP: prefix 2.6 + Al 32.9 + SR 17.0 + Staged 18.6 | 71 | 5 | 356 |
+| x23 Qwen3.5 MBPP: prefix 11.8 + Al 145.6 + SR 80.0 + Staged 86.2 | 324 | 5 | 1,618 |
+| x23 Qwen3.5 MATH: prefix 14.4 + Al 139.4 + SR 89.5 + Staged 94.7 | 338 | 5 | 1,690 |
+| x23 Random (late): 17.1 / 85.1 / 79.4 | | 15 | 908 |
+| x24 per rate: Al 31.7 + SR 16.4 + Staged branches 17.3 + 13.4 + 9.6 | 88 | 5 x 2 rates | 884 |
+| x24 X5 measurement (about 4 per snapshot) | 12 | 5 x 2 | 120 |
 | Evaluation: Qwen eval-final 15.5 x 4 arms x 10 seeds; OLMo evaluations (not recorded) | | | 620 + OLMo |
 
 Core training and measurement about 4,670 GPU-h (about 5,580 with the late Random arms), plus evaluation. Costs at
@@ -124,11 +124,11 @@ Core training and measurement about 4,670 GPU-h (about 5,580 with the late Rando
 - Seeds and statistical power in RL: Henderson et al., Deep RL that Matters (1709.06560); Colas et al., How Many Random
   Seeds? (1806.08295); Agarwal et al., Deep RL at the Edge of the Statistical Precipice (2108.13264); Hochlehnert et
   al., A Sober Look at Progress in Language Model Reasoning (2504.07086): reasoning-RL gains of a few points are
-  within seed and evaluation variance at small n. Motivates v10-seeds.
+  within seed and evaluation variance at small n. Motivates x23.
 - Stale difficulty estimates: GRESO, Act Only When It Pays (2506.02177) skips prompts predicted from earlier epochs;
   MoPPS, Can Prompt Difficulty be Online Predicted (2507.04632) models how success rates move during training;
   Asynchronous RLHF (2410.18252) shows off-policy (stale) data degrades as the policy moves away from the data policy.
-  Motivates v10-lr H1/H2: the learning rate controls how fast the cache becomes stale.
+  Motivates x24 H1/H2: the learning rate controls how fast the cache becomes stale.
 - RL-for-LLM conclusions depend on hyperparameters: The Art of Scaling RL Compute (2510.13786); Tricks or Traps? A Deep
   Dive into RL for LLM Reasoning (2508.08221). Motivates the learning-rate robustness reading.
 - Selection by success rate / learnability: Learning to Reason at the Frontier of Learnability (2502.12272); DAPO
@@ -136,9 +136,9 @@ Core training and measurement about 4,670 GPU-h (about 5,580 with the late Rando
 
 ## 7. Verification (software only, not paper data)
 
-- `CUDA_VISIBLE_DEVICES= python -m pytest v9/tests` (includes `v9/tests/test_v10.py`: the rate survives optimizer
+- `CUDA_VISIBLE_DEVICES= python -m pytest v9/tests` (includes `v9/tests/test_x23_x24.py`: the rate survives optimizer
   construction and state load and the first AdamW step moves by the new rate; run ids differ by rate; training-batch
   curves every 25 updates with unmeasured windows left empty; held-out rows separate; tables pending until every seed).
-- `sh v9/fake/e2e_cpu.sh`: fake `$WORK` with V8 outputs, full `sh v9/run.sh` (V10 stages included), rerun, status.
-- GPU-only checks on the first tasks: the child log line `V10 child: AdamW learning rate set to 3e-05` for v10-lr
+- `sh v9/fake/e2e_cpu.sh`: fake `$WORK` with V8 outputs, full `sh v9/run.sh` (X23-X24 stages included), rerun, status.
+- GPU-only checks on the first tasks: the child log line `X23-X24 child: AdamW learning rate set to 3e-05` for x24
   tasks; Qwen fresh-seed preparation (`prepare-seeds` for qwen cohorts has not run on the cluster before).
