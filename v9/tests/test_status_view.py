@@ -220,7 +220,7 @@ def test_default_screen_ends_with_table_and_box_and_adds_up(tmp_path, monkeypatc
     for gone in ("this node (", " time left", "running now", "by seed and arm", "nodes: ", "does not add up"):
         assert gone not in text, gone
     full = render(fake_plan("llama-s5")).splitlines()
-    assert full[-2:-1] == lines[-2:-1] and "running now (1):" in "\n".join(full) and full[2].startswith("this node (")
+    assert full[-2:-1] == lines[-2:-1] and "running now (1):" in "\n".join(full) and full[2].startswith("counts: one = ") and full[3].startswith("this node (")
 
 
 def test_default_screen_says_how_to_start_when_nothing_runs(tmp_path, monkeypatch):

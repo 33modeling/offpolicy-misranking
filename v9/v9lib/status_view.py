@@ -482,7 +482,8 @@ def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True)
                 gpus=len(working) * int(os.environ.get("V9_NPROC", "4") or 4), start="sh v9/run.sh on every 4xH100 node",
                 report="sh v9/run.sh collect", last_done=last_done_at(), color=COLOR,
                 path=str(env.v9_root()) if full else None,
-                unknown_why=("no measured run yet for " + ", ".join(unknown)) if unknown else "no measured run yet")
+                unknown_why=("no measured run yet for " + ", ".join(unknown)) if unknown else "no measured run yet",
+                unit="one experiment run (training, evaluation or measurement) of one model/task x seed x arm")
 
 
 def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted):

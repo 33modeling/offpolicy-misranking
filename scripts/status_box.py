@@ -249,11 +249,13 @@ def node_cells(holding, idle=(), width=None, color=False):
 
 def screen(repo, code, now, rows, box, lo=None, hi=None, gpus=None, start='', report='', last_done=None,
            color=False, path=None, unknown_why='no measured run yet', details=(), attention=(), problems=(),
-           working=(), idle=(), silent=(), holding=()):
-    """The whole screen, key numbers at the bottom: title, details (--full only), needs attention, nodes line,
+           working=(), idle=(), silent=(), holding=(), unit=None):
+    """The whole screen (unit: what one count is, printed under the title), key numbers at the bottom: title, details (--full only), needs attention, nodes line,
     stage table, summary box (the last 2 lines)."""
     problems = list(problems) + [f"summary does not add up: {p}" for p in check_table(rows, box)]
     head = [paint(title(repo, code, now), 'bold', color)] + ([paint(path, 'dim', color)] if path else [])
+    if unit:
+        head.append(f"counts: one = {unit}")
     shown = table_rows(rows)
     cells = [] if details else node_cells(holding, set(idle) - set(silent), color=color)   # --full lists every node
     fixed = len(head) + 4 + 1 + 2 + len(shown) + 2   # head, 4 blank lines, nodes line, table head/total, rows, box
