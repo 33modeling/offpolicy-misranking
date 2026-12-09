@@ -84,7 +84,7 @@ def box_lines(c, now, lo=None, hi=None, nodes=0, gpus=None, start='', report='',
                        'ok', color)
     elif not c['total']:
         second = paint(f"no task found (queue empty or not readable here) · start: {start}", 'bad', color)
-    elif not c['running']:
+    elif not c['running'] and not nodes:
         second = paint(f"no node is working · start: {start}", 'bad', color)
     else:
         fin = (f"finish {when(lo, hi, now)} KST ({in_text(lo, hi)})" if lo is not None and hi is not None
