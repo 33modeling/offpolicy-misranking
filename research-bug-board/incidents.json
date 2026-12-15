@@ -10380,5 +10380,82 @@
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/c0d9b2229346376c8ec127cc829901af60324c76"
       }
     ]
+  },
+  {
+    "id": "V9-001",
+    "title": "X12 MATH-500 벤치마크가 MATH 코호트에서 문항 0개가 되어 0으로 나누는 오류로 실패",
+    "area": "V9 X12 공개 벤치마크",
+    "severity": "high",
+    "first_reported": "2026-12-15",
+    "introduction_commit": "caeb34efa1d0ad441525d2c2ade55d6e5d33ec17",
+    "cause": "bench.build_suite 의 오염 필터는 코호트 입력 번들에 있는 문항을 모두 뺀다. MATH 코호트의 후보 400문항과 검증 100문항이 MATH-500 전체라서 남는 문항이 없고, execute_bench 가 빈 문항 목록을 평가한 뒤 늦어도 sum(correct.values()) / (len(correct) * n) 에서 ZeroDivisionError 를 낸다(GPU 백엔드가 빈 목록에서 먼저 다른 오류를 낼 수 있으며 그 경로는 실행해 보지 못했다).",
+    "impact": "X12 의 MATH-500 작업이 MATH 코호트마다 전부 실패한다(OLMo MATH 25, Qwen MATH 20, Llama MATH 20, 합 65). AIME, AMC23, HumanEval 작업은 영향이 없다. 보고된 수치는 없다(해당 칸은 pending 이었다).",
+    "attribution": "X12 는 caeb34e(11-28)에서 들어옴. 사용자가 12-15 에 65개 실패를 보고, Claude 가 12-16 코드 감사에서 원인을 추적.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "X12 도입 caeb34e",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/caeb34efa1d0ad441525d2c2ade55d6e5d33ec17"
+      },
+      {
+        "kind": "source",
+        "label": "bench.py execute_bench (수정 전)",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/522e3f46693de7b6ffcbc62b91e52bee32411c55/v9/v9lib/bench.py#L283"
+      },
+      {
+        "kind": "source",
+        "label": "감사 문서",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/67d9ede0304eb25f8e6e9342251224918420372a/v9/AUDIT-2026-12-16.md"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-15",
+        "actor": "사용자",
+        "type": "reported",
+        "status": "open",
+        "text": "X12 작업 65개가 실패했다는 보고. 실패 기록에는 'exit code 1' 만 있었고, 380e2f0 이 자식 프로세스의 마지막 Python 오류 줄을 남기게 했다.",
+        "evidence_kind": "user_report",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/380e2f09063fdfe5204115de7f7f611b3d612976"
+      },
+      {
+        "at": "2026-12-16",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "문항이 0개인 suite 는 작업을 만들지 않고 '해당 없음' 항목으로 기록한다(번들 겹침을 CPU 에서 계산하거나, 실패한 작업이 남긴 suite 파일의 n_questions 를 읽는다). execute_bench 는 빈 suite 에서 결과 파일 없이 not_applicable 을 돌려준다. 훈련 풀 밖 MATH 500문항(mathrest)으로 같은 측정을 하는 새 단계 x25 를 추가했다. 다른 suite 는 필터 전 손실이 없다(AIME 30/30, AMC23 40/40, HumanEval 은 형식 규칙으로 148/164). CPU 시험(v9/tests/test_revision.py)과 가짜 백엔드 전체 실행으로 확인했다. 클러스터의 실패 기록과 입력 번들은 보지 못했으므로 65개가 이 원인이라는 것은 개수 일치와 코드 경로에 근거한 추정이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/67d9ede0304eb25f8e6e9342251224918420372a"
+      }
+    ]
+  },
+  {
+    "id": "V9-002",
+    "title": "측정 작업이 청크 기록 도중 죽으면 다시 끝나지 못함(X5, X17, X24)",
+    "area": "V9 측정 재개",
+    "severity": "medium",
+    "first_reported": "2026-12-16",
+    "introduction_commit": "7e001bd18769f76b9062f73b2bf3bd98c47937e0",
+    "cause": "measure.execute_measure 는 rows.jsonl 에 한 줄이라도 있는 청크를 끝난 청크로 보았다. 행은 한 줄씩 덧붙이므로 청크를 쓰는 도중 죽으면 일부만 남은 청크가 이후 시도마다 건너뛰어지고, finish 가 'measurement rows do not cover the candidate pool' 로 실패한다.",
+    "impact": "끝난 측정(summary.json 이 있는 것)의 값에는 영향이 없다. 그 지점에서 죽은 측정은 재시도마다 실패한다.",
+    "attribution": "7e001bd(11-19)에서 들어옴. Claude 가 12-16 코드 감사에서 발견.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "measure.py (수정 전)",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/522e3f46693de7b6ffcbc62b91e52bee32411c55/v9/v9lib/measure.py#L256"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-16",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "code_fixed",
+        "text": "청크의 모든 프롬프트에 행이 있을 때만 끝난 것으로 본다. 죽기 전에 쓴 행은 그대로 두고 빠진 행만 덧붙인다. 시험 test_measurement_killed_inside_a_chunk_finishes_on_the_next_attempt 는 수정 전 코드에서 실패하고 수정 뒤 통과한다. CPU 시험이며 클러스터에서 이 실패가 실제로 있었는지는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/67d9ede0304eb25f8e6e9342251224918420372a"
+      }
+    ]
   }
 ]

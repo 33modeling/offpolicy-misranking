@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-11-20T11:42:24+09:00",
+  "recorded_at": "2026-12-16T02:31:52+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
-    "source_commit": "c0d9b2229346376c8ec127cc829901af60324c76",
-    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/c0d9b2229346376c8ec127cc829901af60324c76",
-    "all_available_commits": 1460,
-    "fix_commit_records": 152,
+    "source_commit": "67d9ede0304eb25f8e6e9342251224918420372a",
+    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/67d9ede0304eb25f8e6e9342251224918420372a",
+    "all_available_commits": 1511,
+    "fix_commit_records": 154,
     "gemma_named_commits": 51,
     "first_commit": "510ceca0aa2f840ae78a401d3328efa7c82af2c2",
     "first_commit_at": "2026-08-07T05:56:48+09:00",
@@ -42,7 +42,7 @@
       "refs/heads/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/heads/hang-fix-20261108:f1bb211e57dd6ba9f0972a96107d4d180e6934e4",
       "refs/heads/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/heads/master:6e559456d8710986e42ae4a32a03ce5bf37acdce",
+      "refs/heads/master:53920f9defe7c30051e2e61cd27f6e80052203e0",
       "refs/heads/status-fix-1113:a39dc1174b345ee4434fda59f4331199caf62fe2",
       "refs/heads/v8-coord-fixes-20261108:377c256e55f80c64b484d82ef812064ed9e7c8a3",
       "refs/heads/v8-modes:6821c9c09292662008eb4f933c74bae7490358ed",
@@ -78,6 +78,7 @@
       "refs/heads/v8fix-merge-1118:9327865e9fe78f946e4f7138879ec103c66e7dc7",
       "refs/heads/v8fix-nodes-1118:54984e9e122292d8a2a225731539672765f0a29b",
       "refs/heads/v8fix-sup-1118:b715987ab3333d94512845b9957d9a7424eecf5d",
+      "refs/heads/v9-audit-20261216:67d9ede0304eb25f8e6e9342251224918420372a",
       "refs/remotes/origin/audit/codecheck-20260820:5dd447990296042e334679c85e7672477cd7c5d3",
       "refs/remotes/origin/audit/p1-integrity:5dfda89ec3be2cc4d60f8f0371eeaf00790f6644",
       "refs/remotes/origin/docs/mbpp-budget-incident-20260919:fa1c6897b2b26ef002dd165c94f58702b1f9e1ed",
@@ -86,7 +87,10 @@
       "refs/remotes/origin/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
       "refs/remotes/origin/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/remotes/origin/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/remotes/origin/master:48bd73021fa0c03526ac7826122c4c927a124f3c"
+      "refs/remotes/origin/master:522e3f46693de7b6ffcbc62b91e52bee32411c55",
+      "refs/remotes/origin/sync/2026-12-07-feat-pair-hash-txt:4a0260a0c1ffaaced5d1e82c75cd6bb01a7cafa3",
+      "refs/remotes/origin/sync/2026-12-07-master:366860dbe4471e9484154ce4278a6f5412341db4",
+      "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523"
     ]
   },
   "incidents": [
@@ -10469,6 +10473,83 @@
           "text": "c0d9b22: 진입 보정과 같은 변경을 runner.py 소스에 넣음(시작 스냅숏 저장 조건 latest.exists() or method.extension_of). runner 해시가 바뀌어 보정은 새 runner 에 적용되지 않고(해시 불일치 시 None), 예전 runner 에 묶인 큐는 queue-runtimes.zip 의 원본+보정으로 계속 돈다. 새 시험 test_zero_update_extension_finishes_on_source_runner(보정 없이 0-update 연장 완료, 스냅숏 75 의 모델·옵티마이저·RNG 해시가 부모와 같음)는 수정 전 소스에서 'retained snapshots missing [75]' 로 실패·수정 후 통과. CPU 시험이며 GPU 실측 아님.",
           "evidence_kind": "code_test",
           "url": "https://github.com/33modeling/offpolicy-misranking/commit/c0d9b2229346376c8ec127cc829901af60324c76"
+        }
+      ]
+    },
+    {
+      "id": "V9-001",
+      "title": "X12 MATH-500 벤치마크가 MATH 코호트에서 문항 0개가 되어 0으로 나누는 오류로 실패",
+      "area": "V9 X12 공개 벤치마크",
+      "severity": "high",
+      "first_reported": "2026-12-15",
+      "introduction_commit": "caeb34efa1d0ad441525d2c2ade55d6e5d33ec17",
+      "cause": "bench.build_suite 의 오염 필터는 코호트 입력 번들에 있는 문항을 모두 뺀다. MATH 코호트의 후보 400문항과 검증 100문항이 MATH-500 전체라서 남는 문항이 없고, execute_bench 가 빈 문항 목록을 평가한 뒤 늦어도 sum(correct.values()) / (len(correct) * n) 에서 ZeroDivisionError 를 낸다(GPU 백엔드가 빈 목록에서 먼저 다른 오류를 낼 수 있으며 그 경로는 실행해 보지 못했다).",
+      "impact": "X12 의 MATH-500 작업이 MATH 코호트마다 전부 실패한다(OLMo MATH 25, Qwen MATH 20, Llama MATH 20, 합 65). AIME, AMC23, HumanEval 작업은 영향이 없다. 보고된 수치는 없다(해당 칸은 pending 이었다).",
+      "attribution": "X12 는 caeb34e(11-28)에서 들어옴. 사용자가 12-15 에 65개 실패를 보고, Claude 가 12-16 코드 감사에서 원인을 추적.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "X12 도입 caeb34e",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/caeb34efa1d0ad441525d2c2ade55d6e5d33ec17"
+        },
+        {
+          "kind": "source",
+          "label": "bench.py execute_bench (수정 전)",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/522e3f46693de7b6ffcbc62b91e52bee32411c55/v9/v9lib/bench.py#L283"
+        },
+        {
+          "kind": "source",
+          "label": "감사 문서",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/67d9ede0304eb25f8e6e9342251224918420372a/v9/AUDIT-2026-12-16.md"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-15",
+          "actor": "사용자",
+          "type": "reported",
+          "status": "open",
+          "text": "X12 작업 65개가 실패했다는 보고. 실패 기록에는 'exit code 1' 만 있었고, 380e2f0 이 자식 프로세스의 마지막 Python 오류 줄을 남기게 했다.",
+          "evidence_kind": "user_report",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/380e2f09063fdfe5204115de7f7f611b3d612976"
+        },
+        {
+          "at": "2026-12-16",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "문항이 0개인 suite 는 작업을 만들지 않고 '해당 없음' 항목으로 기록한다(번들 겹침을 CPU 에서 계산하거나, 실패한 작업이 남긴 suite 파일의 n_questions 를 읽는다). execute_bench 는 빈 suite 에서 결과 파일 없이 not_applicable 을 돌려준다. 훈련 풀 밖 MATH 500문항(mathrest)으로 같은 측정을 하는 새 단계 x25 를 추가했다. 다른 suite 는 필터 전 손실이 없다(AIME 30/30, AMC23 40/40, HumanEval 은 형식 규칙으로 148/164). CPU 시험(v9/tests/test_revision.py)과 가짜 백엔드 전체 실행으로 확인했다. 클러스터의 실패 기록과 입력 번들은 보지 못했으므로 65개가 이 원인이라는 것은 개수 일치와 코드 경로에 근거한 추정이다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/67d9ede0304eb25f8e6e9342251224918420372a"
+        }
+      ]
+    },
+    {
+      "id": "V9-002",
+      "title": "측정 작업이 청크 기록 도중 죽으면 다시 끝나지 못함(X5, X17, X24)",
+      "area": "V9 측정 재개",
+      "severity": "medium",
+      "first_reported": "2026-12-16",
+      "introduction_commit": "7e001bd18769f76b9062f73b2bf3bd98c47937e0",
+      "cause": "measure.execute_measure 는 rows.jsonl 에 한 줄이라도 있는 청크를 끝난 청크로 보았다. 행은 한 줄씩 덧붙이므로 청크를 쓰는 도중 죽으면 일부만 남은 청크가 이후 시도마다 건너뛰어지고, finish 가 'measurement rows do not cover the candidate pool' 로 실패한다.",
+      "impact": "끝난 측정(summary.json 이 있는 것)의 값에는 영향이 없다. 그 지점에서 죽은 측정은 재시도마다 실패한다.",
+      "attribution": "7e001bd(11-19)에서 들어옴. Claude 가 12-16 코드 감사에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "measure.py (수정 전)",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/522e3f46693de7b6ffcbc62b91e52bee32411c55/v9/v9lib/measure.py#L256"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-16",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "code_fixed",
+          "text": "청크의 모든 프롬프트에 행이 있을 때만 끝난 것으로 본다. 죽기 전에 쓴 행은 그대로 두고 빠진 행만 덧붙인다. 시험 test_measurement_killed_inside_a_chunk_finishes_on_the_next_attempt 는 수정 전 코드에서 실패하고 수정 뒤 통과한다. CPU 시험이며 클러스터에서 이 실패가 실제로 있었는지는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/67d9ede0304eb25f8e6e9342251224918420372a"
         }
       ]
     }
