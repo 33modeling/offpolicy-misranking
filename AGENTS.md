@@ -13,3 +13,192 @@
   Include original user reports and old commits. Never equate CPU tests with actual
   remote model performance or completion. Verify retention with
   `scripts/record_paper_bugs.py --through <audited-code-commit> --check` before publication.
+
+# Operator Guide: V9 Experiment (current generation)
+
+For an agent that watches `sh v9/run.sh status` in this checkout and acts on it. Read this section instead of the code. Older generations: V8 is
+`v8/experiments/` + `scripts/run_v8_nodes.sh` (`docs/V8_MULTINODE_H100.md`), V7 and earlier are `v7/`, `scripts/run_srgc*.sh` and
+`docs/CURRENT_EXPERIMENTS.md`; do not operate them from this guide.
+
+## 1. What the experiment is
+
+- **Training.** A language model with a LoRA adapter (small trainable add-on weights) is trained by GRPO (the repo's reinforcement-learning trainer,
+  `srgc_rebuttal/`) with a verifier reward (a checker marks each response right or wrong). Every run trains to update 275, starting from a shared
+  25-update prefix checkpoint per seed.
+- **What is compared: the prompt selector**, i.e. which candidate prompts each update trains on. Four arms:
+  - **Alignment** (also "On", `on_continued`): on-policy gradient-alignment selector.
+  - **SR** (`sr_early`, `bank_sr_t025`): ranks prompts by success rates (SR) cached from the initial model.
+  - **Staged** (`fixed_sr_t<tau>`, `bank_sr_t<tau>`): Alignment until switch update tau0, then SR.
+  - **Random** (`uniform_early`): 4 of 40 fresh candidates chosen uniformly every update.
+- **Question.** Is Staged at least as good as the single selectors at update 275 and at equal GPU budget, and does that hold on other models, tasks,
+  fresh seeds, a longer horizon and a different learning rate?
+- **tau0** is chosen once by the `freeze-tau` step from the V8 OLMo MATH results of seeds 5-9 (earliest switch time within 0.5 pp of the best mean)
+  and written once to `$WORK/v9/frozen/tau.json`. No stage re-tunes it.
+- **Cohorts** (model x dataset): `olmo_math`, `olmo_mbpp` (OLMo-3 7B, `allenai/Olmo-3-1025-7B`), `qwen_math`, `qwen_mbpp` (`Qwen/Qwen3.5-9B`),
+  `llama_math`, `llama_mbpp` (`meta-llama/Llama-3.1-8B-Instruct`). Datasets: MATH (math problems) and MBPP (coding problems).
+- **Seeds.** 5-9 are the main seeds; 10-14 are fresh test seeds (X4, X23); X17 uses 6-9.
+- **Stages**, in the worker's priority order (each stage is a set of tasks: train, evaluate or measure): `x1` Staged vs SR vs Alignment (+Random) at
+  275 on all six cohorts · `x2` equal GPU budget · `x5` drift and reliability measurements (no training) · `x3` horizon 400 · `x4` fresh seeds 10-14
+  on OLMo MATH · `x8` hold arms (refresh-frequency control) · `x9` online SR baseline · `x10` budget sensitivity of the tau rule · `x11`
+  dynamic-sampling baseline · `x12` public benchmarks (`v9/bench_data/`) · `x13` Random then SR · `x14` SR then Alignment · `x15` 16 prompts per
+  update · `x16` Staged with the SR cache rebuilt at the switch · `x17` drift measurement · `x21` Random-hold then SR · `x19` held-out reward curves
+  every 25 updates · `x20` update-275 states re-scored with 32 responses · `x23` fresh seeds 10-14 on OLMo MBPP, Qwen MBPP, Qwen MATH · `x24` learning
+  rate 3e-5 and 3e-6 instead of 1e-5 on OLMo MATH. Design of the last two: `docs/SWITCH_V9_X23_X24_DESIGN.md`. Per-stage detail: `v9/README.md`.
+- **Result.** The final evaluation of a run is the held-out reward at update 275 (300 questions x 8 responses), a fraction in [0,1]. `collect` turns
+  the evaluation files into tables under `$WORK/v9/paper/` (`results.json`, `*.tex`, `*.csv`, `*.dat`): arm means and paired differences in percentage
+  points (pp). A table cell is a number only when every seed it needs is measured; otherwise it is `\pending{...}`. That folder is the result; a
+  status count is not a result.
+
+## 2. Commands
+
+Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/group-volume}/<user>/offpolicy-misranking` (the default user is written in
+`v9/run.sh`). V9 writes only below `$WORK/v9`; `$WORK/v8` is only read.
+
+| Command | What it does |
+|---|---|
+| `sh v9/run.sh` | The worker. Same line on every 4xH100 node, no arguments. Takes one ready task at a time (4 GPUs), in stage order; after each task it starts again from the first stage. Stays in the foreground and prints its log. Exits when nothing can start any more (then runs `collect` and prints the status). Exit code 0 = fine, 1 = some task or stage failed in this run, 75 = stopped by a signal (resumable). |
+| `sh v9/run.sh status` | The status screen (section 3). CPU only, starts nothing. `--full` adds every detail section; `--watch [SECONDS]` redraws (default 3 s) until Ctrl-C. |
+| `sh v9/run.sh collect` | Rewrites the result files in `$WORK/v9/paper/` from what is measured so far. CPU only. |
+| `sh v9/export_text.sh` | Runs `collect`, then writes one text file with the status screen and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
+| `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
+| `sh v9/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
+
+`sh v9/run.sh <stage>` (`freeze-tau`, `x1` ... `x24`, `collect`) runs one stage only; the operator normally does not need it. `sh v9/run.sh --help`
+lists the words.
+
+## 3. The status screen
+
+Default screen (numbers and task names below are an illustration; the layout is fixed):
+
+```
+offpolicy-misranking V9 status · code 380e2f0 · 2026-12-15 14:02 KST
+counts: one = one experiment run
+
+ needs attention (3 tasks)
+   OLMo MBPP s7.sr.train · - · STOPPED · RuntimeError: <last error line>
+   Qwen MATH s11.on.train · - · restarts by itself · exit code 139: a GPU process crashed with SIGSEGV; ...
+   OLMo MATH s6.on.train · n07 · hung · no output > 30 min (a free node takes it again)
+
+ nodes 24 working · 1 idle (n31) · 1 silent >30 min (n07)
+   n01   1 task running: X23 (Qwen MBPP s10.on.train)
+   ...
+   +4 more nodes (status --full)
+
+ experiments                       done/total   running    left  failed   finish (KST)
+ finished (18 stages)               1352/1352         0       0       0   done
+ X23 fresh seeds 10-14 (OLMo MBP…       0/200        20     200       2   12-16 01:10–03:40
+ X24 learning-rate intervention …       0/112         4     112       0   unknown
+ total                              1352/1664        24     312       2   unknown
+
+┃ LEFT 312 of 1,664   RUNNING 24   DONE 1,352   FAILED 2   WAITING 286
+┃ finish unknown (no measured run yet for X24) · 24 nodes, 96 GPUs working
+```
+
+Read it from the bottom; the last two lines (the box) are the summary.
+
+- **Title**: repo, the git commit of this checkout, time in KST (Korea time). `--full` adds the `$WORK/v9` path.
+- **counts**: one count = one task of stages x1-x24 (one training, evaluation or measurement run).
+- **Box line 1.** `LEFT` = total - DONE. `RUNNING` = tasks a live worker holds now. `DONE` = finished. `FAILED` = tasks that failed at least once and
+  are not finished: both those that restart by themselves and those that are stopped. `WAITING` = LEFT - RUNNING - FAILED: can start now, or blocked
+  on an earlier step or on a V8 result. Always LEFT = RUNNING + FAILED + WAITING.
+- **Box line 2** is one of: `finish <from>–<to> KST (in N h) · N nodes, M GPUs working` (estimate from the wall time of finished tasks; earlier end =
+  all working nodes, later end = one node) · `finish unknown (no measured run yet ...)` (no finished task to estimate from; not an error) · `no node
+  is working · start: sh v9/run.sh on every 4xH100 node` · `no task found (queue empty or not readable here) ...` · `ALL DONE N of N · last task
+  finished ... · results: sh v9/run.sh collect`.
+- **Stage table**: one row per stage with the same counts; finished stages are folded into `finished (N stages)`; a row with failures is red. A row
+  `other code version (git pull)` counts live workers that run a task this checkout does not plan (that node runs a different commit).
+- **nodes line**: `working` = hosts running a task; `idle` = hosts with a live worker and no task (choosing or waiting; the reason is in `--full`);
+  `silent >30 min` = hosts whose task wrote no log output for 30 minutes. One line per working node follows (at most 20).
+- **needs attention** appears only when something is wrong. Line: `<cohort> <key> · <node or -> · <kind> · <error>`; equal errors are grouped as `N
+  tasks <kind> · <error> · <nodes>`. Key: `s5.on.train` = seed 5, arm, step. Kinds:
+  - `restarts by itself`: failed once (the next free node retries it from its checkpoint) or failed twice (workers restart it when no other V9 work is
+    left, at most 3 automatic restarts per task).
+  - `STOPPED`: failed twice and the 3 automatic restarts are used up. Nothing restarts it. Needs the human.
+  - `hung`: a running record with no output for more than 30 minutes; a free node takes the task again and resumes from `latest.pt`. Records silent
+    for more than 3 hours are dropped from the screen (node gone); the task is then plain WAITING.
+  - A line starting with `✗` is a real problem: `planning error` (a stage could not be planned), `screen counts disagree` or `summary does not add up`
+    (the screen contradicts itself). Do not trust the counts; report it.
+- **`--full` words**: per cohort `done N of M`, `running`, `can start` (ready), `restart by themselves`, `waiting` (blocked, with the reason, e.g.
+  `waiting for V8 eval-final`, `tau is not frozen yet`), `STOPPED`. Grid cells: `✓` done, `187▶` running at update 187, `36%▶` evaluation progress,
+  `ready`, `wait`, `retry`, `FAIL` (stopped), `-` no such task. `this node (<host>): ... · GPU 98% 97% 0% 0%` is this node's task and GPU utilisation.
+  `tau · NOT FROZEN` means x1-x4 and the result files wait for `freeze-tau`, which the first worker does itself.
+
+## 4. Where things are (`$WORK/v9/`)
+
+| Path | Content |
+|---|---|
+| `logs/worker-<host>-<time>-<pid>.log` | One log per worker start: its `[v9]` lines and the full output of every task it ran. A task starts at `[v9] <time> <host> stage=<s> cohort=<c> task=<task id>` and a failure is `[v9] <stage>: task <task id> FAILED rc=<n> ...`. |
+| `.state/workers/<host>-<pid>.json` | Heartbeat of a live worker, rewritten every minute (state `working` / `waiting` / `choosing`, what it does, its log path). Older than 5 minutes = not live. |
+| `.state/running/<task id>.json` | Which host and pid run the task, and the log path. |
+| `.state/failures/<task id>.json` | Failure count, every error with time and host, automatic restarts granted. |
+| `.state/stage-failures.jsonl` | Errors of a whole stage (planning, freeze-tau, collect). |
+| `.state/done-times/`, `.state/progress/<task id>/` | Wall time of finished tasks; crash dumps `native-fault-rank-*.log`. |
+| `<cohort>/leases/<task id>.lock`, `<cohort>/matrix/<stage>/<task id>.json` | Lease (file lock) and task definition. |
+| `<cohort>/runs/<run id>/`, `<cohort>/evaluations/*.json`, `<cohort>/bench/results/` | Run records and checkpoints, evaluation results, benchmark results. |
+| `frozen/tau.json`, `<cohort>/frozen/*.json`, `<cohort>/locator.json` | Frozen choices (write-once) and the copied V8 locator. |
+| `paper/` | Result tables written by `collect`. `$WORK/v9-export/` holds the export files. |
+
+Safe to read: every text file above (`.json`, `.jsonl`, `.log`, `.tex`, `.csv`, `.dat`, `.txt`). Do not open checkpoints or weights (`*.pt`,
+`*.safetensors`, `*.bin`, `*.pth`, `*.ckpt`). Write nothing below `$WORK` by hand.
+
+## 5. What you may do, and what you must never do
+
+You may, without asking:
+- Run `sh v9/run.sh status` (also with `--full`) and read the files of section 4. Do not use `--watch` yourself: it redraws until Ctrl-C and never
+  returns, so your session would hang.
+- Run `sh v9/run.sh collect` or `sh v9/export_text.sh` when a report with numbers is wanted.
+- Start the worker `sh v9/run.sh` on the node you are on, only when all three hold: the status shows no live worker on this host, the screen shows
+  tasks that are not finished, and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
+  The worker stays in the foreground for hours or days and holds the shell it was started in: start it only in a terminal the human gave you for
+  that (for example a tmux window), never in the shell you need for your next command. Starting it is safe to repeat: finished tasks are skipped, a task is leased so two nodes never run it together, and a stopped run resumes from its
+  `latest.pt`.
+
+The restartable cases (the worker handles all of them; your part is only to make sure a worker is running):
+1. A worker or node stopped by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C): no failure is counted; the next `sh v9/run.sh` resumes the task from
+   its last saved update.
+2. A task failed once (`restarts by itself`): the next free worker retries it.
+3. A task failed twice (`restarts by itself`): a worker restarts it when nothing else is ready or running anywhere, at most 3 times per task.
+4. `hung` / `silent`: a free worker takes the task again.
+
+Never:
+- Run `sh v9/run.sh retry-failed` on your own. It is for `STOPPED` tasks after a human fixed the cause.
+- Delete, move, rename or edit anything below `$WORK` (runs, checkpoints, evaluations, `.state/`, leases, `frozen/`, `locator.json`, `paper/`), or
+  anything below `$WORK/v8`. Never create or edit a state, failure, done-time or evaluation file to make a task look done, failed or retried.
+- Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), or the code in `v9/`, `v8/`, `srgc_rebuttal/`,
+  `scripts/` to change an outcome or to get past an error. No commits, no branch switches, no `git pull` unless the human asked.
+- Kill a worker or a GPU process, or start anything on GPUs that another process holds.
+- Set `V9_AUTO_RETRIES`, `V9_WAIT_SECONDS`, `V9_ALLOW_FAKE`, `V9_ROOT` or `V8_ROOT` to get a different behaviour.
+- State a number (reward, count, time, error) that you did not read from the status screen or a file in this session. Do not estimate, round up to
+  "done", or fill a `\pending` cell.
+- Act on a failure that is not one of the four restartable cases. Stop and report it.
+
+## 6. When the status shows X, do Y
+
+| Status shows | Do |
+|---|---|
+| `finish ... · N nodes, M GPUs working`, no `needs attention` | Nothing. Report the counts if asked. |
+| `finish unknown (no measured run yet ...)` | Nothing; no task of that stage has finished yet. |
+| `restarts by itself` | Nothing while workers are live. Note the task and error for the report. |
+| `hung` or `silent >30 min` on another node | Nothing; a free worker takes it. Report the node name. |
+| `hung` on this node and no worker process of this host is live | Check section 5, then start `sh v9/run.sh` here. |
+| `no node is working` and LEFT > 0 | Check section 5, then start `sh v9/run.sh` on this node. Report that other nodes have no worker. |
+| `STOPPED` | Do not retry. Report the task, the error and the log path. The human fixes the cause and runs `retry-failed`. |
+| `✗` line (`planning error`, `screen counts disagree`, `summary does not add up`) | Report the exact line. Change nothing. |
+| Row `other code version (git pull)` | Report which nodes; they run a different commit than this checkout. |
+| WAITING stays and `--full` says `waiting for V8 ...` | Nothing in V9 can start those; the V8 queue produces them. Report the reason text. |
+| `--full` says `Llama runtime not runnable: ...` or `V8 locator seed ... changed ...` | Report the exact text. Do not move or edit files. |
+| `tau · NOT FROZEN` | Nothing if a worker is live (it freezes tau first). If `cannot be frozen yet: <reason>`, report the reason. |
+| `no task found (queue empty or not readable here)` | `$WORK` is not visible from this node or the path is wrong. Report; start nothing. |
+| `ALL DONE` | Run `sh v9/export_text.sh` and report the file path it prints. |
+| The worker you started exits with code 1 | Read its last `[v9]` lines (`failures this run: [...]`) and report them. |
+
+## 7. Report to the human
+
+Keep it short and copy, do not paraphrase numbers:
+1. Time (KST), the `code` commit from the title, and the two box lines exactly as printed.
+2. Stage table rows that have `running` or `failed` above 0.
+3. Every `needs attention` line as printed. For each `STOPPED` or `✗` item add the last error (the last entry of `errors` in `.state/failures/<task
+   id>.json`, or the `FAILED rc=` line and the error lines above it in the worker log) and the full log path.
+4. The nodes line (working / idle / silent host names).
+5. What you did: each command, on which node, when, and what it printed first. If you did nothing, say so.
+6. What you did not do and why (for example "STOPPED task left for you").
