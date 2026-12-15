@@ -223,6 +223,28 @@ def test_default_screen_ends_with_table_and_box_and_adds_up(tmp_path, monkeypatc
     assert full[-2:-1] == lines[-2:-1] and "running now (1):" in "\n".join(full) and full[2].startswith("counts: one = ") and full[3].startswith("this node (")
 
 
+def test_worker_on_a_task_id_this_checkout_does_not_plan_counts_as_running(tmp_path, monkeypatch):
+    """12-15: nodes ran V9 tasks under task ids of another code version and the box said RUNNING 0. Same stage,
+    cohort and key: that planned task runs. Nothing planned like it: a row of its own, still RUNNING."""
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    log = tmp_path / "worker.log"
+    log.write_text("[v9] start\n")
+    d = status_view.running_dir();d.mkdir(parents=True)
+    (d / "llama-s5-oldhash.json").write_text(json.dumps(dict(
+        task_id="llama-s5-oldhash", stage="x1", cohort="llama_math", key="s5.on.train", host="n01", pid=os.getpid(),
+        started_at=time.time() - 3700, log=str(log))))
+    lines = render(fake_plan("llama-s5"), full=False).splitlines()
+    assert lines[-2] == "┃ LEFT 5 of 6   RUNNING 1   DONE 1   FAILED 1   WAITING 3", lines[-2]
+    (d / "llama-s5-oldhash.json").unlink()
+    (d / "x9-task.json").write_text(json.dumps(dict(
+        task_id="x9-task", stage="x9", cohort="llama_math", key="s5", host="n02", pid=os.getpid(),
+        started_at=time.time() - 3700, log=str(log))))
+    lines = render(fake_plan("llama-s5"), full=False).splitlines()
+    assert lines[-2] == "┃ LEFT 6 of 7   RUNNING 1   DONE 1   FAILED 1   WAITING 4", lines[-2]
+    assert any(ln.startswith(" other code version (git pull)") for ln in lines)
+    assert "does not add up" not in "\n".join(lines)
+
+
 def test_default_screen_says_how_to_start_when_nothing_runs(tmp_path, monkeypatch):
     monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
     lines = render(fake_plan("nobody"), full=False).splitlines()

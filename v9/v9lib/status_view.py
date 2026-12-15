@@ -149,7 +149,7 @@ def workers():
         rec = dict(host=b.get("host"), pid=b.get("pid"), log=log, quiet=quiet, live=True, beat=b["beat_age"],
                    state=b.get("state"), doing=b.get("doing"), task=None)
         if b.get("state") == "working" and b.get("task_id"):
-            rec.update(task_id=b["task_id"], stage=b.get("stage"), cohort=b.get("cohort"),
+            rec.update(task_id=b["task_id"], stage=b.get("stage"), cohort=b.get("cohort"), key=b.get("key"),
                        started_at=float(b.get("task_started") or b.get("at")), task=True)
         rows[(rec["host"], rec["pid"])] = rec
     for w in worker_logs():
@@ -240,6 +240,7 @@ def collect_items(plan, task_id):
         for it in got:
             tid = task_id(it["task"]) if it.get("task") else None
             rec = running.get(tid) if tid else None
+            it = dict(it, tid=tid)
             if rec is not None and it["state"] != "done" and rec["live"]:
                 it = dict(it, state="running", run=rec)
             elif rec is not None and it["state"] != "done":
@@ -452,8 +453,34 @@ def _box():
     return status_box
 
 
-def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True):
-    """Title, SUMMARY BOX and STAGE TABLE (scripts/status_box.py). FAILED = stopped (needs you) + restarts by itself."""
+def match_workers(tasks, nodes):
+    """12-15 (nodes ran tasks, the box said RUNNING 0): a live worker whose task id is not one of this checkout's
+    planned tasks (other code version on that node, other spec hash) is matched to the planned task of the same
+    stage, cohort and key, which then counts as running. Workers still unmatched are returned: they count as running
+    in a row of their own, never as nothing."""
+    known = {i.get("tid") for i in tasks}
+    by_key = {}
+    for i in tasks:
+        if i["state"] not in ("done", "running"):
+            by_key.setdefault((i["stage"], i["cohort"], i.get("key")), []).append(i)
+            by_key.setdefault((i["stage"], i["cohort"], None), []).append(i)   # worker logs carry no key
+    other = []
+    for w in nodes:
+        tid = w.get("task_id")
+        if not tid or tid in known:
+            continue
+        cand = by_key.get((w.get("stage"), w.get("cohort"), w.get("key")))
+        cand = [i for i in cand or () if i["state"] not in ("done", "running")]
+        if cand:
+            cand[0].update(state="running", run=w, reason=None)
+        else:
+            other.append(w)
+    return other
+
+
+def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True, other=()):
+    """Title, SUMMARY BOX and STAGE TABLE (scripts/status_box.py). FAILED = stopped (needs you) + restarts by itself.
+    other: live workers on a task this checkout does not plan (match_workers): one row, counted running."""
     box = _box()
     bad = ("failed", "retrying")
     rows, lows, highs, unknown = [], [], [], []
@@ -472,9 +499,12 @@ def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True)
                 unknown.append(name)
             else:
                 lows.append(lo); highs.append(hi)
+    if other:
+        rows.append(dict(name="other code version (git pull)", total=len(other), done=0, running=len(other), failed=0,
+                         lo=None, hi=None))
     # the box is counted from the task list itself, the table from the stages: check_table compares the two
-    c = box.counts(len(tasks), sum(i["state"] == "done" for i in tasks), sum(i["state"] == "running" for i in tasks),
-                   sum(i["state"] in bad for i in tasks))
+    c = box.counts(len(tasks) + len(other), sum(i["state"] == "done" for i in tasks),
+                   sum(i["state"] == "running" for i in tasks) + len(other), sum(i["state"] in bad for i in tasks))
     lo = hi = None
     if not unknown and lows:
         lo, hi = sum(lows), sum(highs)
@@ -523,6 +553,11 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     here = socket.gethostname()
     gpus = gpu_rows() if gpus is None else gpus
     nodes = workers()
+    have = {w.get("task_id") for w in nodes if w.get("task_id")}
+    records = [dict(r, beat=None, state="working") for t, r in running.items()
+               if r.get("live") and t not in have and t not in {i.get("tid") for i in tasks}]
+    other = match_workers(tasks, nodes + records)
+    nodes += [r for r in records if r in other]
     working = [i for i in tasks if i["state"] == "running"]
     have = {w.get("task_id") for w in nodes if w.get("task_id")}
     for i in working:   # a task seen only through its .state/running record (its log is not readable here)
@@ -535,7 +570,7 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     # REVISION 3 (user '하단에 핵심만'): title, (--full) details, needs attention, nodes line, stage table, box last
     final, details = out, []
     out = details.append
-    top = summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now, full)
+    top = summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now, full, other)
     mine = [i for i in working if i["run"].get("host") == here]
     mine_text = ", ".join(f"{task_name(i)} ({STAGE_TITLES[i['stage']].split(' ')[0]})"
                           + (f" · {progress(i['run'])}" if progress(i["run"]) else "") for i in mine)
