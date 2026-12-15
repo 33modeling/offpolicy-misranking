@@ -78,6 +78,9 @@ def main(args, task, seed_loc):
                 b.learning_rate = lr
                 return out
             b.load_state_dict = load_state_dict
+        if os.environ.get("V9_FAKE_FAIL_TASK") and os.environ["V9_FAKE_FAIL_TASK"] in task_id:
+            # local end-to-end check of the failure path: this task fails, every other task runs
+            raise RuntimeError(f"V9_FAKE_FAIL_TASK: injected failure of {task_id}")
         if os.environ.get("V9_FAKE_STOP_AFTER_UPDATE") and task["kind"] == "train":
             task["debug_stop_after_update"] = int(os.environ["V9_FAKE_STOP_AFTER_UPDATE"])
         if task["kind"] == "evaluate":

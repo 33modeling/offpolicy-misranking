@@ -43,7 +43,9 @@ For an agent that watches `sh v9/run.sh status` in this checkout and acts on it.
   dynamic-sampling baseline · `x12` public benchmarks (`v9/bench_data/`) · `x13` Random then SR · `x14` SR then Alignment · `x15` 16 prompts per
   update · `x16` Staged with the SR cache rebuilt at the switch · `x17` drift measurement · `x21` Random-hold then SR · `x19` held-out reward curves
   every 25 updates · `x20` update-275 states re-scored with 32 responses · `x23` fresh seeds 10-14 on OLMo MBPP, Qwen MBPP, Qwen MATH · `x24` learning
-  rate 3e-5 and 3e-6 instead of 1e-5 on OLMo MATH. Design of the last two: `docs/SWITCH_V9_X23_X24_DESIGN.md`. Per-stage detail: `v9/README.md`.
+  rate 3e-5 and 3e-6 instead of 1e-5 on OLMo MATH · `x25` MATH benchmark outside the training pool · `x26` equal compute with Staged continued to B and
+  with the cache cost inside B · `x27` phase controls from the initial model · `x28` DAPO with reused rollouts and MoPPS. Design of x23-x24:
+  `docs/SWITCH_V9_X23_X24_DESIGN.md`; of x25-x28: `v9/DESIGN-REVISION-2026-12-16.md` (audit: `v9/AUDIT-2026-12-16.md`). Per-stage detail: `v9/README.md`.
 - **Result.** The final evaluation of a run is the held-out reward at update 275 (300 questions x 8 responses), a fraction in [0,1]. `collect` turns
   the evaluation files into tables under `$WORK/v9/paper/` (`results.json`, `*.tex`, `*.csv`, `*.dat`): arm means and paired differences in percentage
   points (pp). A table cell is a number only when every seed it needs is measured; otherwise it is `\pending{...}`. That folder is the result; a
@@ -63,7 +65,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
 | `sh v9/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
 
-`sh v9/run.sh <stage>` (`freeze-tau`, `x1` ... `x24`, `collect`) runs one stage only; the operator normally does not need it. `sh v9/run.sh --help`
+`sh v9/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `collect`) runs one stage only; the operator normally does not need it. `sh v9/run.sh --help`
 lists the words.
 
 ## 3. The status screen
@@ -97,7 +99,7 @@ counts: one = one experiment run
 Read it from the bottom; the last two lines (the box) are the summary.
 
 - **Title**: repo, the git commit of this checkout, time in KST (Korea time). `--full` adds the `$WORK/v9` path.
-- **counts**: one count = one task of stages x1-x24 (one training, evaluation or measurement run).
+- **counts**: one count = one task of stages x1-x28 (one training, evaluation or measurement run).
 - **Box line 1.** `LEFT` = total - DONE. `RUNNING` = tasks a live worker holds now. `DONE` = finished. `FAILED` = tasks that failed at least once and
   are not finished: both those that restart by themselves and those that are stopped. `WAITING` = LEFT - RUNNING - FAILED: can start now, or blocked
   on an earlier step or on a V8 result. Always LEFT = RUNNING + FAILED + WAITING.

@@ -75,6 +75,35 @@ def contrast(a, b, seeds, label):
     from switching.analyze import paired
     r = paired(a, b, seeds, label=label)
     r["status"] = "measured" if not r["missing_seeds"] and r["n_training_seeds"] >= 2 else "pending"
+    exact_fields(r)
+    return r
+
+
+def t_quantile_exact(df, confidence=0.95):
+    """Two-sided Student-t quantile without scipy (bisection on the exact two-sided p of reviewer.t_p_two_sided)."""
+    from .reviewer import t_p_two_sided
+    lo, hi = 0.0, 1e6
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if t_p_two_sided(mid, df) > 1 - confidence:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def exact_fields(r):
+    """ci_low_exact / ci_high_exact / p_two_sided_exact next to the V8 fields. Without scipy (the worker venv)
+    switching.analyze uses a 3-decimal t table and leaves p empty; the printed tables keep the V8 fields, so the
+    files of finished stages do not change."""
+    from .reviewer import t_p_two_sided
+    n, m, sd = r.get("n_training_seeds", 0), r.get("mean_delta_pp"), r.get("sample_sd_delta_pp")
+    r.update(ci_low_exact=None, ci_high_exact=None, p_two_sided_exact=None)
+    if n > 1 and sd is not None:
+        half = t_quantile_exact(n - 1) * sd / math.sqrt(n)
+        r.update(ci_low_exact=m - half, ci_high_exact=m + half)
+        if sd > 0:
+            r["p_two_sided_exact"] = t_p_two_sided(m / (sd / math.sqrt(n)), n - 1)
     return r
 
 
@@ -708,6 +737,13 @@ def x12_tables(items):
         for suite in bench.suites_for(cohort):
             v = {a: {s: None for s in SEEDS} for a in X12_ARMS}
             n_q = None
+            na = [i for i in mine if i.get("suite") == suite and i.get("not_applicable")]
+            if na:
+                # the suite has no question outside this cohort's training bundles (MATH-500 on the MATH cohorts)
+                out[cohort][suite] = {"status": "not_applicable", "reason": na[0].get("reason"), "n_questions": 0}
+                lines.append(f"{NAMES[cohort]} & {names[suite]} (0) & " + "\\multicolumn{7}{l}{not applicable: all questions are in "
+                             "the training pool; see X25} \\\\")
+                continue
             for i in mine:
                 if i.get("suite") == suite and i["state"] == "done" and i.get("seed") in SEEDS and i.get("arm") in v:
                     v[i["arm"]][i["seed"]] = i.get("value")
@@ -727,7 +763,28 @@ def x12_tables(items):
                          + f" & {fmt_delta(res['staged_minus_alignment'], 'X12')} & "
                            f"{fmt_delta(res['staged_minus_sr'], 'X12')} \\\\")
     lines += ["\\bottomrule", "\\end{tabular}", ""]
+    lines += suite_count_lines(out, env.X1_COHORTS)
     return out, "\n".join(lines)
+
+
+def suite_count_lines(out, cohorts):
+    """Questions kept and dropped per cohort and suite (from the suite files), as comment lines under the table
+    and as `suite_counts` in the result; a suite without a file yet is not listed."""
+    from . import bench
+    from .common import v9c
+    lines = []
+    for cohort in cohorts:
+        for suite in out.get(cohort, {}):
+            try:
+                counts = bench.suite_counts(v9c(cohort), suite)
+            except Exception:  # noqa: BLE001
+                counts = None
+            if counts is None:
+                continue
+            out[cohort][suite]["suite_counts"] = counts
+            dropped = ", ".join(f"{k} {n}" for k, n in sorted(counts["dropped"].items())) or "none"
+            lines.append(f"% questions {cohort} {suite}: kept {counts['kept']}; dropped: {dropped}")
+    return lines + [""] if lines else []
 
 
 # ------------------------------------------------------------------ X3
@@ -996,6 +1053,23 @@ def collect():
         x23_x24res["open_items"] = blocked_x23_x24
     except Exception as exc:  # noqa: BLE001
         x23_x24res = {"status": f"X23-X24 collect error: {type(exc).__name__}: {exc}"}
+    revision_res = {}
+    try:  # 2026-12-16 revision stages (v9lib/revision.py): their own files; an error leaves every other file as written
+        from . import revision
+        rev_items = dict(items)
+        for s in env.REVISION_STAGES:
+            try:
+                rev_items[s] = stages.PLANNERS[s]()
+            except Exception as exc:  # noqa: BLE001
+                rev_items[s] = [item(s, "all", "all", "blocked", f"planning error: {type(exc).__name__}: {exc}")]
+        revision_res, revision_files = revision.write_all(rev_items, x1, costs)
+        written += revision_files
+        revision_res["revision_open_items"] = {
+            s: sorted({f"{i['cohort']}: {i['reason']}" for i in rev_items[s] if i["state"] in ("blocked", "failed")})
+            for s in env.REVISION_STAGES}
+    except Exception as exc:  # noqa: BLE001
+        revision_res = {"revision_status": f"revision collect error: {type(exc).__name__}: {exc}"}
+        print(f"[v9] collect: {revision_res['revision_status']} (the other files are written)", flush=True)
     atomic_write_json(paper_dir() / "x5_summary.json", {"per_seed": x5_rows, "seed_means": x5_summary})
     written.append(paper_dir() / "x5_summary.json")
     for old in ("x1_staged.tex", "x1_per_seed.csv", "tau_sweep.tex", "x5_summary.tex"):  # names before the checklist
@@ -1003,7 +1077,7 @@ def collect():
     blocked = {s: sorted({f"{i['cohort']}: {i['reason']}" for i in its if i["state"] in ("blocked", "failed")})
                for s, its in items.items()}
     results = {"generated_at": utc_now(), "tau": rec, "x1": x1, "x2": x2, "x2_extra": x2x,
-               "costs_gpu_seconds": {c: {str(k): v for k, v in r.items()} for c, r in costs.items()}, "x3": x3, "x4": x4, "x8": x8, "x9": x9, "x10": x10, "x11": x11, "x12": x12, "x13": x13, "x14": x14, "x15": x15, "x16": x16, "x18": x18, **rev, "x23_x24": x23_x24res,
+               "costs_gpu_seconds": {c: {str(k): v for k, v in r.items()} for c, r in costs.items()}, "x3": x3, "x4": x4, "x8": x8, "x9": x9, "x10": x10, "x11": x11, "x12": x12, "x13": x13, "x14": x14, "x15": x15, "x16": x16, "x18": x18, **rev, "x23_x24": x23_x24res, **revision_res,
                "x5": {"seed_means": x5_summary, "rows": len(x5_rows)}, "open_items": blocked,
                "units": "reward fractions in [0,1]; deltas in percentage points; costs in GPU-seconds unless named",
                "pending_rule": "a cell is pending until every seed it needs is measured; nothing is estimated"}

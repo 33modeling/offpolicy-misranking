@@ -19,6 +19,12 @@ benchmark task of a cohort inside the GPU child (the verifier runtime of the pla
 
 Result: v9/<cohort>/bench/results/<snapshot16>__<suite>__<spec12>.json, write-once, integer correct counts per
 question, reward_fraction = mean over questions and responses (avg@k).
+
+2026-12-16 (v9/AUDIT-2026-12-16.md, B1). The MATH cohorts train on MATH-500 itself (400 candidate prompts and 100
+validation prompts), so the contamination filter removes every MATH-500 question and the suite is empty: the task
+then failed with a division by zero (65 tasks). An empty suite is now "not applicable" (no task, no result, the
+table cell says so). Stage x25 measures the same snapshots on `mathrest`: 500 MATH test problems outside MATH-500
+(v9/bench_data/build_mathrest.py), 4 responses per question.
 """
 
 from __future__ import annotations
@@ -44,8 +50,13 @@ SUITES = {
               "responses": 16},
     "humaneval": {"kind": "code", "repo": "openai/openai_humaneval", "revision": "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544",
                   "file": "openai_humaneval/test-00000-of-00001.parquet", "responses": 8},
+    # X25 only (not in KIND_SUITES: the X12 task list and its result files stay as they were)
+    "mathrest": {"kind": "math", "repo": "EleutherAI/hendrycks_math", "revision": "21a5633873b6a120296cce3e2df9d5550074f4a3",
+                 "file": "<subject>/test-00000-of-00001.parquet", "question": "problem", "answer": "answer",
+                 "responses": 4},
 }
 KIND_SUITES = {"math": ("math500", "aime24", "aime25", "amc23"), "code": ("humaneval",)}
+X25_SUITES = {"math": ("mathrest",), "code": ()}
 FAKE_SIZE = 6
 
 
@@ -172,6 +183,59 @@ def build_suite(suite, *, verifier, bundle_questions):
             "records": records}
 
 
+_FREE = {}
+_COUNTS = {}
+
+
+def questions_outside_bundles(suite, bundle_paths, *, load):
+    """How many source questions of a suite are not in any of the cohort's input bundles (CPU only; the same
+    normalization and rule as build_suite, before the gold self-check). 0 means the suite cannot be measured for
+    this cohort. `load(path)` returns a bundle; the count is cached per suite and bundle list."""
+    from srgc_rebuttal.build_inputs import normalized
+    key = (suite, tuple(bundle_paths))
+    if key not in _FREE:
+        seen = set()
+        for b in bundle_paths:
+            seen.update(normalized(str(r.get("question", ""))) for r in load(b)["records"].values())
+        rows, _, _ = suite_rows(suite)
+        _FREE[key] = sum(1 for _, q, _, _ in rows if normalized(q) not in seen)
+    return _FREE[key]
+
+
+def not_applicable(out_root, suite, bundle_paths=None, *, load=None):
+    """Reason text when the suite has no question left for this cohort, else None: from the suite file a task
+    already wrote, else (when the bundles are readable here) from the bundle overlap itself."""
+    counts = suite_counts(out_root, suite)
+    n = None if counts is None else counts["kept"]
+    if n == 0 and set(counts["dropped"]) - {"in_training_bundle"}:
+        return f"not applicable: no question of this suite is left for this cohort (dropped: {counts['dropped']})"
+    if n is None and bundle_paths and load is not None:
+        try:
+            n = questions_outside_bundles(suite, bundle_paths, load=load)
+        except Exception:  # noqa: BLE001 - bundles not readable from this node: the GPU task decides
+            n = None
+    if n == 0:
+        return (f"not applicable: every {SUITES[suite]['repo']} question is in this cohort's training bundles "
+                "(candidate pool, validation or evaluation questions)")
+    return None
+
+
+def suite_counts(out_root, suite):
+    """{"kept": questions measured, "dropped": {reason: count}} from the cohort's suite file, None before it exists."""
+    path = suite_path(out_root, suite)
+    try:
+        stamp = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return None
+    if stamp not in _COUNTS:  # the planner asks once per snapshot; the file is parsed once
+        try:
+            s = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None
+        _COUNTS[stamp] = {"kept": s.get("n_questions"), "dropped": dict(s.get("dropped") or {})}
+    return {"kept": _COUNTS[stamp]["kept"], "dropped": dict(_COUNTS[stamp]["dropped"])}
+
+
 def fake_suite(suite, data):
     """Local CPU check only: FAKE_SIZE evaluation questions of the bundle under bench ids (alias = bundle id)."""
     s = SUITES[suite]
@@ -244,6 +308,10 @@ def execute_bench(task, ctx):
         return {"status": "skipped_complete", "path": str(path)}
     suite = ensure_suite(task, ctx)
     ids = list(suite["question_ids"])
+    if not ids:
+        # every question was removed (training bundle overlap or gold self-check): nothing to measure and no
+        # result file; the planner reads the suite file and reports the item as not applicable
+        return {"status": "not_applicable", "suite": task["suite"], "dropped": suite["dropped"]}
     if sha256_json(ids) != suite["question_ids_hash"] or suite["responses"] != task["responses"]:
         raise ValueError("benchmark suite file is inconsistent with its question list or the task")
     state = snapshots.load_engine_state(task["snapshot_path"], task["snapshot_sha256"])

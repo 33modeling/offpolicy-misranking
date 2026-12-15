@@ -54,5 +54,37 @@
   "rows": 500,
   "source_file": "test.jsonl",
   "source_sha256": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132"
+ },
+ "mathrest": {
+  "columns": [
+   "problem",
+   "answer",
+   "subject",
+   "level"
+  ],
+  "jsonl_sha256": "9d5f96785c74a7593c447f4f529d7805f5159b976f397cdbd110cbda8e0f6fa5",
+  "rows": 500,
+  "selection": {
+   "counts": {
+    "duplicate_text": 0,
+    "eligible": 4500,
+    "in_math500": 500,
+    "no_boxed_answer": 0,
+    "source_rows": 5000
+   },
+   "math500_jsonl_sha256": "2d348bb164407ad8341547bf28073fd0d413c64b73ca1b94a666782ffbde308a",
+   "rule": "last boxed answer; not in MATH-500; unique text; first rows by SHA-256 of the normalized problem text"
+  },
+  "source_file": "<subject>/test-00000-of-00001.parquet",
+  "source_files_sha256": {
+   "algebra/test-00000-of-00001.parquet": "0e04a850dac9cfc758eac0c80afd2d0cc65e29ea72f916c8ac1045b12af937f5",
+   "counting_and_probability/test-00000-of-00001.parquet": "c324818949c75a6227c0328a8499d58023cbbf6757cfc1736f5ab24cc8d87966",
+   "geometry/test-00000-of-00001.parquet": "98720f3a8134ad9784fd8951195245264495df03ffc5c9485a9a54ff5ae2431a",
+   "intermediate_algebra/test-00000-of-00001.parquet": "e859f72486c951c2017da880541ca729940eaa986b0364eb23e238983df9bfeb",
+   "number_theory/test-00000-of-00001.parquet": "ba156c9c9fa2040836ba12135fd964e6e67d6bccd8c469ec4a3ad941f8f6fbe9",
+   "prealgebra/test-00000-of-00001.parquet": "301e5d8ade5c7b5038032532e498bdc9dca799e7f1061a63f2e7d980803240cc",
+   "precalculus/test-00000-of-00001.parquet": "da37474ba3761ae5727af3844a7ba963a735bd6a14c65e6137593669a4fe3b9c"
+  },
+  "source_sha256": "b6d63e1ccaa5245d3a0beb192105adb86dbb77fc8489c7ef3a07f984bda7b151"
  }
 }

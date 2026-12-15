@@ -30,6 +30,16 @@ V9의 마지막 두 단계다. 명령은 그대로 `git pull --ff-only && sh v9/
 - **x24**: OLMo-3 MATH seed 5–9, 공유 25-update prefix에서 AdamW lr을 3e-5(먼저)·3e-6으로 바꿔 Alignment 궤적, SR, Staged(τ₀·100·150 분기). 275 평가, 25마다 held-out 곡선(Alignment·SR·Staged, `late`), 궤적 50·175·275에서 X5 측정(`late`). lr은 child가 AdamW 생성·state load 뒤마다 바꾼다(`child.py::install_lr_override`).
 - 결과: `paper/x23_seeds.tex`, `paper/x24_lr.tex`, 학습 batch 보상 `paper/x23_x24_train_rewards.csv`(25마다), held-out 보상 `paper/x23_x24_heldout_rewards.csv`(따로), `results.json`의 `x23_x24`.
 
+## X25-X28 (2026-12-16)
+
+코드 감사(`AUDIT-2026-12-16.md`)에서 나온 수정 설계(`DESIGN-REVISION-2026-12-16.md`)다. 명령은 그대로 `git pull --ff-only && sh v9/run.sh`. 큐에서 x24 뒤에 온다. 앞 단계의 task id, run id, 결과 파일은 바뀌지 않는다.
+
+- **x25**: MATH 코호트의 X12 MATH-500은 문항 전체가 훈련 풀이라 "해당 없음"이다. MATH-500 밖 MATH test 500문항(`bench_data/mathrest.jsonl`)으로 OLMo-3 MATH, Qwen3.5 MATH의 275 스냅숏을 평가한다.
+- **x26**: (sym) X2 예산 B까지 Staged를 SR과 같은 방식으로 연장. (cache) V8 예산 B에서 SR, Staged는 B − cache 비용 안의 끝점, Alignment는 B의 끝점. 예산 기록 `frozen/x26_cache_budget.json`(한 번만 씀).
+- **x27**: OLMo-3 MATH seed 5–9, 초기 모델에서 시작: SR 0→275, Random 0→τ₀ 뒤 SR, SR 0→τ₀ 뒤 Alignment.
+- **x28**: OLMo-3 MATH seed 5–9, 25-update prefix에서: DAPO dynamic sampling(스캔한 응답으로 학습, `dynreuse_early`), MoPPS(`mopps_early`).
+- 결과: `paper/x25_bench.tex`, `x26_budget.tex`, `x27_phase.tex`, `x28_baselines.tex`, 모든 run의 학습 batch 보상 `revision_train_rewards.csv`(25마다), 모든 평가 항목의 held-out 보상 `revision_heldout_rewards.csv`(따로, 미측정은 `unmeasured`), `results.json`의 `x25`–`x28`.
+
 ## 단계
 
 - **freeze-tau** (CPU, write-once, `$WORK/v9/frozen/tau.json`). OLMo MATH V8 Branch Bank(seed 5–9)만 읽는다. 후보 τ는 bank grid에서 25를 뺀 {50, 75, …, 250}(τ=25 분기는 SR 자체다). 두 기준을 모두 계산해 기록한다. (a) 같은 예산: V8 olmo_math의 고정 예산(평가 전 비용만으로 고정됨, 모든 τ에 공통) 아래 예산 endpoint의 보상. (b) matched update: update 275 보상. 사전 규칙상 (a)가 모든 τ·seed에서 계산되면 (a)를, 아니면 (b)를 쓴다. 고른 기준에서 최고 평균의 0.5 pp 이내인 가장 이른 τ를 고른다. 규칙 문장, τ별 평균, seed별 값, τ별 평균 Staged 비용, 다른 기준의 평균과 그 기준이 고를 τ, 입력 파일 sha256을 남긴다. V9 집계 파일(`$WORK/v9/paper`, `*/analysis`)이 이미 있으면 고정을 거부한다. collect와 x1–x4는 tau.json이 없으면 막힌다. 이후 모든 단계는 tau.json의 τ로 `bank_sr_t{τ}`를 쓴다(코드에 τ 값이 박혀 있지 않다).

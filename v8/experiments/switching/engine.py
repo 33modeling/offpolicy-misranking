@@ -82,6 +82,11 @@ def make_engine_class(srgc):
             # V9 X11 dynamic sampling: the batch filtered before this update's training (stateless across updates)
             self.dynamic_filter = method.get("dynamic_filter")
             self._dyn = None
+            # V9 X28: DAPO with reused rollouts (stateless across updates) and MoPPS (Beta posterior per prompt)
+            self.rollout_reuse = method.get("rollout_reuse")
+            self.posterior_sampling = method.get("posterior_sampling")
+            self.posterior = {}      # prompt id -> [alpha, beta], only prompts that were trained on
+            self._picked = None
             c = config
             interval = method.get("check_interval", c.check_interval)
             first = method.get("first_check", c.first_check)
@@ -144,6 +149,10 @@ def make_engine_class(srgc):
                 if self._dyn is None or self._dyn["step"] != self.step or list(candidates) != self._dyn["candidate_ids"]:
                     raise ValueError(f"dynamic sampling at update {self.step} has no filtered batch for this draw")
                 return tuple(self._dyn["train_ids"])
+            if (self.rollout_reuse or self.posterior_sampling) and self.phase == "uniform":
+                if self._picked is None or self._picked["step"] != self.step:
+                    raise ValueError(f"update {self.step} has no batch chosen from the training rollouts")
+                return tuple(self._picked["train_ids"])
             if self.hold_interval and self.phase in ("sr", "uniform"):
                 if self.step % self.hold_interval == 0:
                     ids = super()._training_batch(actual, candidates)
@@ -266,6 +275,106 @@ def make_engine_class(srgc):
                          "scored": len(means), "kept": len(kept), "filled": len(filled),
                          "scored_means": {i: means[i] for i in candidates if i in means}}
 
+        def _training_rollout_means(self, ids, t):
+            """Per-prompt mean reward of the rollouts that backend.train(ids, seed=training seed of update t) draws,
+            read before the optimizer step. A rollout is seeded by (training seed, rank, prompt id) and a prompt's
+            rank is its position in `ids` modulo the world size, so the same ids in the same positions give the
+            same rollouts in train(). The frozen trainer returns only the batch mean, hence this second pass."""
+            c = self.config
+            seed = stream_seed(c.seed, t, "training")
+            fn = getattr(self.backend, "training_rollout_means", None)
+            got = fn(ids, seed=seed, responses=c.responses) if fn is not None else self.backend.evaluate(
+                ids, seed=seed, responses=c.responses)
+            return {i: float(got[i]) for i in ids}
+
+        def _metered(self, phase, t, fn):
+            meter = getattr(self.backend, "cost_meter", None)
+            if meter is None:
+                return fn()
+            with meter.phase(phase, t, self.backend.gpu_count):
+                return fn()
+
+        def _reuse_filter(self, t):
+            """DAPO dynamic sampling with reused rollouts over this update's 40-candidate draw. Batch slot j scans
+            candidates[j], candidates[j + n], ... (n = training_prompts) one round at a time with the training
+            stream's rollouts and takes its first candidate with mixed rewards (0 < mean < 1); the scan stops when
+            every slot has one. A slot with no mixed candidate takes its first candidate (recorded as filled). The
+            scan is charged to selection."""
+            c = self.config
+            n = c.training_prompts
+            candidates = list(self._draw_candidates())
+            if len(candidates) % n:
+                raise ValueError("rollout reuse needs a candidate count that is a multiple of the batch size")
+            chosen, means, rounds = [None] * n, {}, 0
+
+            def scan():
+                nonlocal rounds
+                for k in range(len(candidates) // n):
+                    ids = candidates[k * n:(k + 1) * n]
+                    got = self._training_rollout_means(ids, t)
+                    rounds += 1
+                    for j, i in enumerate(ids):
+                        means[i] = got[i]
+                        if chosen[j] is None and 0.0 < got[i] < 1.0:
+                            chosen[j] = i
+                    if all(x is not None for x in chosen):
+                        return
+            self._metered("selection", t, scan)
+            filled = [j for j in range(n) if chosen[j] is None]
+            for j in filled:
+                chosen[j] = candidates[j]
+            self._picked = {"step": t, "candidate_ids": candidates, "train_ids": chosen, "rounds": rounds,
+                            "kept": n - len(filled), "filled": len(filled), "means": means}
+
+        def _mopps_select(self, t):
+            """MoPPS: candidates uniformly without replacement, one Beta draw per candidate, the batch closest to
+            the target; the training rollouts of the batch are read here and enter the posterior after the
+            update (meter phase "rollout_preview": outside the algorithm cost, MoPPS itself needs no second pass)."""
+            c, ps = self.config, self.posterior_sampling
+            n = c.training_prompts
+            size = min(len(self.candidates), int(ps["candidate_multiplier"]) * n)
+            rng = np.random.default_rng(stream_seed(c.seed, t, "mopps-candidate-draw"))
+            candidates = [str(i) for i in rng.choice(self.candidates, size, replace=False)]
+            a0, b0 = ps["prior"]
+            ab = np.asarray([self.posterior.get(i, (a0, b0)) for i in candidates], dtype=np.float64)
+            draw = np.random.default_rng(stream_seed(c.seed, t, "mopps-thompson")).beta(ab[:, 0], ab[:, 1])
+            order = np.argsort((draw - float(ps["target"])) ** 2, kind="stable")[:n]
+            train = [candidates[int(k)] for k in order]
+            means = self._metered("rollout_preview", t, lambda: self._training_rollout_means(train, t))
+            self._picked = {"step": t, "candidate_ids": candidates, "train_ids": train, "means": means,
+                            "predicted": {candidates[int(k)]: float(draw[int(k)]) for k in order}}
+
+        def _after_picked(self, record):
+            """Record the reuse check and, for MoPPS, add the batch's success counts to its posteriors."""
+            c, d = self.config, self._picked
+            ids = list(d["train_ids"])
+            seen = float(np.mean([d["means"][i] for i in ids]))
+            trained = (record.get("metrics") or {}).get("sample_reward")
+            check = {"preview_batch_mean": seen, "trained_batch_mean": trained,
+                     "same_rollouts": trained is not None and abs(float(trained) - seen) < 1e-9}
+            if self.rollout_reuse:
+                record.update(rollout_reuse={
+                    "rounds": d["rounds"], "scored_prompts": len(d["means"]), "kept_mixed": d["kept"],
+                    "filled": d["filled"], "scored_means": {i: d["means"][i] for i in d["candidate_ids"]
+                                                           if i in d["means"]},
+                    "responses_per_prompt": c.responses, **check})
+            else:
+                ps = self.posterior_sampling
+                a0, b0 = ps["prior"]
+                lam = float(ps["decay"])
+                post = {}
+                for i in ids:
+                    s = int(round(d["means"][i] * c.responses))
+                    a, b = self.posterior.get(i, (a0, b0))
+                    self.posterior[i] = [lam * a + (1 - lam) * a0 + s, lam * b + (1 - lam) * b0 + c.responses - s]
+                    post[i] = list(self.posterior[i])
+                record.update(training_candidate_ids=list(d["candidate_ids"]),
+                              posterior_sampling={"predicted": d["predicted"],
+                                                  "successes": {i: int(round(d["means"][i] * c.responses)) for i in ids},
+                                                  "responses_per_prompt": c.responses, "posterior_after": post,
+                                                  "prompts_with_feedback": len(self.posterior), **check})
+            self._picked = None
+
         def update(self):
             t, c = self.step, self.config
             if self.phase == "on_policy":
@@ -283,7 +392,13 @@ def make_engine_class(srgc):
             self._maybe_refresh_cache(t)
             if self.dynamic_filter and self.phase == "uniform":
                 self._dynamic_filter(t)
+            if self.rollout_reuse and self.phase == "uniform":
+                self._reuse_filter(t)
+            elif self.posterior_sampling and self.phase == "uniform":
+                self._mopps_select(t)
             record = super().update()
+            if self._picked is not None:
+                self._after_picked(record)
             if self.dynamic_filter and self.phase == "uniform":
                 d = self._dyn
                 record.update(dynamic_filter={"scored_prompts": d["scored"], "kept_mixed": d["kept"],
@@ -315,6 +430,8 @@ def make_engine_class(srgc):
                        "cache_log": list(self.cache_log), "cache_state": dict(self.cache_state)}
             if self.hold_interval:
                 s["v8"]["held"] = None if self.held is None else dict(self.held)
+            if self.posterior_sampling:
+                s["v8"]["posterior"] = {i: list(v) for i, v in self.posterior.items()}
             return s
 
         def load_state_dict(self, state, *, fork_arm=None):
@@ -340,6 +457,8 @@ def make_engine_class(srgc):
                 self.arm = BASE_ARM[self.phase]
                 if self.hold_interval:
                     self.held = None if v8.get("held") is None else dict(v8["held"])
+                if self.posterior_sampling:
+                    self.posterior = {i: list(v) for i, v in v8["posterior"].items()}
             else:
                 self.stats = parent_stats  # training rewards before the branch are observable history
                 self.signal_log, self.decision_log, self.cache_log = [], [], []

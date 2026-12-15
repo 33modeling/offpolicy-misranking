@@ -281,6 +281,10 @@ STAGE_TITLES = {
     "x12": "X12 public benchmarks",
     "x23": "X23 fresh seeds 10-14 (OLMo MBPP, Qwen MBPP, Qwen MATH)",
     "x24": "X24 learning-rate intervention (OLMo MATH)",
+    "x25": "X25 MATH benchmark outside the training pool",
+    "x26": "X26 equal compute: Staged continued to B, cache inside B",
+    "x27": "X27 phase controls from the initial model (OLMo MATH)",
+    "x28": "X28 DAPO with reused rollouts and MoPPS (OLMo MATH)",
     "collect": "result files",
 }
 COHORT_NAMES = {"olmo_math": "OLMo MATH", "olmo_mbpp": "OLMo MBPP", "qwen_math": "Qwen MATH",

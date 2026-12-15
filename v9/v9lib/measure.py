@@ -253,11 +253,14 @@ def execute_measure(task, ctx, *, beta=None):
             ctx.primary(lambda: write_once_json(vpath, {"v": v, "n_validation": len(validation)}))
         v = np.asarray(v, float)
         rows_path = out / "rows.jsonl"
-        done_chunks = ctx.primary(lambda: sorted({r["chunk"] for r in read_jsonl(rows_path)}))
+        # A chunk is finished only when every prompt of it has a row. Rows are appended one at a time, so a task
+        # killed inside the append leaves a part of a chunk; counting that chunk as finished (the rule before
+        # 2026-12-16) made every later attempt stop with "rows do not cover the candidate pool".
+        have = set(ctx.primary(lambda: sorted({r["prompt_id"] for r in read_jsonl(rows_path)})))
         for k in range(0, (len(candidates) + CHUNK - 1) // CHUNK):
-            if k in done_chunks:
-                continue
             chunk = candidates[k * CHUNK:(k + 1) * CHUNK]
+            if all(pid in have for pid in chunk):
+                continue
             local = {}
             with phase():
                 halves = {}
@@ -295,9 +298,11 @@ def execute_measure(task, ctx, *, beta=None):
                              "log_ratio_token_sum": float(np.sum(seq)), "tokens": int(np.sum(tok))})
 
             def append(rows=rows):
+                # rows of this chunk written before a kill stay as they are (the first record of a prompt is kept)
                 log = JsonlLog(rows_path, ("prompt_id",))
                 for r in rows:
-                    log.append(r)
+                    if r["prompt_id"] not in have:
+                        log.append(r)
             ctx.primary(append)
         def finish():
             rows = read_jsonl(rows_path)

@@ -205,7 +205,21 @@ def main():
         prefixes[s] = make_prefix(ctx, work / "fake-runs" / "llama_math" / f"seed-{s}", coderepo.srgc())
     atomic_write_json(work / "v9-fake-inputs" / "llama_math-locator.json",
                       locator("llama_math", work, [5, 6, 7, 8, 9], "toy", bpath, prefixes))
+    fake_cache_receipt(work, "olmo_math")
     print(json.dumps({"work": str(work), "v8": str(work / "v8")}))
+
+
+def fake_cache_receipt(work, cohort, fraction=0.1):
+    """A complete reward-cache cost receipt next to the cohort's fake bundle (the file srgc_rebuttal.build_cache
+    writes), at `fraction` of the cohort's frozen V8 budget, so that X26 (cache cost inside B) runs locally."""
+    from switching.common import atomic_write_json
+    budget = work / "v8" / cohort / "frozen" / "budget.json"
+    path = (work / "fake-inputs" / f"{cohort}-bundle.json").with_suffix(".cache") / "cost-summary.json"
+    if path.exists() or not budget.is_file():
+        return
+    total = fraction * json.loads(budget.read_text())["value"]
+    atomic_write_json(path, {"complete": True, "candidate_count": 400, "measured_prompts": 400, "note": "FAKE",
+                             "invocations": {"total_gpu_seconds": total, "known_gpu_seconds": {"fake": total}}})
 
 
 if __name__ == "__main__":

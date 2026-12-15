@@ -44,6 +44,24 @@ def method(method_id: str, *, frozen: dict | None = None, interval: int = 25, pr
         m = dict(initial_selector="uniform", destination=None, policy={"policy": "never"}, family="dynamic_sampling",
                  dynamic_filter={"rule": "first_mixed_in_draw_order", "chunk": 8, "responses": "config",
                                  "fill": "unscored_then_rejected_in_draw_order"})
+    elif method_id == "dynreuse_early":
+        # V9 X28 baseline: DAPO dynamic sampling with the filter rollouts reused for training (Yu et al. 2025,
+        # arXiv 2503.14476, Sec. 3.2, Eq. 11 and Algorithm 1: over-sample, keep the prompts whose sampled outputs are neither all correct
+        # nor all wrong, train on those outputs). Batch slot j scans every training_prompts-th candidate of the
+        # update's 40-candidate draw, starting at j, with the rollouts of the training stream (same seed, same
+        # rank); the first candidate with mixed rewards trains, on rollouts identical to the scanned ones.
+        m = dict(initial_selector="uniform", destination=None, policy={"policy": "never"}, family="dynamic_reuse",
+                 rollout_reuse={"rule": "first_mixed_per_slot", "rollouts": "training_stream",
+                                "fill": "first_candidate_of_slot"})
+    elif method_id == "mopps_early":
+        # V9 X28 baseline: MoPPS, uniform-prior top-k variant (Qu et al., KDD 2026, arXiv 2507.04632v5, Eq. 15-17
+        # and Appendix C.3 MATH settings; sampler checked against thu-rllab/MoPPS 4110c5ab, as src/mopps.py).
+        # Each update: candidate_multiplier x training_prompts candidates uniformly without replacement, one
+        # Thompson draw per candidate from its Beta posterior, the training_prompts closest to the target train,
+        # and the posteriors of the trained prompts take the success counts of their training rollouts.
+        m = dict(initial_selector="uniform", destination=None, policy={"policy": "never"}, family="mopps",
+                 posterior_sampling={"rule": "thompson_topk_squared_distance", "prior": [1.0, 1.0], "target": 0.5,
+                                     "decay": 1.0, "candidate_multiplier": 16, "feedback": "training_rollouts"})
     elif re.fullmatch(r"bank_srhold_t\d{3}", method_id):
         # V9 X8 Staged-hold: branch of the On trajectory after update t that continues with SR-hold.
         m = dict(initial_selector="sr", destination=None, policy={"policy": "never"}, family="fixed_srhold",
@@ -123,9 +141,14 @@ def equivalent_key(m: dict, *, start_update: int):
         core["hold_interval"] = m["hold_interval"]
     if m.get("dynamic_filter"):
         core["dynamic_filter"] = m["dynamic_filter"]
+    for k in NEW_KEYS:
+        if m.get(k):
+            core[k] = m[k]
     return sha256_json(core)
 
 
+# Keys carried only by the methods added on 2026-12-16 (X28); every earlier key and hash is unchanged.
+NEW_KEYS = ("rollout_reuse", "posterior_sampling")
 EXECUTION_FIELDS = ("initial_selector", "destination", "policy", "cache", "monitor", "check_interval",
                     "first_check", "prefix_updates")
 
@@ -136,4 +159,7 @@ def method_hash(m: dict) -> str:
         fields["hold_interval"] = m["hold_interval"]
     if m.get("dynamic_filter"):  # same rule: only the X11 baseline carries it
         fields["dynamic_filter"] = m["dynamic_filter"]
+    for k in NEW_KEYS:
+        if m.get(k):
+            fields[k] = m[k]
     return sha256_json(fields)

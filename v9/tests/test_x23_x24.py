@@ -14,7 +14,8 @@ from v9lib.common import item  # noqa: E402
 
 def test_stages_registered_and_ordered():
     from v9lib import stages, status_view
-    assert env.STAGES[-3:] == ("x23", "x24", "collect")
+    k = env.STAGES.index("x23")
+    assert env.STAGES[k:k + 2] == ("x23", "x24") and env.STAGES[k - 1] == "x20" and env.STAGES[-1] == "collect"
     for s in env.X23_X24_STAGES:
         assert s in stages.PLANNERS and s in status_view.STAGE_TITLES
     assert "olmo_math" not in env.X23_COHORTS  # X4 already has OLMo-3 MATH seeds 10-14

@@ -40,6 +40,10 @@ def toy_backend(features, answers, *, projection_dim=64, seed=0, learning_rate=0
         def evaluate_counts(self, ids, *, seed, responses=8):
             return {i: int(self._rollout(i, responses, stream_seed(seed, 0, "evaluate"))[0].sum()) for i in ids}
 
+        def training_rollout_means(self, ids, *, seed, responses=8):
+            # the rollouts train(ids, seed=seed) draws (ToyBackend.train seeds _rollout with `seed` itself)
+            return {i: float(self._rollout(i, responses, seed)[0].mean()) for i in ids}
+
     backend = V8ToyBackend(features, answers, projection_dim=projection_dim, seed=seed, learning_rate=learning_rate)
     backend.cost_meter = CostMeter(rank=0, local_gpu_count=virtual_gpus, record=record or (lambda e: None))
     _ = np

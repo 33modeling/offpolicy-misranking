@@ -1001,26 +1001,41 @@ def _x12_snapshot(it):
 
 def x12_items():
     from . import bench
+    return _bench_items("x12", bench.suites_for)
+
+
+def x25_items():
+    """X12 on a MATH benchmark that is disjoint from the training pool (bench.py `mathrest`): the same update-275
+    snapshots of the four paper cohorts' MATH settings (the Llama cohorts are outside the paper's comparison)."""
+    from . import bench
+    return _bench_items("x25", lambda cohort: bench.X25_SUITES[bench.cohort_kind(cohort)], cohorts=env.X25_COHORTS)
+
+
+def _bench_items(stage, suites_for, cohorts=None):
+    from . import bench
+    from .common import bundle
     from switching.common import sha256_json
     out = []
     for src_stage, arms in env.X12_ARMS.items():
         try:
             items = PLANNERS[src_stage]()
         except Exception as exc:  # noqa: BLE001
-            out.append(item("x12", "all", f"{src_stage}.all", "blocked", f"{src_stage} planning error: {exc}"))
+            out.append(item(stage, "all", f"{src_stage}.all", "blocked", f"{src_stage} planning error: {exc}"))
             continue
         for it in items:
             k = str(it["key"])
             if it.get("arm") not in arms or it.get("seed") is None:
                 continue
+            if cohorts is not None and it["cohort"] not in cohorts:
+                continue
             if k.endswith(".train") and it["state"] == "done":
                 continue  # its .eval item carries the snapshot
             cohort, seed, arm = it["cohort"], it.get("seed"), it["arm"]
             snap, why = _x12_snapshot(it), f"waiting for the {src_stage} {arm} run to reach 275"
-            for suite in bench.suites_for(cohort):
+            for suite in suites_for(cohort):
                 key = f"s{seed}.{arm}.{suite}"
                 if snap is None:
-                    out.append(item("x12", cohort, key, "blocked", why, seed=seed, arm=arm, suite=suite))
+                    out.append(item(stage, cohort, key, "blocked", why, seed=seed, arm=arm, suite=suite))
                     continue
                 try:
                     loc = read_json(v9c(cohort) / "locator.json")
@@ -1030,19 +1045,28 @@ def x12_items():
                 n = bench.SUITES[suite]["responses"]
                 spec = {"spec": bench.BENCH_SPEC, "suite": suite, "responses": n, "seed_purpose": f"x12-{suite}",
                         "source": {k: bench.SUITES[suite][k] for k in ("repo", "revision", "file")}}
-                task = {"kind": "bench", "task_id": f"x12.{suite}.{snap['sha256'][:12]}.{snap['run_id'].split('.')[-1][:6]}",
+                bundles = sorted({r["input_bundle"] for r in loc["seeds"].values() if r.get("input_bundle")})
+                if not seed_rec.get("fake"):
+                    # a suite with no question outside the cohort's bundles (MATH-500 on the MATH cohorts) is not a
+                    # task: before 2026-12-16 it was planned and failed with a division by zero in every snapshot
+                    na = bench.not_applicable(v9c(cohort), suite, bundles, load=bundle)
+                    if na:
+                        out.append(item(stage, cohort, key, "done", na, value=None, seed=seed, arm=arm, suite=suite,
+                                        not_applicable=True))
+                        continue
+                task = {"kind": "bench", "task_id": f"{stage}.{suite}.{snap['sha256'][:12]}.{snap['run_id'].split('.')[-1][:6]}",
                         "cohort_id": cohort, "run_id": snap["run_id"], "training_seed": snap["training_seed"],
                         "completed_update": snap["update"], "snapshot_path": snap["path"],
                         "snapshot_sha256": snap["sha256"], "suite": suite, "responses": n,
                         "bench_spec_hash": sha256_json(spec), "bench_spec": spec, "source_stage": src_stage, "arm": arm,
-                        "bundles": sorted({r["input_bundle"] for r in loc["seeds"].values() if r.get("input_bundle")}),
+                        "bundles": bundles,
                         "fake": bool(seed_rec.get("fake"))}
                 f = bench.result_path(v9c(cohort), task)
                 if f.is_file():
-                    out.append(item("x12", cohort, key, "done", value=read_json(f)["reward_fraction"], seed=seed,
+                    out.append(item(stage, cohort, key, "done", value=read_json(f)["reward_fraction"], seed=seed,
                                     arm=arm, suite=suite, result_file=str(f)))
                 else:
-                    out.append(item("x12", cohort, key, "ready", task=task, seed=seed, arm=arm, suite=suite))
+                    out.append(item(stage, cohort, key, "ready", task=task, seed=seed, arm=arm, suite=suite))
     return out
 
 
@@ -1087,8 +1111,9 @@ def _x10_cohort(cohort):
     return out
 
 
-def _x10_endpoint(cohort, c, b, loc, B, family, t, man, key, extra):
-    """Reward at the last saved state within B. V8 runs (trajectory, branch, V8 budget extension) are read from
+def _x10_endpoint(cohort, c, b, loc, B, family, t, man, key, extra, *, stage="x10", role="v9_x10"):
+    """(stage and role default to X10's; X26 calls it with its own, so the X10 items and run ids are unchanged.)
+    Reward at the last saved state within B. V8 runs (trajectory, branch, V8 budget extension) are read from
     metadata; when they end with budget left (no snapshot past B) and below the update cap, a V9 extension with
     budget cap B continues from their last saved state."""
     import math
@@ -1098,33 +1123,33 @@ def _x10_endpoint(cohort, c, b, loc, B, family, t, man, key, extra):
     cap = c["training"]["hard_safety_update_cap"]
     if b.traj is None or (family == "fixed_sr" and (man is None or man["status"] not in DONE_STATUS)):
         what = "trajectory" if b.traj is None else f"branch bank_sr_t{t:03d}"
-        return [item("x10", cohort, key, "blocked", f"waiting for V8 {what}", **extra)]
+        return [item(stage, cohort, key, "blocked", f"waiting for V8 {what}", **extra)]
     be = b.budget_endpoint(family, t, man, B, include_check=False)
     last = b.budget_endpoint(family, t, man, math.inf, include_check=False).get("endpoint")
     if be.get("status") == "selected" and (be.get("overshoot") is not None or
                                           be["endpoint"]["completed_update"] >= cap):
         ep = be["endpoint"]
-        ev = eval_item("x10", cohort, src, ep["run_id"], ep["completed_update"], key + ".eval", loc=loc)
+        ev = eval_item(stage, cohort, src, ep["run_id"], ep["completed_update"], key + ".eval", loc=loc)
         ev.update(extra, endpoint_update=ep["completed_update"], cost=ep["cumulative_cost"])
         return [ev]
     if last is None or last.get("cumulative_cost") is None:
-        return [item("x10", cohort, key, "blocked", f"budget endpoint {be.get('status')} (unmeasured cost)", **extra)]
+        return [item(stage, cohort, key, "blocked", f"budget endpoint {be.get('status')} (unmeasured cost)", **extra)]
     if last["cumulative_cost"] > B:
-        return [item("x10", cohort, key, "blocked", f"budget endpoint {be.get('status')}", **extra)]
+        return [item(stage, cohort, key, "blocked", f"budget endpoint {be.get('status')}", **extra)]
     # the recorded runs end below B: continue from their last saved state with budget cap B
     u0, rid0 = last["completed_update"], last["run_id"]
     if u0 >= cap:
-        ev = eval_item("x10", cohort, src, rid0, u0, key + ".eval", loc=loc)
+        ev = eval_item(stage, cohort, src, rid0, u0, key + ".eval", loc=loc)
         ev.update(extra, endpoint_update=u0, cost=last["cumulative_cost"], note="update cap")
         return [ev]
     snap = mx.parent_from_snapshot(src, rid0, u0)
     m0 = mx.manifest(src, rid0)
     own = mx.snapshot_index(src, rid0).get(u0, {}).get("own_continuation_gpu_seconds")
     if snap is None or m0 is None or own is None:
-        return [item("x10", cohort, key, "blocked", f"V8 run {rid0} has no retained snapshot or cost at {u0}", **extra)]
+        return [item(stage, cohort, key, "blocked", f"V8 run {rid0} has no retained snapshot or cost at {u0}", **extra)]
     per_update = own / max(1, u0 - m0["task"]["parent"]["completed_update"])
     if last["cumulative_cost"] + per_update > B:  # not one more update fits: the last state is the endpoint
-        ev = eval_item("x10", cohort, src, rid0, u0, key + ".eval", loc=loc)
+        ev = eval_item(stage, cohort, src, rid0, u0, key + ".eval", loc=loc)
         ev.update(extra, endpoint_update=u0, cost=last["cumulative_cost"], note="no further update fits in B")
         return [ev]
     if family == "on_continued":
@@ -1132,13 +1157,13 @@ def _x10_endpoint(cohort, c, b, loc, B, family, t, man, key, extra):
     else:
         mid, mextra = f"bank_sr_t{t:03d}", {"initial_selector": "sr", "policy": {"policy": "never"},
                                              "extension_of": rid0, "v9_budget_sha": B}
-    task = mx.train_task(c, role="v9_x10", seed=extra["seed"], method_id=mid, parent=snap, horizon=cap,
-                         stage="x10-extension", budget_cap=B, cost_offset=last["cumulative_cost"], extra=mextra)
+    task = mx.train_task(c, role=role, seed=extra["seed"], method_id=mid, parent=snap, horizon=cap,
+                         stage=f"{stage}-extension", budget_cap=B, cost_offset=last["cumulative_cost"], extra=mextra)
     task["est_update_gpu_seconds"] = per_update
     if not is_complete(root, task["run_id"]):
         st = run_state(root, task["run_id"])
         note = f"previous attempt {st}; resumes" if st and st.startswith("failed") else None
-        return [item("x10", cohort, key + ".train", "ready", note, task=task, **extra)]
+        return [item(stage, cohort, key + ".train", "ready", note, task=task, **extra)]
     rows = [dict(last, root="v8")]
     for u, s in mx.snapshot_index(root, task["run_id"]).items():
         if u > u0:
@@ -1147,12 +1172,12 @@ def _x10_endpoint(cohort, c, b, loc, B, family, t, man, key, extra):
                          "cumulative_cost": None if o is None else last["cumulative_cost"] + o})
     sel = select_endpoint(rows, B)
     if sel["status"] != "selected":
-        return [item("x10", cohort, key, "blocked", f"budget endpoint {sel['status']}", **extra)]
+        return [item(stage, cohort, key, "blocked", f"budget endpoint {sel['status']}", **extra)]
     ep = sel["endpoint"]
-    ev = eval_item("x10", cohort, src if ep["root"] == "v8" else root, ep["run_id"], ep["completed_update"],
+    ev = eval_item(stage, cohort, src if ep["root"] == "v8" else root, ep["run_id"], ep["completed_update"],
                    key + ".eval", loc=loc)
     ev.update(extra, endpoint_update=ep["completed_update"], cost=ep["cumulative_cost"])
-    return [item("x10", cohort, key + ".train", "done", **extra), ev]
+    return [item(stage, cohort, key + ".train", "done", **extra), ev]
 
 
 # ================================================================ X19 (held-out reward curves every 25 updates)
@@ -1338,3 +1363,15 @@ def _x24():
 
 
 PLANNERS.update({"x23": _x23, "x24": _x24})  # X23-X24 (v9lib/x23_x24.py)
+
+
+def _revision(name):
+    def planner():
+        from . import revision
+        return getattr(revision, name)()
+    return planner
+
+
+# 2026-12-16 revision stages (v9/DESIGN-REVISION-2026-12-16.md): x25 here, x26-x28 in v9lib/revision.py
+PLANNERS.update({"x25": x25_items, "x26": _revision("x26_items"), "x27": _revision("x27_items"),
+                 "x28": _revision("x28_items")})

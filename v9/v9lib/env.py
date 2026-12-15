@@ -79,8 +79,24 @@ X24_LR = (("lrx3", 3e-5), ("lrx03", 3e-6))   # tag (no dots: status keys split o
 X24_SWITCH = (100, 150)         # extra Staged branches besides tau0 (switch-time shift under the rate change)
 X24_MEASURE_UPDATES = (50, 175, 275)
 X23_X24_STAGES = ("x23", "x24")
+# 2026-12-16 revision (v9/AUDIT-2026-12-16.md, v9/DESIGN-REVISION-2026-12-16.md). New stage names; no earlier stage,
+# task id, run id or result file changes, and the new work is queued after every earlier stage.
+# x25: X12 on a MATH benchmark disjoint from the training pool (the MATH cohorts train on MATH-500 itself).
+X25_COHORTS = ("olmo_math", "qwen_math")
+# x26: equal compute, two corrections. (a) the X2 budget with Staged continued to B like SR (X2 scored Staged at 275
+# when its cost was below B); (b) the V8 budget with the one-time reward-cache cost inside B for the arms that read
+# the cache (SR, Staged).
+X26_SYM_COHORTS = X2_COHORTS
+X26_CACHE_COHORTS = BANK_COHORTS
+# x27: phase controls from the initial model. Every earlier arm shares the Alignment prefix 0-25, so X13/X14/X21
+# changed a single block (25-50). Here the whole phase before tau0 is SR, Random or (X1) Alignment.
+X27_COHORT = "olmo_math"
+# x28: published online baselines with their own data flow: DAPO dynamic sampling with reused rollouts, MoPPS.
+X28_COHORT = "olmo_math"
+X28_ARMS = {"dapo_reuse": "dynreuse_early", "mopps": "mopps_early"}
+REVISION_STAGES = ("x25", "x26", "x27", "x28")
 STAGES = ("freeze-tau", "x1", "x2", "x5", "x3", "x4", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
-          "x17", "x21", "x19", "x20", *X23_X24_STAGES, "collect")
+          "x17", "x21", "x19", "x20", *X23_X24_STAGES, *REVISION_STAGES, "collect")
 
 
 def work():
