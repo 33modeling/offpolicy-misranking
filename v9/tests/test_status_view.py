@@ -289,3 +289,31 @@ def test_default_screen_stays_short_with_50_nodes_and_400_tasks(tmp_path, monkey
     assert " nodes 50 working · 3 idle (n51, n52, n53)" in lines
     assert "   10 tasks STOPPED · exit code 1" in lines and "   10 tasks STOPPED · CUDA out of memory" in lines
     assert not any("s5.k3" in ln for ln in lines)   # no per-task running list
+
+
+def test_record_of_a_gone_node_is_not_shown_as_hung(tmp_path, monkeypatch):
+    """12-15: 37 nodes killed a day earlier stayed on the screen as 'hung' and 'silent'. A running record whose log
+    is silent for more than GONE_SECONDS is a node that is gone: not hung, not silent; the task can start."""
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    log = tmp_path / "worker.log"
+    log.write_text("[v9] start\n")
+    old = time.time() - status_view.GONE_SECONDS - 60
+    os.utime(log, (old, old))
+    d = status_view.running_dir();d.mkdir(parents=True)
+    (d / "llama-s5.json").write_text(json.dumps(dict(task_id="llama-s5", host="gone1", pid=1, started_at=old,
+                                                     log=str(log))))
+    text = render(fake_plan("llama-s5"), full=False)
+    assert "hung" not in text and "silent" not in text and "gone1" not in text
+
+
+def test_failure_text_keeps_the_last_python_error_line():
+    from v9lib import orchestrate as o
+    for line, want in (("Traceback (most recent call last):", None),
+                       ("[rank0]: FileNotFoundError: [Errno 2] No such file: 'bench_data/x.parquet'",
+                        "FileNotFoundError: [Errno 2] No such file: 'bench_data/x.parquet'"),
+                       ("ValueError: bad gold answer", "ValueError: bad gold answer")):
+        m = o.ERROR_LINE.match(line)
+        assert (m.group(1) if m else None) == want
+    o.CRASH.update(why=None, error="ValueError: bad gold answer")
+    assert o.failure_text(1) == "exit code 1 · ValueError: bad gold answer"
+    o.CRASH.update(error=None)

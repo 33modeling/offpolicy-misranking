@@ -310,10 +310,13 @@ def _run_child(stage, cohort, tid, tfile):
     with open(say.path or log_path(), "a") as fh:
         proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         STOP["child"] = proc
-        crashes, saved = [], None
+        crashes, saved, error = [], None, None
         for line in proc.stdout:
             sys.stdout.write(line)
             fh.write(line)
+            m = ERROR_LINE.match(line.strip())
+            if m:
+                error = m.group(1)[:300]
             m = RANK_SIGNAL.search(line)
             if m:
                 crashes.append(m.group(2))
@@ -330,6 +333,7 @@ def _run_child(stage, cohort, tid, tfile):
             pass
     exit_file.unlink(missing_ok=True)
     rc, CRASH["why"] = classify_exit(rc, child_code, crashes, STOP["flag"])
+    CRASH["error"] = error if rc != 0 else None
     if CRASH["why"]:
         where = crash_place(env.v9_root() / ".state" / "progress" / tid, token)
         CRASH["why"] += (f"; on {socket.gethostname()}" + (f", last saved update {saved}" if saved is not None else "")
@@ -365,7 +369,10 @@ def crash_place(directory, token):
 # torchrun's failure summary: "traceback : Signal 11 (SIGSEGV) received by PID 620590"
 RANK_SIGNAL = re.compile(r"Signal (\d+) \((SIG[A-Z0-9]+)\) received by PID")
 STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")
-CRASH = {"why": None}
+CRASH = {"why": None, "error": None}
+# 12-15: status showed 65 X12 failures as only 'exit code 1'. The last Python error line of the child's output is
+# kept with the failure record so the screen says what failed.
+ERROR_LINE = re.compile(r"^(?:\[rank\d+\]:?\s*)?([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt)\b.*)$")
 
 
 def classify_exit(rc, child_code, crashes, stopping):
@@ -390,7 +397,8 @@ def classify_exit(rc, child_code, crashes, stopping):
 
 def failure_text(rc):
     why = CRASH.get("why")
-    return f"exit code {rc}" + (f": {why}" if why else "")
+    err = CRASH.get("error")
+    return f"exit code {rc}" + (f": {why}" if why else "") + (f" · {err}" if err else "")
 
 
 def _on_signal(signum, frame):  # noqa: ARG001

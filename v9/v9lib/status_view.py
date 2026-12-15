@@ -25,6 +25,7 @@ from . import env
 
 KST = timezone(timedelta(hours=9))
 STALE_SECONDS = 1800
+GONE_SECONDS = 3 * 3600   # a running record silent this long is a node that is gone (job killed), not a hung task
 BEAT_LIVE_SECONDS = 300
 STATES = ("done", "running", "ready", "retrying", "blocked", "failed")   # V8: retrying = restarts by itself, failed = needs you
 COLOR = False   # set by main() only when stdout is a terminal (never in logs, pipes or tests)
@@ -243,8 +244,8 @@ def collect_items(plan, task_id):
             it = dict(it, tid=tid)
             if rec is not None and it["state"] != "done" and rec["live"]:
                 it = dict(it, state="running", run=rec)
-            elif rec is not None and it["state"] != "done":
-                it = dict(it, stale=rec)
+            elif rec is not None and it["state"] != "done" and rec.get("quiet", 0) < GONE_SECONDS:
+                it = dict(it, stale=rec)   # older records: node gone; a free node takes the task, nothing to show
             items.append(it)
     return items, errors, running
 
