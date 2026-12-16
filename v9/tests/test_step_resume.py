@@ -1,0 +1,143 @@
+"""V9-005: a long scoring or cache block inside an update continues after a kill, with equal results and cost."""
+import json
+
+import numpy as np
+import pytest
+
+from v9lib import eval_resume, orchestrate, status_view, step_resume
+from v9lib.common import item
+
+from test_eval_resume import Killed, count_generation, tiny
+from test_status_view import fake_plan, render
+
+
+def wrapped(tmp_path, events=None):
+    import cluster_child
+    backend, ids = tiny()
+    if events is not None:
+        backend.cost_meter.record = events.append
+    backend.__class__ = step_resume.resumable_class(cluster_child.protected_backend_class(type(backend)),
+                                                    step_resume.partial_dir(tmp_path, "run"))
+    return backend, ids
+
+
+def score(backend, ids, seed=11):
+    return backend.score_gradients(ids, responses=8, group_size=4, seed=seed)
+
+
+def test_killed_scoring_block_continues_with_equal_gradients(tmp_path, monkeypatch):
+    plain, ids = tiny()
+    ids = ids[:20]
+    reference = score(plain, ids)
+    assert any(np.any(v) for v in reference.values())
+    backend, _ = wrapped(tmp_path)
+    with monkeypatch.context() as m:
+        count_generation(backend, m, stop_after=9)
+        with pytest.raises(Killed):
+            score(backend, ids)
+    path = step_resume.partial_dir(tmp_path, "run") / "rank0of1.jsonl"
+    assert len(path.read_text().splitlines()) == 9
+    with open(path, "a") as fh:
+        fh.write('{"key": {')
+    backend, _ = wrapped(tmp_path)                      # a new process
+    with monkeypatch.context() as m:
+        calls = count_generation(backend, m)
+        got = score(backend, ids)
+    assert calls == ids[9:]
+    assert list(got) == list(reference) and all(np.array_equal(got[i], reference[i]) for i in ids)
+
+
+def test_killed_cache_rebuild_continues_and_is_charged_in_full(tmp_path, monkeypatch):
+    plain, ids = tiny()
+    reference = plain.evaluate(ids, seed=5, responses=8)
+    backend, _ = wrapped(tmp_path)
+    with monkeypatch.context() as m:
+        count_generation(backend, m, stop_after=15)
+        with pytest.raises(Killed):
+            backend.evaluate(ids, seed=5, responses=8)
+    path = step_resume.partial_dir(tmp_path, "run") / "rank0of1.jsonl"
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    for r in rows:
+        r["seconds"] = 100.0
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    events = []
+    backend, _ = wrapped(tmp_path, events)
+    with monkeypatch.context() as m:
+        calls = count_generation(backend, m)
+        with backend.cost_meter.phase("cache_refresh", 25, 0):
+            assert backend.evaluate(ids, seed=5, responses=8) == reference
+    assert calls == ids[15:]
+    done = events[-1]
+    assert done["state"] == "finished" and 1500 <= done["wall_seconds"] < 1600     # 15 x 100 s + the rest
+    assert sum(s["rank_wall_seconds"] for s in done["stages"].values()) == pytest.approx(done["wall_seconds"])
+
+
+def test_rows_of_another_policy_seed_or_small_blocks(tmp_path, monkeypatch):
+    monkeypatch.setenv("V9_SAVE_SECONDS", "0")
+    import torch
+    backend, ids = wrapped(tmp_path)
+    ids = ids[:14]
+    score(backend, ids)
+    with monkeypatch.context() as m:
+        calls = count_generation(backend, m)
+        score(backend, ids)
+        assert calls == []
+        score(backend, ids, seed=12)
+        assert calls == ids
+    with torch.no_grad():
+        backend.train_parameters[0][1].add_(0.5)
+    with monkeypatch.context() as m:
+        calls = count_generation(backend, m)
+        score(backend, ids)
+        assert calls == ids
+    path = step_resume.partial_dir(tmp_path, "run") / "rank0of1.jsonl"
+    assert len(path.read_text().splitlines()) == 14                                 # the old policy's rows are gone
+    backend.evaluate(ids[:4], seed=1, responses=8)
+    backend.train(ids[:4], responses=8, objective="grpo", seed=3)
+    assert len(path.read_text().splitlines()) == 14
+
+
+def test_install_only_for_trainings(tmp_path, monkeypatch):
+    class Module:
+        @staticmethod
+        def protected_backend_class(base):
+            return base
+    assert not step_resume.install(Module, tmp_path, {"kind": "evaluate", "run_id": "r"})
+    monkeypatch.setenv("V9_EVAL_RESUME", "0")
+    assert not step_resume.install(Module, tmp_path, {"kind": "train", "run_id": "r"})
+    monkeypatch.delenv("V9_EVAL_RESUME")
+    assert step_resume.install(Module, tmp_path, {"kind": "train", "run_id": "r"})
+    assert eval_resume.install(Module, tmp_path, {"kind": "bench", "task_id": "t", "snapshot_sha256": "a"})
+
+
+def test_status_shows_saved_questions_of_an_evaluation_that_is_started_often(tmp_path, monkeypatch):
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    task = {"kind": "evaluate", "task_id": "x20-s5", "run_id": "x20-s5", "snapshot_sha256": "a" * 64,
+            "evaluation_spec_hash": "b" * 64}
+    for _ in range(4):
+        orchestrate.record_start("x20-s5")
+
+    def plan(stage):
+        if stage == "x20":
+            return [item("x20", "qwen_mbpp", "s5.sr", "ready", task=task)]
+        return fake_plan("none")(stage)
+    assert "never finishes" in render(plan, full=False)
+    d = eval_resume.partial_dir(tmp_path / "v9" / "qwen_mbpp", task)
+    d.mkdir(parents=True)
+    (d / "total.json").write_text('{"questions": 300}')
+    for r in range(4):
+        (d / f"rank{r}of4.jsonl").write_text("".join(json.dumps({"question": f"{r}-{k}"}) + "\n" for k in range(30)))
+    text = render(plan, full=False)
+    assert "120 of 300 (40%)" in text and "continues" in text and "never finishes" not in text
+
+
+def test_nothing_is_written_before_an_hour_has_passed(tmp_path, monkeypatch):
+    backend, ids = wrapped(tmp_path)
+    ids, path = ids[:14], step_resume.partial_dir(tmp_path, "run") / "rank0of1.jsonl"
+    first = score(backend, ids)
+    assert not path.exists()                                 # finished within the hour: only in memory
+    calls = count_generation(backend, monkeypatch)
+    assert all(np.array_equal(score(backend, ids)[i], first[i]) for i in ids) and calls == []
+    backend._v9_last -= 3601
+    score(backend, ids, seed=12)                             # the next finished prompt writes what was waiting
+    assert len(path.read_text().splitlines()) == 15 and len(backend._v9_waiting) == 13

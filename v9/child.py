@@ -182,7 +182,10 @@ def main():
     import cluster_child  # v8/experiments/cluster_child.py (unchanged)
     from v9lib import eval_resume
     if eval_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
-        print("V9 child: evaluation saves every finished question and continues from them after a kill", flush=True)
+        print("V9 child: evaluation saves its finished questions about once an hour and continues from them after a kill", flush=True)
+    from v9lib import step_resume
+    if step_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
+        print("V9 child: long scoring and cache blocks save about once an hour and continue after a kill", flush=True)
     if args.cohort.startswith("llama_"):
         from v9lib.llama_child import main as llama_main
         runner.execute_train = dispatch_factory(runner.execute_train)

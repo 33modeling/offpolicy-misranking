@@ -1,11 +1,12 @@
 """An evaluation that was killed continues from the questions it had finished (V9-003).
 
 `execute_eval` (V8 runner) evaluates all questions of a snapshot in one call and writes the result file once at the
-end. A Qwen MBPP X20 evaluation (300 questions x 32 responses) takes about 4.2 h on a 4xH100 node; on nodes that
-live shorter than that it never finished: every attempt started again at question 1 (12-05..12-16: one task was
+end. A Qwen MBPP X20 evaluation (300 questions x 32 responses) takes about 15 h on a 4xH100 node (V8 measured 15.5
+GPU-hours for 8 responses; 4.2 h is the OLMo time) and nodes live about 3 to 9 hours, so it never finished: every attempt started again at question 1 (12-05..12-16: one task was
 started over 30 times and no Qwen X20 evaluation finished).
 
-Here each rank appends the rewards of every finished question to
+Here each rank keeps the rewards of finished questions and appends them about once an hour (V9_SAVE_SECONDS, default
+3600; at once on a stop signal) to
 
     $V9/<cohort>/evaluations/partial/<snapshot16>__<spec12>/rank<r>of<w>.jsonl
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import time
 
 PACKAGES = ("math-verify", "sympy", "latex2sympy2_extended", "antlr4-python3-runtime")
 
@@ -33,7 +35,20 @@ def enabled():
     return os.environ.get("V9_EVAL_RESUME", "1") != "0"
 
 
+def save_seconds():
+    return float(os.environ.get("V9_SAVE_SECONDS", "3600"))
+
+
+def append_lines(path, lines):
+    with open(path, "a") as handle:
+        handle.write("".join(x + "\n" for x in lines))
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
 def partial_dir(cohort_root, task):
+    if task.get("kind") == "bench":
+        return Path(cohort_root) / "evaluations" / "partial" / f"bench-{task['task_id']}"
     return Path(cohort_root) / "evaluations" / "partial" / (f"{task['snapshot_sha256'][:16]}__"
                                                             f"{task['evaluation_spec_hash'][:12]}")
 
@@ -108,15 +123,24 @@ def resumable_class(base_class, directory):
                     stored[row["question"]] = [float(r) for r in row["rewards"]]
             path.parent.mkdir(parents=True, exist_ok=True)
             end_torn_line(path)
+            if rank == 0:      # for the status screen: saved questions of how many
+                (path.parent / "total.json").write_text(json.dumps({"questions": len(ids)}))
             if stored:
                 print(f"V9 evaluation resumes: rank {rank} reuses {len(stored)} of {len(mine)} finished question(s) "
                       f"from {path}", flush=True)
             self._v9_eval = {"path": path, "stored": stored, "seed": seed, "responses": responses,
-                             "packages": packages, "total": len(mine), "done": len(stored)}
+                             "packages": packages, "total": len(mine), "done": len(stored), "waiting": [], "last": time.monotonic()}
             try:
                 return super().evaluate(ids, seed=seed, responses=responses)
             finally:
+                self._v9_save()
                 self._v9_eval = None
+
+        def _v9_save(self):
+            state = self._v9_eval
+            if state["waiting"]:
+                append_lines(state["path"], state["waiting"])
+            state["waiting"], state["last"] = [], time.monotonic()
 
         def _rollout(self, prompt_id, responses, seed):
             state = self._v9_eval
@@ -128,13 +152,12 @@ def resumable_class(base_class, directory):
             values = [float(r) for r in np.asarray(rewards, dtype=np.float64).tolist()]
             line = json.dumps({"question": prompt_id, "seed": seed, "responses": responses, "rewards": values,
                                "packages": state["packages"]}, sort_keys=True)
-            with open(state["path"], "a") as handle:
-                handle.write(line + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
+            state["waiting"].append(line)
+            if time.monotonic() - state["last"] >= save_seconds():
+                self._v9_save()
             state["done"] += 1
             if int(getattr(self, "rank", 0)) == 0 and (state["done"] % 5 == 0 or state["done"] == state["total"]):
-                print(f"question {state['done']} of {state['total']} (rank 0; evaluation, saved per question)",
+                print(f"question {state['done']} of {state['total']} (rank 0; evaluation, saved about once an hour)",
                       flush=True)
             return sequences, rewards, start
 
@@ -142,10 +165,24 @@ def resumable_class(base_class, directory):
     return EvalResume
 
 
+def saved(cohort_root, task):
+    """(saved questions, all questions or None) of an unfinished evaluation."""
+    try:
+        d = partial_dir(cohort_root, task)
+        n = len({r.get("question") for p in d.glob("rank*.jsonl") for r in read_lines(p)} - {None})
+    except (OSError, KeyError, TypeError):
+        return 0, None
+    try:
+        total = int(json.loads((d / "total.json").read_text())["questions"])
+    except (OSError, ValueError, KeyError, TypeError):
+        total = None
+    return n, total
+
+
 def install(cluster_child, cohort_root, task):
     """Make the backend class of this child resumable when the task is an evaluation. Returns True when installed."""
-    if not enabled() or task.get("kind") != "evaluate" or not task.get("snapshot_sha256") \
-            or not task.get("evaluation_spec_hash"):
+    need = {"evaluate": ("snapshot_sha256", "evaluation_spec_hash"), "bench": ("snapshot_sha256", "task_id")}
+    if not enabled() or not all(task.get(k) for k in need.get(task.get("kind"), ("missing",))):
         return False
     original = cluster_child.protected_backend_class
     if getattr(original, "_v9_eval_resume", False):

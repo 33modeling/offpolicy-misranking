@@ -21,7 +21,7 @@ import socket
 import subprocess
 import time
 
-from . import env
+from . import env, eval_resume
 
 KST = timezone(timedelta(hours=9))
 STALE_SECONDS = 1800
@@ -96,6 +96,15 @@ def restarted(tasks):
             continue
         last = rows[-1]
         hours = (last["at"] - rows[0]["at"]) / 3600
+        task = i.get("task") or {}
+        n, total = eval_resume.saved(env.v9_root() / i["cohort"], task) if task.get("kind") in ("evaluate", "bench") \
+            else (0, None)
+        if n:      # started often because nodes stop, but each start adds questions: not stuck
+            share = f" of {total} ({100 * n // total}%)" if total else ""
+            out.append((task_name(i), last.get("host"), "continues",
+                        f"{n}{share} questions saved; started {len(rows)} times in {hours:.0f} h, every start goes on "
+                        f"from the saved questions"))
+            continue
         out.append((task_name(i), last.get("host"), "never finishes",
                     f"started {len(rows)} times in {hours:.0f} h without finishing: nodes stop before it ends "
                     f"(a training continues from its last saved update, an evaluation from its saved questions)"))

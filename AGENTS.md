@@ -15,7 +15,9 @@
   `scripts/record_paper_bugs.py --through <audited-code-commit> --check` before publication.
 
 - A GPU task that can run longer than 30 minutes must save what it has finished and continue from there after a kill
-  (training: `latest.pt`; measurement: rows per chunk; evaluation: rewards per question, `v9/v9lib/eval_resume.py`),
+  (training: `latest.pt`; measurement: rows per chunk; evaluation: rewards per question, `v9/v9lib/eval_resume.py`; scoring and cache
+  blocks inside an update, `v9/v9lib/step_resume.py`). Evaluations and these blocks save once an hour
+  (`V9_SAVE_SECONDS`) and at a stop signal; nodes live 3 to 9 hours, so plan for 3,
   with a test that stops the task part-way and compares the resumed result with an uninterrupted one. Nodes are stopped
   at any time; a task without a save point is started over on every node (V9-003: 30 starts, 0 finished, 11 days).
 - The status screen must show a number that moves whenever work is done, and must name a task that is started again
@@ -128,6 +130,8 @@ Read it from the bottom; the last two lines (the box) are the summary.
   - `never finishes`: an unfinished task that workers started 3 times or more (`$WORK/v9/.state/starts/<task id>.jsonl`, counted since
     2026-12-16): nodes stop before the task ends. A training continues from its last saved update and an evaluation from its saved questions
     (`<cohort>/evaluations/partial/`), so the task still advances; report the task, its count and the nodes.
+  - `continues` (attention): an evaluation started 3 times or more that has saved questions, with their number (`120 of 300 (40%)`). Saved
+    about once an hour. Normal while the number grows between two checks hours apart; the same number after two node changes is a finding.
   - A line starting with `✗` is a real problem: `planning error` (a stage could not be planned), `screen counts disagree` or `summary does not add up`
     (the screen contradicts itself). Do not trust the counts; report it.
 - **`--full` words**: per cohort `done N of M`, `running`, `can start` (ready), `restart by themselves`, `waiting` (blocked, with the reason, e.g.
@@ -193,6 +197,7 @@ Never:
 | `finish unknown (no measured run yet ...)` | Nothing; no task of that stage has finished yet. |
 | `restarts by itself` | Nothing while workers are live. Note the task and error for the report. |
 | `never finishes` | Nothing to restart; the task continues from what it saved. Report it: the nodes live shorter than the task takes. |
+| `continues` with a growing number of saved questions | Nothing; nodes stop before the task ends and each start goes on. |
 | `hung` or `silent >30 min` on another node | Nothing; a free worker takes it. Report the node name. |
 | `hung` on this node and no worker process of this host is live | Check section 5, then start `sh v9/run.sh` here. |
 | `no node is working` and LEFT > 0 | Check section 5, then start `sh v9/run.sh` on this node. Report that other nodes have no worker. |
