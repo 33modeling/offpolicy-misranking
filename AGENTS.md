@@ -118,6 +118,9 @@ Read it from the bottom; the last two lines (the box) are the summary.
   - `STOPPED`: failed twice and the 3 automatic restarts are used up. Nothing restarts it. Needs the human.
   - `hung`: a running record with no output for more than 30 minutes; a free node takes the task again and resumes from `latest.pt`. Records silent
     for more than 3 hours are dropped from the screen (node gone); the task is then plain WAITING.
+  - `never finishes`: an unfinished task that workers started 3 times or more (`$WORK/v9/.state/starts/<task id>.jsonl`, counted since
+    2026-12-16): nodes stop before the task ends. A training continues from its last saved update and an evaluation from its saved questions
+    (`<cohort>/evaluations/partial/`), so the task still advances; report the task, its count and the nodes.
   - A line starting with `✗` is a real problem: `planning error` (a stage could not be planned), `screen counts disagree` or `summary does not add up`
     (the screen contradicts itself). Do not trust the counts; report it.
 - **`--full` words**: per cohort `done N of M`, `running`, `can start` (ready), `restart by themselves`, `waiting` (blocked, with the reason, e.g.
@@ -157,7 +160,8 @@ You may, without asking:
 
 The restartable cases (the worker handles all of them; your part is only to make sure a worker is running):
 1. A worker or node stopped by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C): no failure is counted; the next `sh v9/run.sh` resumes the task from
-   its last saved update.
+   its last saved update (training) or from the questions it had finished (evaluation; one line per question in
+   `$WORK/v9/<cohort>/evaluations/partial/<snapshot>__<spec>/rank<r>of<w>.jsonl`).
 2. A task failed once (`restarts by itself`): the next free worker retries it.
 3. A task failed twice (`restarts by itself`): a worker restarts it when nothing else is ready or running anywhere, at most 3 times per task.
 4. `hung` / `silent`: a free worker takes the task again.
@@ -181,6 +185,7 @@ Never:
 | `finish ... · N nodes, M GPUs working`, no `needs attention` | Nothing. Report the counts if asked. |
 | `finish unknown (no measured run yet ...)` | Nothing; no task of that stage has finished yet. |
 | `restarts by itself` | Nothing while workers are live. Note the task and error for the report. |
+| `never finishes` | Nothing to restart; the task continues from what it saved. Report it: the nodes live shorter than the task takes. |
 | `hung` or `silent >30 min` on another node | Nothing; a free worker takes it. Report the node name. |
 | `hung` on this node and no worker process of this host is live | Check section 5, then start `sh v9/run.sh` here. |
 | `no node is working` and LEFT > 0 | Check section 5, then start `sh v9/run.sh` on this node. Report that other nodes have no worker. |

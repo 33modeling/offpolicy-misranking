@@ -179,11 +179,14 @@ def main():
     fixes = v8_entry_fixes(args.root, task_id, repairs=not args.cohort.startswith("llama_"))
     if os.environ.get("RANK", "0") == "0":
         print(f"V9 child: V8 entry fixes {', '.join(fixes)}", flush=True)
+    import cluster_child  # v8/experiments/cluster_child.py (unchanged)
+    from v9lib import eval_resume
+    if eval_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
+        print("V9 child: evaluation saves every finished question and continues from them after a kill", flush=True)
     if args.cohort.startswith("llama_"):
         from v9lib.llama_child import main as llama_main
         runner.execute_train = dispatch_factory(runner.execute_train)
         return llama_main(args, task_id)
-    import cluster_child  # v8/experiments/cluster_child.py (unchanged)
     runner.execute_train = dispatch_factory(runner.execute_train)
     if task.get("plan_overrides"):
         install_plan_overrides(task["plan_overrides"])

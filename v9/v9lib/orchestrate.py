@@ -262,6 +262,20 @@ def task_id(task):
     return task.get("task_id") or task["run_id"]
 
 
+def record_start(tid):
+    """One line per start of a task in `.state/starts/<task id>.jsonl`: the status counts a task that was started
+    again and again without finishing (12-16: a 4.2 h evaluation on nodes that stop earlier was started over 30
+    times and the screen showed only RUNNING). A status aid only; never stops the worker."""
+    from .status_view import starts_dir
+    try:
+        d = starts_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        with open(d / f"{tid}.jsonl", "a") as fh:
+            fh.write(json.dumps({"at": time.time(), "host": socket.gethostname(), "pid": os.getpid()}) + "\n")
+    except OSError:
+        pass
+
+
 # ------------------------------------------------------------------ launching one GPU task
 def launch(stage, it):
     from switching.common import Busy, atomic_write_json, file_lock
@@ -280,6 +294,7 @@ def launch(stage, it):
                                        "host": socket.gethostname(), "pid": os.getpid(), "started_at": time.time(),
                                        "log": str(say.path)})
             t0 = time.time()
+            record_start(tid)
             beat(state="working", doing="running a task", task_id=tid, stage=stage, cohort=cohort, key=it.get("key"),
                  task_started=t0)
             try:

@@ -64,6 +64,44 @@ def running_dir():
     return env.v9_root() / ".state" / "running"
 
 
+def starts_dir():
+    return env.v9_root() / ".state" / "starts"
+
+
+RESTART_NOTICE = 3   # a task started at least this often without finishing is listed under needs attention
+
+
+def starts(tid):
+    """Start records of a task (orchestrate.record_start), oldest first."""
+    rows = []
+    try:
+        for line in (starts_dir() / f"{tid}.jsonl").read_text().splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("at"), (int, float))]
+
+
+def restarted(tasks):
+    """(task, node, kind, text) for unfinished tasks started RESTART_NOTICE times or more."""
+    out = []
+    for i in tasks:
+        if i["state"] in ("done", "failed") or not i.get("tid"):
+            continue
+        rows = starts(i["tid"])
+        if len(rows) < RESTART_NOTICE:
+            continue
+        last = rows[-1]
+        hours = (last["at"] - rows[0]["at"]) / 3600
+        out.append((task_name(i), last.get("host"), "never finishes",
+                    f"started {len(rows)} times in {hours:.0f} h without finishing: nodes stop before it ends "
+                    f"(a training continues from its last saved update, an evaluation from its saved questions)"))
+    return out
+
+
 LOG_NAME = re.compile(r"worker-(?P<host>.+)-(?P<stamp>\d{8}T\d{6})-(?P<pid>\d+)\.log$")
 TASK_LINE = re.compile(r"^\[v9\] (?P<at>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d) (?P<host>\S+) stage=(?P<stage>\S+) "
                        r"cohort=(?P<cohort>\S+) task=(?P<task>\S+)\s*$")
@@ -529,6 +567,7 @@ def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, count
                  for i in bad]
     attention += [(task_name(i), i["stale"].get("host"), "hung", "no output > 30 min (a free node takes it again)")
                   for i in tasks if i.get("stale") and i["state"] not in ("failed", "retrying")]
+    attention += restarted(tasks)
     working = working_rows
     if gpus and not any(u >= 10 for u in gpus):
         attention += [(task_name(i), here, "hung", "no output > 30 min and this node's GPUs are idle")
