@@ -15822,6 +15822,36 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "c679f89152472981e95e350817d20d752d6bf91b",
+      "at": "2026-12-16T02:32:03+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: V9-001 X12 MATH-500 empty suite (65 failed tasks), V9-002 measurement resume inside a chunk, fixes in 67d9ede",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/c679f89152472981e95e350817d20d752d6bf91b",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "06c3e2ddf84622b10f092c0df7cabadba0429674",
+      "at": "2026-12-16T21:32:04+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9: a killed evaluation continues from its finished questions (rewards saved per question under evaluations/partial; a 4.2 h Qwen MBPP X20 evaluation on nodes that stop earlier was started over 30 times and none finished since 12-05); status lists an unfinished task started 3 times or more as 'never finishes'",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/06c3e2ddf84622b10f092c0df7cabadba0429674",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "1c38bb06477c5a5d59f315a093b6c86a32d41e65",
+      "at": "2026-12-16T22:15:08+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: rules after V9-003/V9-004 (every GPU task over 30 min saves and continues, status must show moving progress and restarts) and section 8 for a monitor that checks over hours (compare DONE between checks, never report normal from live workers alone)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/1c38bb06477c5a5d59f315a093b6c86a32d41e65",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
