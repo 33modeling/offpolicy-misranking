@@ -14,6 +14,13 @@
   remote model performance or completion. Verify retention with
   `scripts/record_paper_bugs.py --through <audited-code-commit> --check` before publication.
 
+- A GPU task that can run longer than 30 minutes must save what it has finished and continue from there after a kill
+  (training: `latest.pt`; measurement: rows per chunk; evaluation: rewards per question, `v9/v9lib/eval_resume.py`),
+  with a test that stops the task part-way and compares the resumed result with an uninterrupted one. Nodes are stopped
+  at any time; a task without a save point is started over on every node (V9-003: 30 starts, 0 finished, 11 days).
+- The status screen must show a number that moves whenever work is done, and must name a task that is started again
+  without finishing (`never finishes`, V9-004). A new stage or task kind is not finished until both hold for it.
+
 # Operator Guide: V9 Experiment (current generation)
 
 For an agent that watches `sh v9/run.sh status` in this checkout and acts on it. Read this section instead of the code. Older generations: V8 is
@@ -209,3 +216,16 @@ Keep it short and copy, do not paraphrase numbers:
 4. The nodes line (working / idle / silent host names).
 5. What you did: each command, on which node, when, and what it printed first. If you did nothing, say so.
 6. What you did not do and why (for example "STOPPED task left for you").
+
+## 8. Watching over hours (a monitor that checks again and again)
+
+Live workers and `RUNNING > 0` do not mean the run advances (12-16: 7 workers ran for 21 hours and finished nothing,
+and the monitor reported "normal"). At every check:
+
+1. Write down the time and the box numbers (DONE, RUNNING, FAILED) and compare them with the previous check.
+2. Read `needs attention` every time. A `never finishes` line is a finding even when nothing failed: report it.
+3. DONE did not rise for 2 hours while RUNNING > 0: do not report "normal". Run `sh v9/run.sh status --full`, read the
+   progress text of the running tasks (`update N of M`, `question N of M`) and the last 50 lines of one running
+   node's worker log (`$WORK/v9/logs/`). Progress text that rises: slow but working, say how far. The same task
+   starting again in the log (`stage=... task=<same id>` lines): report it as restarting, with the task id and count.
+4. A report says what changed since the last check, not only what the screen shows now.
