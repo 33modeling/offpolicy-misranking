@@ -15852,6 +15852,26 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "fea87f78a5f395df84fde0ec6d843ac7dd72ac41",
+      "at": "2026-12-16T22:15:13+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: V9-003 evaluation restarted from question 1 on every node (30 starts, none finished), V9-004 status showed it as RUNNING only, SDRL-001 sft-diffusion-rl box hid preparation progress; fixes 06c3e2d and sft-diffusion-rl 196d109",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/fea87f78a5f395df84fde0ec6d843ac7dd72ac41",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "e717cb96b228e4cd2f4e574ddc6cd06407fba938",
+      "at": "2026-12-17T00:31:09+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9: scoring and SR cache blocks inside an update and benchmark evaluations continue after a node stops (saved about once an hour, full cost charged); status shows saved questions of a restarted evaluation",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/e717cb96b228e4cd2f4e574ddc6cd06407fba938",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
