@@ -17,8 +17,8 @@
 - A GPU task that can run longer than 30 minutes must save what it has finished and continue from there after a kill
   (training: `latest.pt`; measurement: rows per chunk; evaluation: rewards per question, `v9/v9lib/eval_resume.py`; scoring and cache
   blocks inside an update, `v9/v9lib/step_resume.py`). Evaluations and these blocks save once an hour
-  (`V9_SAVE_SECONDS`) and at a stop signal; nodes live 3 to 9 hours, so plan for 3,
-  with a test that stops the task part-way and compares the resumed result with an uninterrupted one. Nodes are stopped
+  (`V9_SAVE_SECONDS`) and at a stop signal; nodes live 3 to 9 hours, so plan for 3.
+  Each such task needs a test that stops it part-way and compares the resumed result with an uninterrupted one. Nodes are stopped
   at any time; a task without a save point is started over on every node (V9-003: 30 starts, 0 finished, 11 days).
 - The status screen must show a number that moves whenever work is done, and must name a task that is started again
   without finishing (`never finishes`, V9-004). A new stage or task kind is not finished until both hold for it.
@@ -151,6 +151,9 @@ Read it from the bottom; the last two lines (the box) are the summary.
 | `.state/done-times/`, `.state/progress/<task id>/` | Wall time of finished tasks; crash dumps `native-fault-rank-*.log`. |
 | `<cohort>/leases/<task id>.lock`, `<cohort>/matrix/<stage>/<task id>.json` | Lease (file lock) and task definition. |
 | `<cohort>/runs/<run id>/`, `<cohort>/evaluations/*.json`, `<cohort>/bench/results/` | Run records and checkpoints, evaluation results, benchmark results. |
+| `<cohort>/evaluations/partial/<snapshot>__<spec>/rank<r>of<w>.jsonl` (`bench-<task id>/` for a benchmark) | Finished questions of an evaluation that has not ended: one line per question. Removed by the task when its result is written. |
+| `<cohort>/partial-updates/<run id>/rank<r>of<w>.jsonl` | Finished prompts of a long scoring or SR-cache block inside one training update. |
+| `.state/starts/<task id>.jsonl` | One line per start of a task (time, host). The source of `never finishes` and `continues`. |
 | `frozen/tau.json`, `<cohort>/frozen/*.json`, `<cohort>/locator.json` | Frozen choices (write-once) and the copied V8 locator. |
 | `paper/` | Result tables written by `collect`. `$WORK/v9-export/` holds the export files. |
 
@@ -166,13 +169,14 @@ You may, without asking:
 - Start the worker `sh v9/run.sh` on the node you are on, only when all three hold: the status shows no live worker on this host, the screen shows
   tasks that are not finished, and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
   The worker stays in the foreground for hours or days and holds the shell it was started in: start it only in a terminal the human gave you for
-  that (for example a tmux window), never in the shell you need for your next command. Starting it is safe to repeat: finished tasks are skipped, a task is leased so two nodes never run it together, and a stopped run resumes from its
-  `latest.pt`.
+  that (for example a tmux window), never in the shell you need for your next command. Starting it is safe to repeat:
+  finished tasks are skipped, a task is leased so two nodes never run it together, and a stopped task continues from
+  what it saved (section 8.1).
 
 The restartable cases (the worker handles all of them; your part is only to make sure a worker is running):
 1. A worker or node stopped by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C): no failure is counted; the next `sh v9/run.sh` resumes the task from
-   its last saved update (training) or from the questions it had finished (evaluation; one line per question in
-   `$WORK/v9/<cohort>/evaluations/partial/<snapshot>__<spec>/rank<r>of<w>.jsonl`).
+   its last saved update (training), from the prompts it had finished inside a long update (scoring and SR-cache
+   blocks) or from the questions it had finished (evaluation, benchmark). Section 8.1 lists what is saved and where.
 2. A task failed once (`restarts by itself`): the next free worker retries it.
 3. A task failed twice (`restarts by itself`): a worker restarts it when nothing else is ready or running anywhere, at most 3 times per task.
 4. `hung` / `silent`: a free worker takes the task again.
@@ -224,13 +228,84 @@ Keep it short and copy, do not paraphrase numbers:
 
 ## 8. Watching over hours (a monitor that checks again and again)
 
-Live workers and `RUNNING > 0` do not mean the run advances (12-16: 7 workers ran for 21 hours and finished nothing,
-and the monitor reported "normal"). At every check:
+Live workers and `RUNNING > 0` do not mean the run advances. On 12-16 seven workers ran for 21 hours and finished
+nothing while the monitor reported "normal": a 4.2-hour evaluation had no save point and every node stopped before
+it ended, so it was started 30 times (bug board V9-003, V9-004, V9-005). Since commit `e717cb9` (2026-12-17) every
+long task saves what it finished and the next start continues (8.1). The rules of 8.2 to 8.5 stay in force: they are
+how the next case of this kind is caught on the first day.
 
-1. Write down the time and the box numbers (DONE, RUNNING, FAILED) and compare them with the previous check.
-2. Read `needs attention` every time. A `never finishes` line is a finding even when nothing failed: report it.
-3. DONE did not rise for 2 hours while RUNNING > 0: do not report "normal". Run `sh v9/run.sh status --full`, read the
-   progress text of the running tasks (`update N of M`, `question N of M`) and the last 50 lines of one running
-   node's worker log (`$WORK/v9/logs/`). Progress text that rises: slow but working, say how far. The same task
-   starting again in the log (`stage=... task=<same id>` lines): report it as restarting, with the task id and count.
-4. A report says what changed since the last check, not only what the screen shows now.
+### 8.1 What continues after a node stops
+
+| Task | What is saved, and when | Where (below `$WORK/v9/<cohort>/`) | Lost at a stop |
+|---|---|---|---|
+| training | the state after every update | `runs/<run id>/latest.pt` | the update that was running |
+| long block inside one update: SR-cache rebuild (X16, Qwen about 4.5 h), On selection scoring (Qwen about 1.4 h) | every finished prompt, about once an hour and at once on SIGTERM/SIGINT | `partial-updates/<run id>/rank<r>of<w>.jsonl` | nothing on a stop signal; up to one hour on a hard kill |
+| evaluation (the final evaluation of every run, X19 curves, X20 re-scoring) and benchmark (X12, X25) | every finished question, same rhythm | `evaluations/partial/<snapshot>__<spec>/`, `evaluations/partial/bench-<task id>/` | the same |
+| measurement (X5, X17) | every finished chunk of 40 candidates | `rows.jsonl` of the task | the chunk that was running |
+
+How it looks in the worker log (`$WORK/v9/logs/worker-<host>-*.log`):
+- a start that continues: `V9 evaluation resumes: rank R reuses N of M finished question(s) from <path>` or
+  `V9 update resumes: rank R reuses N of M finished prompt(s) of this <kind> block from <path>`;
+- while it runs: `question N of M (rank 0; evaluation, saved about once an hour)` and
+  `<kind> block: N / M on rank 0 (saved about once an hour)`.
+
+The save is hourly, so the number of saved questions in a `continues` line can stand still for up to an hour while
+the task works. The `question N of M` text in `--full` and in the log moves in between. A block of fewer than
+12 prompts and the training step itself are not saved in parts; they are short.
+
+### 8.2 Before the first check
+
+1. `git merge-base --is-ancestor e717cb9 HEAD; echo $?` in the checkout prints `0` when this code has the
+   continue-after-stop change. Any other number: report "this checkout is older than e717cb9"; do not pull.
+2. A stage-table row `other code version (git pull)` names nodes on another commit. A node on code older than
+   `e717cb9` starts every long evaluation and block from its first question again. Report those nodes at once; the
+   human updates them (`git pull` and a worker restart are not yours to do).
+
+### 8.3 At every check
+
+Check every 30 to 60 minutes. Use `sh v9/run.sh status` and `status --full`; never `--watch` (it does not return).
+Read logs with `tail -n 50` or `grep`, never whole.
+
+1. Write down the time, the box numbers (DONE, RUNNING, FAILED, WAITING) and every `never finishes` and `continues`
+   line with its start count and saved questions. Compare them with the previous check.
+2. Read `needs attention` every time and copy every line, also when nothing failed.
+3. DONE did not rise for 2 hours while RUNNING > 0: run `sh v9/run.sh status --full`, read the progress text of
+   the running tasks (`update N of M`, `question N of M`) and the last 50 lines of one running node's worker log.
+   Rising progress text: verdict `slow`, say how far. The same task after `stage=... task=<same id>` again:
+   verdict `restarting`, with the task id and the count.
+4. A `continues` line is normal only while its saved questions grow. The same saved number at two checks 2 hours
+   or more apart, or after the start count rose by 2: the task does not keep its work. Report it as a finding with
+   the task, both numbers, and whether the log has a `V9 evaluation resumes` line for it.
+5. A `never finishes` line on a training is normal when its `update N` rises between checks (nodes are short-lived).
+   The same update after two more starts: finding.
+6. A report says what changed since the previous check, not only what the screen shows now.
+
+### 8.4 The verdict of a check: one word, with its evidence
+
+| Verdict | Evidence you must have read in this session |
+|---|---|
+| `advancing` | DONE (or the saved questions of every restarted task) is higher than at the previous check |
+| `slow` | DONE is the same for 2 hours or more, and the progress text of a running task rose; say from what to what |
+| `restarting` | the same task id started again since the previous check; say how often and whether its saved amount rose |
+| `stopped` | no node is working, or everything left is STOPPED or waits for a STOPPED task |
+| `not checked` | you could not read the screen, the log or the file; say which |
+
+Never write "normal", "fine" or "no problem" without the numbers of two checks next to it. One screen alone proves
+nothing: the 12-16 screen looked the same at every check.
+
+### 8.5 What a check report looks like
+
+```
+check <n> · <time KST> · code <commit> · previous check <time KST>
+box now:      <first box line as printed>
+box before:   DONE <n> RUNNING <n> FAILED <n>
+verdict:      <one word of 8.4> · <the evidence, with numbers>
+attention:    <every line as printed, or "none">
+restarts:     <task id · starts since the previous check · saved before -> now, or "none">
+nodes:        <working / idle / silent names; nodes on another code version>
+done by me:   <command, node, time; or "nothing">
+for you:      <what needs a human, one line each; or "nothing">
+```
+
+Keep your own table of checks (time and box numbers) in your notes or in the reports themselves, never in a file
+below the work directory.
