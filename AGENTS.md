@@ -339,6 +339,8 @@ Rules for the results you send:
   status screen, from an older report or from a log.
 - Do not judge the outcome ("the method works", "the hypothesis failed"). The file states each registered test and
   its verdict; you pass them on.
+- Lines the file marks `recorded`, `unadjusted`, `exploratory` or `no test` have no verdict. Send them under that
+  word, after the hypothesis lines, and never write `supported` or `not supported` next to them.
 - Say which runs the numbers cover: copy the done/total counts from the title or status part of the same file. A
   table from a half-finished stage is labelled as such.
 - If the command fails or the file lacks the results part, copy the error lines and the command's last 20 lines.
