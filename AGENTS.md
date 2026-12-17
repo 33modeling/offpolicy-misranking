@@ -309,3 +309,48 @@ for you:      <what needs a human, one line each; or "nothing">
 
 Keep your own table of checks (time and box numbers) in your notes or in the reports themselves, never in a file
 below the work directory.
+
+## 9. Results report (you run it and send the numbers)
+
+The human does not log in to read results. Producing the result files and sending their content is your task.
+
+When:
+- whenever the human asks for results or numbers;
+- at a check where a stage moved into `finished (N stages)` since your last results report, at most once every
+  6 hours;
+- at `ALL DONE`, once.
+
+How (CPU only, a few minutes, starts nothing on GPUs, safe to repeat; never two at the same time):
+1. `sh v9/export_text.sh`. It runs `collect` (rewrites `$WORK/v9/paper/`: `results.json`, `*.tex`, `*.csv`, `*.dat`)
+   and writes one text file `$WORK/v9-export/v9-results-<node>-<time>.txt` with the status screen and every
+   `paper/` file, plus its `.sha256`. Copy the path it prints.
+2. List what the file holds: `grep -n "^===== " <file>` (first lines: host, time, code and `collect_exit`; then
+   `COLLECT LOG`, `STATUS`, one `FILE paper/<name>` part per result file, `END`). `collect_exit` other than 0 means
+   the tables are those of the previous collect: say so and copy the collect log part. Read the parts you send with
+   `sed -n '<from>,<to>p' <file>`; do not print the whole file.
+3. Send, in this order: the file path and its sha256 line; the two box lines of the status part; for every finished
+   stage the arm means and the paired differences in percentage points as the tables print them; the list of cells
+   still printed as `\pending{...}`, by table.
+
+Rules for the results you send:
+- Copy numbers, test lines and verdict words exactly as the file prints them, with the file path next to them. Never
+  compute a mean, a difference or a percentage yourself, and never round.
+- A value the file prints as missing stays missing: write the word it prints (`\\pending{...}`). Do not fill it from the
+  status screen, from an older report or from a log.
+- Do not judge the outcome ("the method works", "the hypothesis failed"). The file states each registered test and
+  its verdict; you pass them on.
+- Say which runs the numbers cover: copy the done/total counts from the title or status part of the same file. A
+  table from a half-finished stage is labelled as such.
+- If the command fails or the file lacks the results part, copy the error lines and the command's last 20 lines.
+  Do not rerun it more than once, and change nothing to make it pass.
+
+What a results report looks like:
+
+```
+results <time KST> · code <commit> · file <path> · sha256 <first 12 characters>
+covers:   <first box line as printed>
+<stage>:  <table rows as printed, one per arm or comparison>
+...
+pending:  <table: cells still pending, or "none">
+errors:   <lines of a failed collect or export, or "none">
+```
