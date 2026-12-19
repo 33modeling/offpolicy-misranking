@@ -317,3 +317,26 @@ def test_failure_text_keeps_the_last_python_error_line():
     o.CRASH.update(why=None, error="ValueError: bad gold answer")
     assert o.failure_text(1) == "exit code 1 · ValueError: bad gold answer"
     o.CRASH.update(error=None)
+
+
+def test_one_task_planned_twice_is_counted_once(tmp_path, monkeypatch):
+    """X27/X24 curves: a staged arm's updates up to tau evaluate the source arm's snapshot (same task id)."""
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    log = tmp_path / "worker.log"
+    log.write_text("[v9] start\n")
+    d = status_view.running_dir();d.mkdir(parents=True)
+    (d / "ev-u025.json").write_text(json.dumps(dict(task_id="ev-u025", host=socket.gethostname(), pid=os.getpid(),
+                                                    started_at=time.time() - 60, log=str(log))))
+
+    def plan(stage):
+        if stage != "x27":
+            return []
+        return [item("x27", "olmo_math", "s5.sr0.u025.eval", "ready", task={"run_id": "ev-u025"}),
+                item("x27", "olmo_math", "s5.sr0_then_alignment.u025.eval", "ready", task={"run_id": "ev-u025"}),
+                item("x27", "olmo_math", "s5.sr0.u050.eval", "ready", task={"run_id": "ev-u050"})]
+    text = render(plan)
+    assert "running now (1):" in text and "running now (2)" not in text
+    assert "not finished 2 of 2" in text
+    assert "sr0_then_alignment.u025" in text  # still drawn in the seed x arm grid
+    items, _, _ = status_view.collect_items(plan, lambda t: t["run_id"])
+    assert [bool(i.get("alias")) for i in items] == [False, True, False]

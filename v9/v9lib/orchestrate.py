@@ -603,8 +603,8 @@ def main(argv=None):
     if word not in ("all", "x23_x24", *env.STAGES):
         print(f"unknown stage {word!r}; use one of: status {' '.join(env.STAGES)} retry-failed", file=sys.stderr)
         return 2
-    signal.signal(signal.SIGTERM, _on_signal)
-    signal.signal(signal.SIGINT, _on_signal)
+    for name in STOP_SIGNALS:  # SIGTERM, SIGINT, SIGHUP (pod end, closed terminal): resumable stop, exit 75
+        signal.signal(getattr(signal, name), _on_signal)
     stages = (list(env.STAGES) if word == "all" else
               [*env.X23_X24_STAGES, "collect"] if word == "x23_x24" else [word])  # x23_x24: X23-X24 stages first, then collect
     BEAT["beat"] = Beat()

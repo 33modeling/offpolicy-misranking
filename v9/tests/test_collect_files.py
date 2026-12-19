@@ -86,3 +86,22 @@ def test_refresh_cost_counts_selection_rounds(monkeypatch, tmp_path):
     monkeypatch.setattr(costs, "_family", lambda root, rid: "on_continued")
     assert costs.run_cost(tmp_path, "r", hi=275) == 321.0
     assert costs.run_cost(tmp_path, "r", hi=50) == 107.0
+
+
+def test_write_csv_two_writers_at_once(tmp_path, monkeypatch):
+    """Two collects writing the same CSV at once (queue-end workers, export): neither fails, the file is whole."""
+    import csv
+    monkeypatch.setenv("V9_ROOT", str(tmp_path))
+    real, state = csv.DictWriter.writeheader, {"inner": False}
+
+    def interleaved(self):
+        out = real(self)
+        if not state["inner"]:  # a second writer runs to the end while the first is mid-write
+            state["inner"] = True
+            collect.write_csv("x1_seeds.csv", [{"a": 2, "b": 2}])
+        return out
+    monkeypatch.setattr(csv.DictWriter, "writeheader", interleaved)
+    p = collect.write_csv("x1_seeds.csv", [{"a": 1, "b": None}])
+    assert state["inner"]
+    assert p.read_bytes() == b"a,b\r\n1,\r\n"  # same bytes as the csv module writes to a file
+    assert [f.name for f in tmp_path.joinpath("paper").iterdir()] == ["x1_seeds.csv"]

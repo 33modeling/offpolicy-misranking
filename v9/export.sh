@@ -47,11 +47,18 @@ SKIP='.*\.\(pt\|pth\|ckpt\|bin\|safetensors\|lock\)$'
 (cd "$V9" && find . -type f \( -regex "$SKIP" -o ! -size -52428801c \) -exec ls -l {} + 2>/dev/null \
     | awk '{print $5, $NF}') | sort -k2 > "$D/excluded.txt"
 mkdir -p "$D/v9"
-if (cd "$V9" && tar -cf - -T "$LIST") | (cd "$D/v9" && tar -xf -); then
+# sh has no pipefail: the packing side's exit code is kept in a file, so a listed file that vanished or
+# could not be read (tar: Cannot stat/open) fails the copy step instead of being reported as included.
+CRC="$OUTDIR/.$NAME.copy-create.rc"
+if { (cd "$V9" && tar -cf - -T "$LIST" 2> "$D/logs/copy-errors.txt"); echo $? > "$CRC"; } \
+        | (cd "$D/v9" && tar -xf -) && [ "$(cat "$CRC" 2>/dev/null)" = 0 ]; then
     echo "copy exit=0 files=$(wc -l < "$LIST") excluded=$(wc -l < "$D/excluded.txt")" >> "$D/steps.txt"
 else
-    echo "copy exit=1" >> "$D/steps.txt"; FAILED="$FAILED copy"
+    echo "copy exit=1 (packing exit $(cat "$CRC" 2>/dev/null || echo unknown); missing or unreadable files" \
+         "in logs/copy-errors.txt, still listed in logs/included.txt)" >> "$D/steps.txt"; FAILED="$FAILED copy"
+    tail -5 "$D/logs/copy-errors.txt" >&2
 fi
+rm -f "$CRC"
 
 FINAL="$OUTDIR/$NAME.tar.gz"
 if ! tar -czf "$FINAL" -C "$OUTDIR" "$NAME"; then

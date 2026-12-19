@@ -115,3 +115,28 @@ def test_child_applies_the_v8_entry_fixes(tmp_path, monkeypatch):
     assert list((tmp_path / ".state" / "progress" / "task1").glob("native-fault-rank-0-*.log"))
     import cluster_child
     assert cluster_child.install_diagnostics._v9_fixed
+
+
+def test_every_stop_signal_is_a_resumable_stop(monkeypatch):
+    """SIGTERM, SIGINT and SIGHUP all go to the handler that stops the child and exits 75 (none kills the worker)."""
+    import signal
+    from v9lib import orchestrate as o
+
+    class NoBeat:
+        def start(self):
+            pass
+
+        def close(self):
+            pass
+    seen = {}
+    monkeypatch.setattr(o, "Beat", NoBeat)
+    monkeypatch.setattr(o, "_main_work", lambda word, stages: seen.update(
+        {n: signal.getsignal(getattr(signal, n)) for n in o.STOP_SIGNALS}) or 0)
+    saved = {n: signal.getsignal(getattr(signal, n)) for n in o.STOP_SIGNALS}
+    try:
+        assert o.main(["collect"]) == 0
+    finally:
+        for n, h in saved.items():
+            signal.signal(getattr(signal, n), h)
+    assert set(seen) == {"SIGTERM", "SIGINT", "SIGHUP"}
+    assert all(h is o._on_signal for h in seen.values()), seen

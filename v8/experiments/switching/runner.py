@@ -23,6 +23,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import shutil
 import signal as _signal
 import socket
 import sys
@@ -419,14 +420,16 @@ def _execute_train(task, ctx, rdir):
             _save_retained(ctx, engine, rdir, task, ledger_paths)
         deltas, last_cost = [], None
         attempt_start = engine.step
+        gate = _budget_gate(task)
+        prev = rdir / "budget-prev.pt"
         logged = {"signals": len(engine.signal_log), "decisions": len(engine.decision_log)}
         while True:
             def decide():
-                if engine.step < task["horizon"]:
+                if engine.step < gate:
                     return True, None  # the matched-update horizon is always reached; no ledger read needed
                 cost, _ = _phase_cost(ctx, rdir, method["family"], task.get("cost_offset_gpu_seconds"))
                 nxt = sum(deltas[-5:]) / len(deltas[-5:]) if deltas else task.get("est_update_gpu_seconds")
-                return should_continue(engine.step, horizon=task["horizon"], hard_cap=task.get("hard_cap"),
+                return should_continue(engine.step, horizon=gate, hard_cap=task.get("hard_cap"),
                                        budget_cap=task.get("budget_cap_gpu_seconds"), cumulative_cost=cost,
                                        next_update_cost=nxt), cost
             go, cost_now = ctx.broadcast(ctx.primary(decide))
@@ -441,6 +444,9 @@ def _execute_train(task, ctx, rdir):
                 _save_latest(ctx, engine, latest)
                 ctx.primary(lambda: _set_status(manifest_path, "interrupted", engine.step))
                 raise Interrupted(f"{task['run_id']} stopped at a safe boundary (update {engine.step})")
+            if (task.get("budget_cap_gpu_seconds") is not None and engine.step >= gate
+                    and engine.step > task["parent"]["completed_update"] and engine.step not in retained):
+                _keep_previous(ctx, engine, latest, prev)
             record = engine.update()
             if ctx.is_primary:
                 updates_log.append({"completed_updates": engine.step, "selector": record.get("selector"),
@@ -456,10 +462,13 @@ def _execute_train(task, ctx, rdir):
             if engine.step in retained:
                 _save_retained(ctx, engine, rdir, task, ledger_paths)
         _save_latest(ctx, engine, latest)
+        with critical():
+            ctx.primary(lambda: _index_previous_if_over_budget(ctx, rdir, task, engine.step, prev))
         if engine.step not in retained:
             _save_retained(ctx, engine, rdir, task, ledger_paths)
         with critical():
             ctx.primary(lambda: _finalize(rdir, task, engine))
+        ctx.primary(lambda: prev.unlink(missing_ok=True))
         return {"run_id": task["run_id"], "status": read_json(manifest_path)["status"] if ctx.is_primary else "done",
                 "completed_updates": engine.step, "transition_update": engine.transition_update}
     except Interrupted:
@@ -487,6 +496,59 @@ def _execute_train(task, ctx, rdir):
         ctx.event_sink = None
         ACTIVE.clear()
         restore_handlers(previous)
+
+
+def _budget_gate(task):
+    """First update at which the budget decides whether to continue.
+
+    Normally the matched-update horizon. A budget-capped extension (method extension_of) is gated from its
+    parent on, whatever its horizon: X10/X26 extensions carry horizon = hard cap and would otherwise train
+    to the cap without ever reading the budget."""
+    if task.get("budget_cap_gpu_seconds") is not None and task["method"].get("extension_of"):
+        return min(task["horizon"], task["parent"]["completed_update"])
+    return task["horizon"]
+
+
+def _keep_previous(ctx, engine, latest, prev):
+    """Before a budget-gated update: keep the current state as budget-prev.pt (a hard link to latest.pt,
+    which the next save replaces by rename), so an update that ends over the budget can fall back to it."""
+    if ACTIVE.get("saved_update") != engine.step or not ctx.broadcast(ctx.primary(latest.exists)):
+        _save_latest(ctx, engine, latest)
+
+    def keep():
+        prev.unlink(missing_ok=True)
+        try:
+            os.link(latest, prev)
+        except OSError:
+            shutil.copyfile(latest, prev)
+    with critical():
+        ctx.primary(keep)
+
+
+def _index_previous_if_over_budget(ctx, rdir, task, step, prev):
+    """Rank 0, after the last update: if it ended over the budget cap, index the state one update earlier
+    (kept in budget-prev.pt) as a snapshot, so the budget endpoint is that update and not the last 25-grid
+    snapshot. The estimate that let the last update start can be below its measured cost."""
+    budget = task.get("budget_cap_gpu_seconds")
+    if budget is None or not prev.exists():
+        return None
+    cost, _ = _phase_cost(ctx, rdir, task["method"]["family"], task.get("cost_offset_gpu_seconds"))
+    if cost is None or cost <= budget:
+        return None
+    payload = snapshots.load(prev)
+    state = payload["engine"] if "engine" in payload else payload
+    p_step = state.get("step")
+    if p_step != step - 1 or p_step <= task["parent"]["completed_update"] or p_step in _snapshot_index(rdir):
+        return None
+    path = rdir / "snapshots" / f"step-{p_step:06d}.pt"
+    sha = snapshots.save(path, payload, immutable=True)
+    v8 = state.get("v8") or {}
+    JsonlLog(rdir / "snapshots.jsonl", ("completed_update",)).append(
+        _index_record(ctx, rdir, task, p_step, path, sha, payload, phase=v8.get("phase"),
+                      transition_update=v8.get("transition_update"), upto=p_step))
+    print(f"[v8] {task['run_id']}: update {step} ended over the budget cap; indexed update {p_step} as well",
+          flush=True)
+    return p_step
 
 
 def _set_status(path, status, step, error=None):

@@ -928,6 +928,15 @@ def x16_items():
     return out
 
 
+def x16_refresh_committed(root, run_id, tau):
+    """True if the run's cache_log.jsonl records the rebuild at tau as committed (a failed rebuild keeps the
+    initial cache and only logs 'failed')."""
+    from pathlib import Path
+    from switching.common import read_jsonl
+    rows = read_jsonl(Path(root) / "runs" / run_id / "cache_log.jsonl")
+    return any(r.get("completed_update") == tau and r.get("event") == "committed" for r in rows)
+
+
 def _x16_cohort(cohort, tau):
     """Staged-refresh: branch of the V8 On trajectory at tau that rebuilds the SR cache from the current policy once
     at the switch (V8 method bank_srrefresh_t{tau}), then SR to 275 (V9 root). Equal compute uses the frozen V8
@@ -959,6 +968,13 @@ def _x16_cohort(cohort, tau):
             continue
         task = mx.train_task(c, role="v9_x16", seed=seed, method_id=f"bank_srrefresh_t{tau:03d}", parent=snap,
                              horizon=H, stage="x16-refresh", interval=k)
+        if is_complete(root, task["run_id"]) and not x16_refresh_committed(root, task["run_id"], tau):
+            # retain_previous_and_log: the run finished on the initial cache, i.e. plain Staged, not Staged-refresh
+            out += [item("x16", cohort, key + ".train", "done", run_id=task["run_id"], seed=seed, arm="staged_refresh"),
+                    item("x16", cohort, key, "blocked", f"cache refresh failed at {tau} (no committed rebuild in "
+                         "cache_log.jsonl): the run kept the initial cache, so it is not Staged-refresh",
+                         seed=seed, arm="staged_refresh")]
+            continue
         out += _train_then_eval("x16", cohort, root, task, H, key, seed=seed, arm="staged_refresh", loc=loc)
         if B is None or not is_complete(root, task["run_id"]):
             continue

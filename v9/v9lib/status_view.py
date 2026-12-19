@@ -276,7 +276,11 @@ def last_output(log, width=110):
 
 
 def collect_items(plan, task_id):
-    """All planner items, with ready items that a live worker holds marked 'running'. Planning errors kept."""
+    """All planner items, with ready items that a live worker holds marked 'running'. Planning errors kept.
+
+    One task planned by several items of a stage (X27/X24 curves: a staged arm's updates up to tau are the
+    same snapshot evaluation as its source arm's) is counted once: the later items get alias=True, are left
+    out of every count and are drawn only in the seed x arm grid."""
     running = running_records()
     items, errors = [], []
     for stage in env.STAGES:
@@ -285,10 +289,15 @@ def collect_items(plan, task_id):
         except Exception as exc:  # noqa: BLE001 - one stage must not hide the others
             errors.append((stage, f"{type(exc).__name__}: {exc}"))
             continue
+        seen = set()
         for it in got:
             tid = task_id(it["task"]) if it.get("task") else None
             rec = running.get(tid) if tid else None
             it = dict(it, tid=tid)
+            if tid is not None:
+                if tid in seen:
+                    it["alias"] = True
+                seen.add(tid)
             if rec is not None and it["state"] != "done" and rec["live"]:
                 it = dict(it, state="running", run=rec)
             elif rec is not None and it["state"] != "done" and rec.get("quiet", 0) < GONE_SECONDS:
@@ -601,6 +610,8 @@ def render(plan, task_id, out=print, gpus=None, full=False):
                 (i["state"] == "ready" and i.get("retry_note")):
             i["state"], i["reason"] = "retrying", i.get("retry_note") or i.get("reason")
     stages = [s for s in env.STAGES if s not in ("freeze-tau", "collect")]
+    grid_stage = {s: [i for i in items if i["stage"] == s] for s in env.STAGES}
+    items = [i for i in items if not i.get("alias")]   # one count = one task
     by_stage = {s: [i for i in items if i["stage"] == s] for s in env.STAGES}
     tasks = [i for s in stages for i in by_stage[s]]
     here = socket.gethostname()
@@ -772,7 +783,7 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     # 4. seed x arm grids
     grids = False
     for s in stages:
-        its = [i for i in by_stage[s] if split_key(i["key"])[0]]
+        its = [i for i in grid_stage[s] if split_key(i["key"])[0]]
         if not its:
             continue
         for cohort in dict.fromkeys(i["cohort"] for i in its):

@@ -42,6 +42,7 @@ No value is estimated, interpolated or carried over from another cohort.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import math
 
@@ -965,17 +966,15 @@ def x5_drift_dat(prompts, cohort="olmo_math"):
 
 
 def write_csv(name, rows, fields=None):
-    p = paper_dir() / name
-    p.parent.mkdir(parents=True, exist_ok=True)
+    """Built in memory, then written like write(): a unique temporary name per writer, so two collects
+    at once (workers at the end of the queue, export) never share or rename away each other's file."""
     fields = fields or sorted({k for r in rows for k in r})
-    tmp = p.with_suffix(p.suffix + ".tmp")
-    with open(tmp, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
-        w.writeheader()
-        for r in rows:
-            w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in fields})
-    tmp.replace(p)
-    return p
+    buf = io.StringIO(newline="")
+    w = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in fields})
+    return write(name, buf.getvalue())
 
 
 def _count(obj, acc):
