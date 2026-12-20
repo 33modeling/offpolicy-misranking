@@ -7,7 +7,7 @@
 모든 4×H100 노드에서 같은 한 줄을 친다. 인자는 없다.
 
 ```sh
-sh v9/run.sh
+bash scripts/run.sh
 ```
 
 순서: `freeze-tau → x1 → x2 → x5 → x3 → x4 → collect`. 준비된 작업만 하나씩 가져가고, 작업이 끝날 때마다 앞 단계부터 다시 본다. 준비 안 된 단계는 건너뛴다. 한 단계나 작업이 실패하면 그것만 기록하고 나머지를 계속한다. 가져갈 작업이 없어도 바로 끝나지 않는다. 다른 노드가 V9 작업을 돌리고 있거나(앞 단계가 곧 끝나 새 작업이 열림), 기다리는 V8 결과를 만드는 V8 worker가 살아 있으면 5분(`V9_WAIT_SECONDS`)마다 다시 본다. 아무 데서도 돌지 않고 남은 것이 두 번 실패해 멈춘 작업뿐이면, 그 작업을 체크포인트에서 실패 횟수 0으로 다시 시작한다(작업당 최대 3번, `V9_AUTO_RETRIES`, V8 idle-retry와 같은 규칙). 그래도 열릴 작업이 없을 때만 collect를 돌리고 상태표를 찍고 끝난다. worker는 1분마다 `$WORK/v9/.state/workers/<host>-<pid>.json`(하는 일·기다리는 이유)을 쓰고, 끝난 작업의 걸린 시간은 `.state/done-times/`에 남긴다(status의 남은 시간). 끝난 작업은 다시 하지 않고, 멈춘 학습은 `latest.pt`에서 이어 간다. GPU 프로세스 하나가 스스로 죽으면(SIGSEGV, SIGABRT, OOM의 SIGKILL 등) torchrun이 나머지 rank를 SIGTERM으로 끄고 rank 0이 "중단(재개 가능)"을 남기지만, worker는 torchrun 요약의 신호를 보고 이를 실패 1회로 센다(실패 이유에 신호 이름). 그래서 같은 곳에서 계속 죽는 작업도 두 번 뒤에는 멈추고 자동 재시작 규칙을 따른다. worker가 끄라고 한 경우나 밖에서 온 SIGTERM·SIGINT·SIGHUP(pod 종료)은 그대로 재개 가능으로 둔다. GPU 작업은 V8과 같은 진입 보정(`scripts/v8_task_entry.py`)을 거친다: 30분마다 도는 faulthandler 스택 덤프를 끈다(V8에서 11-08~11-16 SIGSEGV의 원인), NCCL 대기 한도를 1800초에서 6시간(`V8_COLLECTIVE_TIMEOUT_SECONDS`)으로 늘린다, 네이티브 충돌 때 rank별 스택을 `$WORK/v9/.state/progress/<task>/native-fault-rank-*.log`에 남긴다, OLMo·Qwen은 V8 런타임 보정(체크포인트·메모리·MBPP 검사기 실행, 점수 변화 없음)을 쓴다. 충돌하면 실패 이유에 신호, 노드, 마지막 저장 update, 충돌한 rank의 함수 위치가 들어가고 status에 보인다. 한 번 실패한 뒤 다시 기다리는 작업은 status의 "failed before, retried by itself"에 이유와 함께 나온다. 같은 작업을 두 노드가 동시에 돌리지 않는다(작업별 flock lease, run 폴더 실행 잠금).
@@ -16,17 +16,17 @@ sh v9/run.sh
 
 | 명령 | 하는 일 |
 |---|---|
-| `sh v9/run.sh status` (`--watch`면 3초마다 갱신) | V8 status 화면과 같은 순서: 남은 시간(끝난 작업 시간 기준) → 단계·cohort별 done/running/can start/waiting/STOPPED → 끝나지 않은 작업과 이유 → seed×arm 표 → 노드(하트비트: working/waiting과 이유). 화면 숫자가 서로 안 맞으면 빨간 줄. CPU. V8은 읽기만 하고, V9 쪽에는 V8 locator 사본(`$WORK/v9/<cohort>/locator.json`)만 처음 한 번 쓴다 |
-| `sh v9/run.sh freeze-tau` | τ 고정 (CPU, write-once) |
-| `sh v9/run.sh x1` … `x5` | 한 단계만 |
-| `sh v9/run.sh collect` | 원고용 결과 파일 (CPU) |
-| `sh v9/run.sh retry-failed` | 자동 재시작 3번을 다 쓴 작업의 실패 횟수를 0으로 (이력은 남김). 원인을 고친 뒤에만 |
+| `bash scripts/run.sh status` (`--watch`면 3초마다 갱신) | V8 status 화면과 같은 순서: 남은 시간(끝난 작업 시간 기준) → 단계·cohort별 done/running/can start/waiting/STOPPED → 끝나지 않은 작업과 이유 → seed×arm 표 → 노드(하트비트: working/waiting과 이유). 화면 숫자가 서로 안 맞으면 빨간 줄. CPU. V8은 읽기만 하고, V9 쪽에는 V8 locator 사본(`$WORK/v9/<cohort>/locator.json`)만 처음 한 번 쓴다 |
+| `bash scripts/run.sh freeze-tau` | τ 고정 (CPU, write-once) |
+| `bash scripts/run.sh x1` … `x5` | 한 단계만 |
+| `bash scripts/run.sh collect` | 원고용 결과 파일 (CPU) |
+| `bash scripts/run.sh retry-failed` | 자동 재시작 3번을 다 쓴 작업의 실패 횟수를 0으로 (이력은 남김). 원인을 고친 뒤에만 |
 
 환경 변수는 V8 런처와 같다: `OM_WORK`/`GROUP_VOLUME`/`OM_USER`(기본 `/group-volume/minsoo3.kim/offpolicy-misranking`), 인터프리터 `V8_PYTHON_<COHORT>`·`QWEN_PYTHON`·`PAIR_PYTHON`(MATH)·`SWITCH_PYTHON`(MBPP)·`V8_PYTHON`, 기본은 `$WORK/.venv-cu126/bin/python`. 학습기 checkout은 `V8_CODE_ROOT`, 없으면 V8 locator에 기록된 경로, 없으면 이 checkout.
 
 ## X23-X24 (2026-12-08)
 
-V9의 마지막 두 단계다. 명령은 그대로 `git pull --ff-only && sh v9/run.sh`. X8~X21이 먼저 돌고, 바로 돌릴 다른 작업이 없는 노드만 `x23 → x24`를 가져간다. 같은 `$WORK/v9` root, 같은 lease·재개·자동 재시작. 설계·가설·비용: `docs/SWITCH_V9_X23_X24_DESIGN.md`, 코드 `v9lib/x23_x24.py`.
+V9의 마지막 두 단계다. 명령은 그대로 `git pull --ff-only && bash scripts/run.sh`. X8~X21이 먼저 돌고, 바로 돌릴 다른 작업이 없는 노드만 `x23 → x24`를 가져간다. 같은 `$WORK/v9` root, 같은 lease·재개·자동 재시작. 설계·가설·비용: `docs/SWITCH_V9_X23_X24_DESIGN.md`, 코드 `v9lib/x23_x24.py`.
 
 - **x23**: OLMo-3 MBPP → Qwen3.5 MBPP → Qwen3.5 MATH, seed 10–14, X4와 같은 prospective 경로(Alignment, SR, Staged(τ₀), Random은 `late`), 275 평가.
 - **x24**: OLMo-3 MATH seed 5–9, 공유 25-update prefix에서 AdamW lr을 3e-5(먼저)·3e-6으로 바꿔 Alignment 궤적, SR, Staged(τ₀·100·150 분기). 275 평가, 25마다 held-out 곡선(Alignment·SR·Staged, `late`), 궤적 50·175·275에서 X5 측정(`late`). lr은 child가 AdamW 생성·state load 뒤마다 바꾼다(`child.py::install_lr_override`).
@@ -34,7 +34,7 @@ V9의 마지막 두 단계다. 명령은 그대로 `git pull --ff-only && sh v9/
 
 ## X25-X28 (2026-12-16)
 
-코드 감사(`AUDIT-2026-12-16.md`)에서 나온 수정 설계(`DESIGN-REVISION-2026-12-16.md`)다. 명령은 그대로 `git pull --ff-only && sh v9/run.sh`. 큐에서 x24 뒤에 온다. 앞 단계의 task id, run id, 결과 파일은 바뀌지 않는다.
+코드 감사(`AUDIT-2026-12-16.md`)에서 나온 수정 설계(`DESIGN-REVISION-2026-12-16.md`)다. 명령은 그대로 `git pull --ff-only && bash scripts/run.sh`. 큐에서 x24 뒤에 온다. 앞 단계의 task id, run id, 결과 파일은 바뀌지 않는다.
 
 - **x25**: MATH 코호트의 X12 MATH-500은 문항 전체가 훈련 풀이라 "해당 없음"이다. MATH-500 밖 MATH test 500문항(`bench_data/mathrest.jsonl`)으로 OLMo-3 MATH, Qwen3.5 MATH의 275 스냅숏을 평가한다.
 - **x26**: (sym) X2 예산 B까지 Staged를 SR과 같은 방식으로 연장. (cache) V8 예산 B에서 SR, Staged는 B − cache 비용 안의 끝점, Alignment는 B의 끝점. 예산 기록 `frozen/x26_cache_budget.json`(한 번만 씀).
@@ -96,7 +96,7 @@ V9의 마지막 두 단계다. 명령은 그대로 `git pull --ff-only && sh v9/
 ## 로컬 검증 (CPU)
 
 ```sh
-sh v9/fake/e2e_cpu.sh            # 가짜 $WORK(V8 bank 포함) 생성 → sh v9/run.sh 기본 실행 → 재실행 → 중단·재개
+sh v9/fake/e2e_cpu.sh            # 가짜 $WORK(V8 bank 포함) 생성 → bash scripts/run.sh 기본 실행 → 재실행 → 중단·재개
 CUDA_VISIBLE_DEVICES= python -m pytest v9/tests
 ```
 
@@ -107,7 +107,7 @@ CUDA_VISIBLE_DEVICES= python -m pytest v9/tests
 1. OLMo/Qwen 학습·평가 task가 `cluster_child.py`를 `--v8-root $WORK/v9`로 부를 때 모델·LoRA·verifier·attention 상속이 V8과 같은지. 첫 x3 작업 로그의 `attention=…`, `model+LoRA ready`를 본다.
 2. X5: 실제 모델에서 `disable_adapter()` 아래 log-prob(β)과 생성 설정(T=1, top_p=1, top_k=0, generation_config의 다른 processor 유무). θ₀에서 KL=0은 tiny OLMo-3에서만 확인했다. 스냅샷 하나의 GPU 시간과 메모리(4응답 두 번 + forward 두 번).
 3. X5 Qwen: `training_adapter()` 안에서 PEFT `disable_adapter`가 Qwen adapter를 실제로 끄는지.
-4. Llama: 클러스터 checkout의 srgc_rebuttal·Llama adapter 바이트가 run.json 신원과 같은지(`sh v9/run.sh status`의 x1 llama 줄), Llama 가중치 경로(`SRGC_LLAMA_MODEL_PATH`/models), `llama_child.py` 전체 경로(로컬에서 못 돌림).
+4. Llama: 클러스터 checkout의 srgc_rebuttal·Llama adapter 바이트가 run.json 신원과 같은지(`bash scripts/run.sh status`의 x1 llama 줄), Llama 가중치 경로(`SRGC_LLAMA_MODEL_PATH`/models), `llama_child.py` 전체 경로(로컬에서 못 돌림).
 5. X4: fresh seed bundle이 seed 5 bundle의 split·캐시를 재사용한다는 V8 가정(V8 README §8.5).
 6. X2: V8 평가 파일과 같은 snapshot·spec이면 재사용하므로 verifier 신원이 V8 평가와 같아야 한다(다르면 child가 거부).
 7. 여러 노드가 동시에 돌 때 group volume에서 flock lease가 동작하는지(V8 run 잠금과 같은 방식).

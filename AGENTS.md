@@ -29,7 +29,7 @@
 
 # Operator Guide: V9 Experiment (current generation)
 
-For an agent that watches `sh v9/run.sh status` in this checkout and acts on it. Read this section instead of the code. Older generations: V8 is
+For an agent that watches `bash scripts/run.sh status` in this checkout and acts on it. Read this section instead of the code. Older generations: V8 is
 `v8/experiments/` + `scripts/run_v8_nodes.sh` (`docs/V8_MULTINODE_H100.md`), V7 and earlier are `v7/`, `scripts/run_srgc*.sh` and
 `docs/CURRENT_EXPERIMENTS.md`; do not operate them from this guide.
 
@@ -71,14 +71,14 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 
 | Command | What it does |
 |---|---|
-| `sh v9/run.sh` | The worker. Same line on every 4xH100 node, no arguments. Takes one ready task at a time (4 GPUs), in stage order; after each task it starts again from the first stage. Stays in the foreground and prints its log. Exits when nothing can start any more (then runs `collect` and prints the status). Exit code 0 = fine, 1 = some task or stage failed in this run, 75 = stopped by a signal (resumable). |
-| `sh v9/run.sh status` | The status screen (section 3). CPU only, starts nothing. `--full` adds every detail section; `--watch [SECONDS]` redraws (default 3 s) until Ctrl-C. |
-| `sh v9/run.sh collect` | Rewrites the result files in `$WORK/v9/paper/` from what is measured so far. CPU only. |
-| `sh v9/run.sh report` | Runs `collect`, then writes one text file with the status screen and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
+| `bash scripts/run.sh` | The worker. Same line on every 4xH100 node, no arguments. Takes one ready task at a time (4 GPUs), in stage order; after each task it starts again from the first stage. Stays in the foreground and prints its log. Exits when nothing can start any more (then runs `collect` and prints the status). Exit code 0 = fine, 1 = some task or stage failed in this run, 75 = stopped by a signal (resumable). |
+| `bash scripts/run.sh status` | The status screen (section 3). CPU only, starts nothing. `--full` adds every detail section; `--watch [SECONDS]` redraws (default 3 s) until Ctrl-C. |
+| `bash scripts/run.sh collect` | Rewrites the result files in `$WORK/v9/paper/` from what is measured so far. CPU only. |
+| `bash scripts/run.sh report` | Runs `collect`, then writes one text file with the status screen and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
-| `sh v9/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
+| `bash scripts/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
 
-`sh v9/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `collect`) runs one stage only; the operator normally does not need it. `sh v9/run.sh --help`
+`bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
 lists the words.
 
 ## 3. The status screen
@@ -118,8 +118,8 @@ Read it from the bottom; the last two lines (the box) are the summary.
   on an earlier step or on a V8 result. Always LEFT = RUNNING + FAILED + WAITING.
 - **Box line 2** is one of: `finish <from>–<to> KST (in N h) · N nodes, M GPUs working` (estimate from the wall time of finished tasks; earlier end =
   all working nodes, later end = one node) · `finish unknown (no measured run yet ...)` (no finished task to estimate from; not an error) · `no node
-  is working · start: sh v9/run.sh on every 4xH100 node` · `no task found (queue empty or not readable here) ...` · `ALL DONE N of N · last task
-  finished ... · results: sh v9/run.sh collect`.
+  is working · start: bash scripts/run.sh on every 4xH100 node` · `no task found (queue empty or not readable here) ...` · `ALL DONE N of N · last task
+  finished ... · results: bash scripts/run.sh collect`.
 - **Stage table**: one row per stage with the same counts; finished stages are folded into `finished (N stages)`; a row with failures is red. A row
   `other code version (git pull)` counts live workers that run a task this checkout does not plan (that node runs a different commit).
 - **nodes line**: `working` = hosts running a task; `idle` = hosts with a live worker and no task (choosing or waiting; the reason is in `--full`);
@@ -167,10 +167,10 @@ Safe to read: every text file above (`.json`, `.jsonl`, `.log`, `.tex`, `.csv`, 
 ## 5. What you may do, and what you must never do
 
 You may, without asking:
-- Run `sh v9/run.sh status` (also with `--full`) and read the files of section 4. Do not use `--watch` yourself: it redraws until Ctrl-C and never
+- Run `bash scripts/run.sh status` (also with `--full`) and read the files of section 4. Do not use `--watch` yourself: it redraws until Ctrl-C and never
   returns, so your session would hang.
-- Run `sh v9/run.sh collect` or `sh v9/run.sh report` when a report with numbers is wanted.
-- Start the worker `sh v9/run.sh` on the node you are on, only when all three hold: the status shows no live worker on this host, the screen shows
+- Run `bash scripts/run.sh collect` or `bash scripts/run.sh report` when a report with numbers is wanted.
+- Start the worker `bash scripts/run.sh` on the node you are on, only when all three hold: the status shows no live worker on this host, the screen shows
   tasks that are not finished, and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
   The worker stays in the foreground for hours or days and holds the shell it was started in: start it only in a terminal the human gave you for
   that (for example a tmux window), never in the shell you need for your next command. Starting it is safe to repeat:
@@ -178,7 +178,7 @@ You may, without asking:
   what it saved (section 8.1).
 
 The restartable cases (the worker handles all of them; your part is only to make sure a worker is running):
-1. A worker or node stopped by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C): no failure is counted; the next `sh v9/run.sh` resumes the task from
+1. A worker or node stopped by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C): no failure is counted; the next `bash scripts/run.sh` resumes the task from
    its last saved update (training), from the prompts it had finished inside a long update (scoring and SR-cache
    blocks) or from the questions it had finished (evaluation, benchmark). Section 8.1 lists what is saved and where.
 2. A task failed once (`restarts by itself`): the next free worker retries it.
@@ -186,7 +186,7 @@ The restartable cases (the worker handles all of them; your part is only to make
 4. `hung` / `silent`: a free worker takes the task again.
 
 Never:
-- Run `sh v9/run.sh retry-failed` on your own. It is for `STOPPED` tasks after a human fixed the cause.
+- Run `bash scripts/run.sh retry-failed` on your own. It is for `STOPPED` tasks after a human fixed the cause.
 - Delete, move, rename or edit anything below `$WORK` (runs, checkpoints, evaluations, `.state/`, leases, `frozen/`, `locator.json`, `paper/`), or
   anything below `$WORK/v8`. Never create or edit a state, failure, done-time or evaluation file to make a task look done, failed or retried.
 - Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), or the code in `v9/`, `v8/`, `srgc_rebuttal/`,
@@ -207,8 +207,8 @@ Never:
 | `never finishes` | Nothing to restart; the task continues from what it saved. Report it: the nodes live shorter than the task takes. |
 | `continues` with a growing number of saved questions | Nothing; nodes stop before the task ends and each start goes on. |
 | `hung` or `silent >30 min` on another node | Nothing; a free worker takes it. Report the node name. |
-| `hung` on this node and no worker process of this host is live | Check section 5, then start `sh v9/run.sh` here. |
-| `no node is working` and LEFT > 0 | Check section 5, then start `sh v9/run.sh` on this node. Report that other nodes have no worker. |
+| `hung` on this node and no worker process of this host is live | Check section 5, then start `bash scripts/run.sh` here. |
+| `no node is working` and LEFT > 0 | Check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
 | `STOPPED` | Do not retry. Report the task, the error and the log path. The human fixes the cause and runs `retry-failed`. |
 | `✗` line (`planning error`, `screen counts disagree`, `summary does not add up`) | Report the exact line. Change nothing. |
 | Row `other code version (git pull)` | Report which nodes; they run a different commit than this checkout. |
@@ -216,7 +216,7 @@ Never:
 | `--full` says `Llama runtime not runnable: ...` or `V8 locator seed ... changed ...` | Report the exact text. Do not move or edit files. |
 | `tau · NOT FROZEN` | Nothing if a worker is live (it freezes tau first). If `cannot be frozen yet: <reason>`, report the reason. |
 | `no task found (queue empty or not readable here)` | `$WORK` is not visible from this node or the path is wrong. Report; start nothing. |
-| `ALL DONE` | Run `sh v9/run.sh report` and report the file path it prints. |
+| `ALL DONE` | Run `bash scripts/run.sh report` and report the file path it prints. |
 | The worker you started exits with code 1 | Read its last `[v9]` lines (`failures this run: [...]`) and report them. |
 
 ## 7. Report to the human
@@ -267,13 +267,13 @@ the task works. The `question N of M` text in `--full` and in the log moves in b
 
 ### 8.3 At every check
 
-Check every 30 to 60 minutes. Use `sh v9/run.sh status` and `status --full`; never `--watch` (it does not return).
+Check every 30 to 60 minutes. Use `bash scripts/run.sh status` and `status --full`; never `--watch` (it does not return).
 Read logs with `tail -n 50` or `grep`, never whole.
 
 1. Write down the time, the box numbers (DONE, RUNNING, FAILED, WAITING) and every `never finishes` and `continues`
    line with its start count and saved questions. Compare them with the previous check.
 2. Read `needs attention` every time and copy every line, also when nothing failed.
-3. DONE did not rise for 2 hours while RUNNING > 0: run `sh v9/run.sh status --full`, read the progress text of
+3. DONE did not rise for 2 hours while RUNNING > 0: run `bash scripts/run.sh status --full`, read the progress text of
    the running tasks (`update N of M`, `question N of M`) and the last 50 lines of one running node's worker log.
    Rising progress text: verdict `slow`, say how far. The same task after `stage=... task=<same id>` again:
    verdict `restarting`, with the task id and the count.
@@ -325,7 +325,7 @@ When:
 - at `ALL DONE`, once.
 
 How (CPU only, a few minutes, starts nothing on GPUs, safe to repeat; never two at the same time):
-1. `sh v9/run.sh report`. It runs `collect` (rewrites `$WORK/v9/paper/`: `results.json`, `*.tex`, `*.csv`, `*.dat`)
+1. `bash scripts/run.sh report`. It runs `collect` (rewrites `$WORK/v9/paper/`: `results.json`, `*.tex`, `*.csv`, `*.dat`)
    and writes one text file `$WORK/v9-export/v9-results-<node>-<time>.txt` with the status screen and every
    `paper/` file, plus its `.sha256`. Copy the path it prints.
 2. List what the file holds: `grep -n "^===== " <file>` (first lines: host, time, code and `collect_exit`; then
