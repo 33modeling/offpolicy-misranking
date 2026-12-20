@@ -1,38 +1,71 @@
 #!/usr/bin/env python3
-"""Make the V9 paper tables (.tex) on the PC from what the cluster exported.
+"""Make the V9 paper tables (.tex) on the PC from the text the cluster sends.
 
-The cluster writes no .tex (12-20): `run.sh collect` writes each table as paper/<name>.txt (plain text) and keeps the
-LaTeX sources in paper/tables.json. This script reads tables.json from either
-  - an export file of `sh v9/run.sh report` (v9-results-<node>-<time>.txt), or
-  - a paper/ folder (or tables.json itself),
-and writes every table as <out dir>/<name>.tex.
+The cluster writes no LaTeX (12-20): `run.sh collect` writes each table as paper/<name>.txt (one line per row, cells
+joined by " | ", a line of dashes for a rule, "# ..." for notes, "pending" for an unmeasured cell). This script reads
+those tables from either an export file of `sh v9/export_text.sh` (v9-results-<node>-<time>.txt) or a paper/ folder,
+and writes <out dir>/<name>.tex (booktabs tabular; first column left, the others right).
 
-  python3 v9/make_tex.py v9-results-node-20261220-2300.txt overleaf/tables
+  python3 v9/make_tex.py v9-results-node-20261220-2300.txt <paper repo>/v9/overleaf/tables
 """
-import json
+import re
 import sys
 from pathlib import Path
 
-HEADER = "===== FILE paper/tables.json "
+RULE = "-" * 40
+FILE = re.compile(r"^===== FILE paper/(?P<name>[^ ]+)\.txt ")
+HEADER = "% made by v9/make_tex.py from the cluster text export; do not edit by hand\n" \
+         "\\providecommand{\\pending}[1]{\\textcolor{red}{pending}}\n"
 
 
 def tables_from(source):
     source = Path(source)
     if source.is_dir():
-        source = source / "tables.json"
-    text = source.read_text(encoding="utf-8")
-    if source.suffix == ".json":
-        return json.loads(text)["tables"]
-    lines = text.splitlines()
-    start = next((k for k, line in enumerate(lines) if line.startswith(HEADER)), None)
-    if start is None:
-        raise SystemExit(f"[make-tex] {source}: no paper/tables.json section (export made by older code?)")
-    body = []
-    for line in lines[start + 1:]:
+        return {p.stem: p.read_text(encoding="utf-8") for p in sorted(source.glob("*.txt"))}
+    tables, name, body = {}, None, []
+    for line in source.read_text(encoding="utf-8").splitlines():
         if line.startswith("===== "):
-            break
-        body.append(line)
-    return json.loads("\n".join(body))["tables"]
+            if name:
+                tables[name] = "\n".join(body)
+            m = FILE.match(line)
+            name, body = (m["name"], []) if m else (None, [])
+            continue
+        if name:
+            body.append(line)
+    if not tables:
+        raise SystemExit(f"[make-tex] {source}: no paper/<name>.txt tables in this file")
+    return tables
+
+
+def cell(text, tag):
+    text = text.strip()
+    if text == "pending":
+        return f"\\pending{{{tag}}}"
+    text = text.replace("%", "\\%").replace("±", "$\\pm$").replace("–", "--")
+    return re.sub(r"(?<=[A-Za-z])-(?=[A-Z])", "$-$", text)       # Staged-SR -> Staged$-$SR
+
+
+def to_tex(name, text):
+    tag = name.split("_")[0].upper()
+    rows = [line for line in text.splitlines() if line.strip()]
+    width = max((line.count(" | ") + 1 for line in rows if not line.startswith(("#", RULE))), default=1)
+    out = [HEADER]
+    out += ["% " + line[2:] for line in rows if line.startswith("# ")][:1]
+    out += [f"\\begin{{tabular}}{{l{'r' * (width - 1)}}}", "\\toprule"]
+    rules = 0
+    for line in rows:
+        if line.startswith("# "):
+            continue
+        if line == RULE:
+            rules += 1
+            if rules not in (1,):                                   # first rule = \toprule (already written)
+                out.append("\\midrule" if rules < sum(r == RULE for r in rows) else "\\bottomrule")
+            continue
+        out.append(" & ".join(cell(c, tag) for c in line.split(" | ")) + " \\\\")
+    if out[-1] != "\\bottomrule":
+        out.append("\\bottomrule")
+    out += ["\\end{tabular}"] + ["% " + line[2:] for line in rows if line.startswith("# ")][1:] + [""]
+    return "\n".join(out)
 
 
 def main(argv=None):
@@ -42,10 +75,8 @@ def main(argv=None):
     tables = tables_from(argv[0])
     out = Path(argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    for name, tex in sorted(tables.items()):
-        if not name.endswith(".tex") or "/" in name:
-            raise SystemExit(f"[make-tex] unexpected table name {name!r}")
-        (out / name).write_text(tex, encoding="utf-8")
+    for name, text in sorted(tables.items()):
+        (out / f"{name}.tex").write_text(to_tex(name, text), encoding="utf-8")
     print(f"[make-tex] {len(tables)} tables -> {out}")
 
 

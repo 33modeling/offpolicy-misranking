@@ -2,7 +2,7 @@
 # V9 key results as one text file, no arguments: sh v9/run.sh report
 #   -> $WORK/v9-export/v9-results-<node>-<time>.txt (+ .sha256)
 # Runs `sh v9/run.sh collect` first, then writes: node, time, code commit, collect exit code, the status screen,
-# and every file of $V9_ROOT/paper (tables as .txt, tables.json with their LaTeX sources, results.json, .csv, .dat, .json),
+# and every file of $V9_ROOT/paper (tables as .txt, results.json, .csv, .dat, .json), text only, no LaTeX;
 # each under a header line. No .tex is made on the cluster: on the PC, python3 v9/make_tex.py <this file> <out dir>
 #   ===== FILE paper/<name> bytes=<n> sha256=<hash> =====
 # No checkpoints and no raw records. A failed collect still writes the file (with the previous paper/ outputs).

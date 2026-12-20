@@ -122,12 +122,12 @@ def fmt_delta(r, tag):
             f"({r['wins']}/{r['ties']}/{r['losses']})")
 
 
-TEX_SOURCES = {}   # table name (.tex) -> LaTeX source; kept in paper/tables.json, never written as .tex here
+TEX_SOURCES = {}   # table name (.tex) -> LaTeX source, in memory only; the cluster writes text, never LaTeX
 
 
 def tex_to_text(tex):
-    """A LaTeX table as plain text for reading on the cluster: one line per row, cells joined by " | ", rules as
-    dashes, comments as "# ...". The .tex files are made on the PC from tables.json (v9/make_tex.py)."""
+    """A LaTeX table as plain text: one line per row, cells joined by " | ", rules as a line of 40 dashes, comments as
+    "# ...", pending cells as "pending". This is all that leaves the cluster; v9/make_tex.py turns it into .tex on the PC."""
     out = []
     for raw in str(tex).splitlines():
         line = raw.strip()
@@ -151,7 +151,7 @@ def tex_to_text(tex):
 
 def write(name, text):
     """Write one paper output under paper/. A table (.tex) is written as <name>.txt (plain text) and its source is
-    kept for tables.json; no .tex file is made on the cluster (12-20)."""
+    not written anywhere; no .tex file is made on the cluster (12-20)."""
     from switching.common import atomic_write_text
     paper_dir().mkdir(parents=True, exist_ok=True)
     if name.endswith(".tex"):
@@ -1106,11 +1106,7 @@ def collect():
     except Exception as exc:  # noqa: BLE001
         revision_res = {"revision_status": f"revision collect error: {type(exc).__name__}: {exc}"}
         print(f"[v9] collect: {revision_res['revision_status']} (the other files are written)", flush=True)
-    atomic_write_json(paper_dir() / "tables.json", {"note": "LaTeX sources of the tables; .tex files are made on the "
-                                                              "PC with: python3 v9/make_tex.py <export.txt|paper dir> <out dir>",
-                                                      "tables": dict(sorted(TEX_SOURCES.items()))})
-    written.append(paper_dir() / "tables.json")
-    for stale in paper_dir().glob("*.tex"):          # no .tex on the cluster
+    for stale in [*paper_dir().glob("*.tex"), paper_dir() / "tables.json"]:   # cluster output is text only (12-20)
         stale.unlink(missing_ok=True)
     atomic_write_json(paper_dir() / "x5_summary.json", {"per_seed": x5_rows, "seed_means": x5_summary})
     written.append(paper_dir() / "x5_summary.json")
