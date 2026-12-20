@@ -15872,6 +15872,76 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "b4a70c5ebb7d90ffac4951dd5fd84cda145f1a8b",
+      "at": "2026-12-17T00:35:23+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: V9-005, SDRL-002, OPD-RESUME-001 long tasks did not continue after a node stopped; V9-003 time corrected",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/b4a70c5ebb7d90ffac4951dd5fd84cda145f1a8b",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "ac20b34c7d092bca58c671a4dfc63b2faa98c01c",
+      "at": "2026-12-17T12:17:21+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: section 8 rebuilt for the monitor after the 12-17 continue-after-stop change (what is saved and where, log lines of a continued start, code-version check before the first check, restart and saved-amount rules, one-word verdict with evidence, check report form)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/ac20b34c7d092bca58c671a4dfc63b2faa98c01c",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "78397b398a965048342a589a254d13cb8792288c",
+      "at": "2026-12-17T15:37:07+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: section 9, the agent runs the results report itself and sends the numbers (when, command, which parts, copy rules, form of the report)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/78397b398a965048342a589a254d13cb8792288c",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "cfa1e6f7d28e835e5b824cfff0a4a16b94176075",
+      "at": "2026-12-17T20:51:24+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md section 9: lines marked recorded, unadjusted, exploratory or no test are sent under that word, without a verdict",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/cfa1e6f7d28e835e5b824cfff0a4a16b94176075",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "59e29e9d76420f8f192b283681535dd9b6551ace",
+      "at": "2026-12-19T15:59:55+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9/V8 audit 12-19: budget-capped extensions, concurrent collect CSV, SIGHUP, export copy check, status task count, X16 failed rebuild",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/59e29e9d76420f8f192b283681535dd9b6551ace",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "b52d3f5b080bedcc85cc921c42ef3fc8f17fd3c3",
+      "at": "2026-12-20T17:10:41+09:00",
+      "author": "33modeling",
+      "title": "docs: document agent workflow and focused checks for offpolicy-misranking [skip ci]",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/b52d3f5b080bedcc85cc921c42ef3fc8f17fd3c3",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "4d0e39b2b1b679eaf4a8a8ddc7e29f810b83a516",
+      "at": "2026-12-20T20:33:30+09:00",
+      "author": "33modeling",
+      "title": "docs: share project guidance across coding agents [skip ci]",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/4d0e39b2b1b679eaf4a8a8ddc7e29f810b83a516",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
