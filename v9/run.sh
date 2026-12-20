@@ -3,6 +3,7 @@
 #   sh v9/run.sh            freeze-tau -> x1 -> x2 -> x5 -> x3 -> x4 -> x8 -> x9 -> x10 -> x11 -> x12 -> x13 -> x14 -> x15 -> x16 -> x17 -> x21 -> x19 -> x20 -> x23 -> x24 -> x25 -> x26 -> x27 -> x28 -> collect
 #   sh v9/run.sh status     needs attention, nodes line, stage table, summary box last (--full: every section; --watch)
 #   sh v9/run.sh <stage>    one stage: freeze-tau | x1 | x2 | x3 | x4 | x5 | x8 | x9 | x10 | x11 | x12 | x13 | x14 | x15 | x16 | x17 | x21 | x19 | x20 | x23 | x24 | x25 | x26 | x27 | x28 | collect
+#   sh v9/run.sh report     results as one text file (runs collect first): $WORK/v9-export/v9-results-<node>-<time>.txt
 #   sh v9/run.sh retry-failed   clear the failure count of stopped tasks (they also restart by themselves, 3 times)
 # V8 results are read from $WORK/v8 (never written); V9 writes only to $WORK/v9.
 # Tasks are leased per node, finished work is skipped, a stopped run resumes from its latest.pt.
@@ -17,5 +18,6 @@ export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:Tr
 # cohort's own interpreter (PAIR_PYTHON / SWITCH_PYTHON / QWEN_PYTHON / V8_PYTHON_<COHORT>).
 PY=${V9_PYTHON:-${V8_PYTHON:-${VENV_DIR:-$WORK/.venv-cu126}/bin/python}}
 if ! command -v "$PY" >/dev/null 2>&1; then PY=python3; fi
+if [ "${1:-}" = report ]; then exec sh "$HERE/export_text.sh"; fi
 cd "$HERE"
 exec "$PY" -m v9lib.orchestrate "$@"

@@ -3,7 +3,7 @@
 
 The cluster writes no .tex (12-20): `run.sh collect` writes each table as paper/<name>.txt (plain text) and keeps the
 LaTeX sources in paper/tables.json. This script reads tables.json from either
-  - an export file of `sh v9/export_text.sh` (v9-results-<node>-<time>.txt), or
+  - an export file of `sh v9/run.sh report` (v9-results-<node>-<time>.txt), or
   - a paper/ folder (or tables.json itself),
 and writes every table as <out dir>/<name>.tex.
 

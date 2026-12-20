@@ -74,7 +74,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 | `sh v9/run.sh` | The worker. Same line on every 4xH100 node, no arguments. Takes one ready task at a time (4 GPUs), in stage order; after each task it starts again from the first stage. Stays in the foreground and prints its log. Exits when nothing can start any more (then runs `collect` and prints the status). Exit code 0 = fine, 1 = some task or stage failed in this run, 75 = stopped by a signal (resumable). |
 | `sh v9/run.sh status` | The status screen (section 3). CPU only, starts nothing. `--full` adds every detail section; `--watch [SECONDS]` redraws (default 3 s) until Ctrl-C. |
 | `sh v9/run.sh collect` | Rewrites the result files in `$WORK/v9/paper/` from what is measured so far. CPU only. |
-| `sh v9/export_text.sh` | Runs `collect`, then writes one text file with the status screen and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
+| `sh v9/run.sh report` | Runs `collect`, then writes one text file with the status screen and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
 | `sh v9/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
 
@@ -169,7 +169,7 @@ Safe to read: every text file above (`.json`, `.jsonl`, `.log`, `.tex`, `.csv`, 
 You may, without asking:
 - Run `sh v9/run.sh status` (also with `--full`) and read the files of section 4. Do not use `--watch` yourself: it redraws until Ctrl-C and never
   returns, so your session would hang.
-- Run `sh v9/run.sh collect` or `sh v9/export_text.sh` when a report with numbers is wanted.
+- Run `sh v9/run.sh collect` or `sh v9/run.sh report` when a report with numbers is wanted.
 - Start the worker `sh v9/run.sh` on the node you are on, only when all three hold: the status shows no live worker on this host, the screen shows
   tasks that are not finished, and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
   The worker stays in the foreground for hours or days and holds the shell it was started in: start it only in a terminal the human gave you for
@@ -216,7 +216,7 @@ Never:
 | `--full` says `Llama runtime not runnable: ...` or `V8 locator seed ... changed ...` | Report the exact text. Do not move or edit files. |
 | `tau · NOT FROZEN` | Nothing if a worker is live (it freezes tau first). If `cannot be frozen yet: <reason>`, report the reason. |
 | `no task found (queue empty or not readable here)` | `$WORK` is not visible from this node or the path is wrong. Report; start nothing. |
-| `ALL DONE` | Run `sh v9/export_text.sh` and report the file path it prints. |
+| `ALL DONE` | Run `sh v9/run.sh report` and report the file path it prints. |
 | The worker you started exits with code 1 | Read its last `[v9]` lines (`failures this run: [...]`) and report them. |
 
 ## 7. Report to the human
@@ -325,7 +325,7 @@ When:
 - at `ALL DONE`, once.
 
 How (CPU only, a few minutes, starts nothing on GPUs, safe to repeat; never two at the same time):
-1. `sh v9/export_text.sh`. It runs `collect` (rewrites `$WORK/v9/paper/`: `results.json`, `*.tex`, `*.csv`, `*.dat`)
+1. `sh v9/run.sh report`. It runs `collect` (rewrites `$WORK/v9/paper/`: `results.json`, `*.tex`, `*.csv`, `*.dat`)
    and writes one text file `$WORK/v9-export/v9-results-<node>-<time>.txt` with the status screen and every
    `paper/` file, plus its `.sha256`. Copy the path it prints.
 2. List what the file holds: `grep -n "^===== " <file>` (first lines: host, time, code and `collect_exit`; then

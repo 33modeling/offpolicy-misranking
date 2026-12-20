@@ -1,5 +1,5 @@
 #!/bin/sh
-# V9 key results as one text file, no arguments: sh v9/export_text.sh
+# V9 key results as one text file, no arguments: sh v9/run.sh report
 #   -> $WORK/v9-export/v9-results-<node>-<time>.txt (+ .sha256)
 # Runs `sh v9/run.sh collect` first, then writes: node, time, code commit, collect exit code, the status screen,
 # and every file of $V9_ROOT/paper (tables as .txt, tables.json with their LaTeX sources, results.json, .csv, .dat, .json),
