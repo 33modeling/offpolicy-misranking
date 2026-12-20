@@ -12,6 +12,11 @@
 # partial checkpoints are preserved. Live locks always prevent a reset.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 export OM_ONLINE=0
 source scripts/setup_env.sh >/dev/null 2>&1
 [ -n "${OM_WORK:-}" ] || { echo "[abort] OM_WORK is not set (scripts/setup_env.sh)"; exit 1; }
@@ -25,7 +30,7 @@ MODEL_KEY=$("$PY" src/model_matrix.py --config "$CONFIG" list-models) \
 ROOT="$OM_WORK/runs/$RUN_ID/$MODEL_KEY"
 RESULTS="$OM_WORK/results/$RUN_ID/$MODEL_KEY"
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-LOCAL_LOCK_DIR=${OM_LOCAL_LOCK_DIR:-/tmp/offpolicy-misranking-$(id -u)}
+om_path LOCAL_LOCK_DIR OM_LOCAL_LOCK_DIR "/tmp/offpolicy-misranking-$(id -u)"
 mkdir -p "$LOCAL_LOCK_DIR" "$OM_WORK/locks"
 exec 8>>"$LOCAL_LOCK_DIR/primary.lock"
 flock -n 8 || { echo '[abort] this node has a live primary/additional launcher; stop only that launcher before resetting'; exit 1; }

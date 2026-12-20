@@ -16,6 +16,11 @@
 # and one bundle under $OM_WORK/exports/gate-decision-<UTC>.txt.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 BRANCHES="0 400"
 for arg in "$@"; do
   case "$arg" in
@@ -28,7 +33,7 @@ source scripts/setup_env.sh >/dev/null 2>&1
 PY="$VENV_DIR/bin/python"; [ -x "$PY" ] || PY=python3
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 TAG=${OM_OLMO3_MODEL_TAG:-olmo3-1025-7b-base-rlzero-grpo-h100-v2}
-ROOT=${OM_OLMO3_ROOT:-$OM_WORK/runs/$TAG}
+om_path ROOT OM_OLMO3_ROOT "$OM_WORK/runs/$TAG"
 RULE=${E5_GATE_RULE:-config/gate_rule.json}
 [ -s "$RULE" ] || { echo "[abort] frozen rule missing: $RULE"; exit 1; }
 read -r -a SEEDS <<< "${E5_SEEDS:-0 1 2}"

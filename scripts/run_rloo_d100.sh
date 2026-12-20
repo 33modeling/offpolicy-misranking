@@ -13,15 +13,20 @@
 # is left alone. The original root (rloo-selector-v2) and src/ are never written.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 MODE=${1:-run}
 case "$MODE" in
   run|prepare|check|status|results|plan) ;;
   *) echo 'usage: bash scripts/run_rloo_d100.sh [run|prepare|check|status|results|plan]'; exit 2 ;;
 esac
 [ "$#" -le 1 ] || { echo '[abort] no additional options; settings are fixed in this script'; exit 2; }
-export OM_WORK=${OM_WORK:-/group-volume/${OM_USER:-minsoo3.kim}/offpolicy-misranking}
+om_path OM_WORK OM_WORK "/group-volume/${OM_USER:-minsoo3.kim}/offpolicy-misranking"; export OM_WORK
 # Deliberately not RLOO_ROOT: an exported original root must never be picked up here.
-ROOT=${RLOO_D100_ROOT:-$OM_WORK/runs/rloo-selector-d100}
+om_path ROOT RLOO_D100_ROOT "$OM_WORK/runs/rloo-selector-d100"
 PY=${RLOO_PYTHON:-${VENV_DIR:-$OM_WORK/.venv-cu126}/bin/python}
 [ -x "$PY" ] || PY=python3
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"

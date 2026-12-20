@@ -2,14 +2,19 @@
 # Separate prospective suite. Never changes the reduced E5 root or selectors.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 MODE=${1:-run}
 case "$MODE" in run|prepare|status|summarize|plan) ;; *) echo "usage: bash scripts/run_method_choice.sh [run|prepare|status|summarize|plan]"; exit 2 ;; esac
 export OM_ONLINE=0
 source scripts/setup_env.sh >/dev/null 2>&1
 PY="$VENV_DIR/bin/python"
 TAG=${OM_OLMO3_MODEL_TAG:-olmo3-1025-7b-base-rlzero-grpo-h100-v2}
-ROOT=${OM_OLMO3_ROOT:-$OM_WORK/runs/$TAG}
-OUT_ROOT=${METHOD_CHOICE_ROOT:-$OM_WORK/runs/method-choice-v1}
+om_path ROOT OM_OLMO3_ROOT "$OM_WORK/runs/$TAG"
+om_path OUT_ROOT METHOD_CHOICE_ROOT "$OM_WORK/runs/method-choice-v1"
 export OUT_ROOT
 if [ "$MODE" = plan ]; then
   printf '%s\n' '[method-choice] MATH d100; seeds 0..4; 200 updates; 500 independent test questions x 32 responses' \

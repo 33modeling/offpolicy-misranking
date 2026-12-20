@@ -3,6 +3,11 @@
 # No downloads, artifact deletion or promotion of a partial primary matrix.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 ONCE=0
 FIRST=""
 while [ "$#" -gt 0 ]; do
@@ -26,7 +31,7 @@ source scripts/require_olmo3_complete.sh || exit 1
 require_olmo3_complete || exit $?
 COOLDOWN=${OM_RLZERO_FALLBACK_COOLDOWN_SECONDS:-900}
 [[ "$COOLDOWN" =~ ^[1-9][0-9]*$ ]] || exit 2
-LOCAL_LOCK_DIR=${OM_LOCAL_LOCK_DIR:-/tmp/offpolicy-misranking-$(id -u)}
+om_path LOCAL_LOCK_DIR OM_LOCAL_LOCK_DIR "/tmp/offpolicy-misranking-$(id -u)"
 mkdir -p "$LOCAL_LOCK_DIR" || exit 1
 exec 7>"$LOCAL_LOCK_DIR/fallback.lock"
 flock -n 7 || { echo '[fallback] another rotation worker owns this node'; exit 1; }

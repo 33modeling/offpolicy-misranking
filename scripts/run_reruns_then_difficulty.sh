@@ -7,7 +7,12 @@
 #   log: $WORK/runs/experiments/logs/then.<host>.log
 set -euo pipefail
 cd "$(dirname "$0")/.."
-WORK=${OM_WORK:-/group-volume/${OM_USER:-minsoo3.kim}/offpolicy-misranking}
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
+om_path WORK OM_WORK "/group-volume/${OM_USER:-minsoo3.kim}/offpolicy-misranking"
 V1=${V1_ROOT:-$WORK/runs/selection-switch-v1}
 BRANCHES=(states/s3-t100/points/view-100/random_reduced
           states/s4-t25/points/view-25/random_reduced
@@ -57,6 +62,9 @@ if [ "${THEN_DETACHED:-0}" != 1 ]; then
   exit 0
 fi
 
+trap 'rc=$?; printf "[then-exit] host=%s pid=%s rc=%s utc=%s\n" "$HOST" "$$" "$rc" "$(date -u +%FT%TZ)"' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 echo "[then] $(date -u +%FT%TZ) host=$HOST watcher started; waiting for 3 results under $V1"
 while [ "$(results_done)" -lt 3 ]; do
   sleep "$POLL"

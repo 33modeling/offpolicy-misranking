@@ -2,6 +2,11 @@
 # V3 only. Existing E5, Qwen and gate launchers are not modified.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 MODE=${1:-run}
 [ "$#" -eq 0 ] || shift
 case "$MODE" in run|prepare|status|why|summarize|live|stop|plan|cpu|fit|analyze|import-legacy|export) ;;
@@ -10,10 +15,11 @@ esac
 for option in "$@"; do
   case "$option" in --root|--root=*) echo '[abort] use NET_GATE_ROOT to set the output root'; exit 2 ;; esac
 done
-WORK=${OM_WORK:-$PWD/.work}
+default_work=$PWD/.work
 if [ -d "${GROUP_VOLUME:-/group-volume}" ]; then
-  WORK=${OM_WORK:-${GROUP_VOLUME:-/group-volume}/${OM_USER:-minsoo3.kim}/offpolicy-misranking}
+  default_work="${GROUP_VOLUME:-/group-volume}/${OM_USER:-minsoo3.kim}/offpolicy-misranking"
 fi
+om_path WORK OM_WORK "$default_work"
 export OM_WORK="$WORK"
 PY=${NET_GATE_PYTHON:-${VENV_DIR:-$WORK/.venv-cu126}/bin/python}
 [ -x "$PY" ] || PY=python3
@@ -26,7 +32,7 @@ export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 MKL_NUM_TH
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 if [ "$MODE" = cpu ]; then
   export CUDA_VISIBLE_DEVICES=""
-  CPU_PY=${NET_GATE_CPU_PYTHON:-${NET_GATE_PYTHON:-python3}}
+  om_path CPU_PY NET_GATE_CPU_PYTHON "${NET_GATE_PYTHON:-python3}" cmd
   exec "$CPU_PY" -m pytest -q tests/test_net_gain_gate.py tests/test_net_gain_gate_gpu.py \
     tests/test_net_gain_gate_recovery.py tests/test_net_gain_gate_recovery_math.py \
     tests/test_net_gate_memory_worker.py tests/test_net_gate_memory_math.py "$@"

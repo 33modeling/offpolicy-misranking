@@ -18,6 +18,11 @@
 # Requires the completed d0 points of seed MIX_SEED for math500 and MIX_OTHER.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 MODE=${1:-status}
 case "$MODE" in pool|point|e5|gate|status|results) ;; *) echo "usage: bash scripts/run_mixed_pool.sh [pool|point|e5|gate|status|results]"; exit 2 ;; esac
 trap '' HUP
@@ -27,7 +32,7 @@ source scripts/setup_env.sh >/dev/null 2>&1
 PY="$VENV_DIR/bin/python"; [ -x "$PY" ] || PY=python3
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 TAG=${OM_OLMO3_MODEL_TAG:-olmo3-1025-7b-base-rlzero-grpo-h100-v2}
-ROOT=${OM_OLMO3_ROOT:-$OM_WORK/runs/$TAG}
+om_path ROOT OM_OLMO3_ROOT "$OM_WORK/runs/$TAG"
 OTHER=${MIX_OTHER:-mbpp}; N_MATH=${MIX_MATH:-200}; N_OTHER=${MIX_N_OTHER:-200}; STEPS=${MIX_STEPS:-200}; SEED=${MIX_SEED:-0}
 NAME=math500mix
 MATH_RUN="$ROOT/family-math500-s$SEED/$TAG-s$SEED-math500-d0"

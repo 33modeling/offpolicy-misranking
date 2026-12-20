@@ -64,7 +64,7 @@ def test_gen_kwargs_blocks_config_defaults():
             hits = glob.glob(f"{root}/models--Qwen--Qwen2.5-*-Instruct/"
                              "snapshots/*/generation_config.json")
             if hits:
-                gc = GenerationConfig.from_pretrained(str(Path(hits[0]).parent))
+                gc = GenerationConfig.from_pretrained(str(Path(hits[0]).parent), local_files_only=True)
                 break
     if gc is None:  # 캐시 자체가 없는 환경 — 환경 문제로만 스킵
         print("  (스킵: Qwen2.5-Instruct generation_config 캐시 없음)")

@@ -15,6 +15,11 @@
 # the same command; the arm and baseline are leased and a busy node is left alone.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 MODE=${1:-run}
 case "$MODE" in
   run|prepare|status|results) ;;
@@ -29,7 +34,7 @@ PY="$VENV_DIR/bin/python"
 [ -x "$PY" ] || { echo "[abort] venv missing: $PY"; exit 1; }
 TAG=${OM_OLMO3_MODEL_TAG:-olmo3-1025-7b-base-rlzero-grpo-h100-v2}
 MATRIX=${OM_OLMO3_ROOT:-$OM_WORK/runs/$TAG}
-ROOT=${GATE_D100_ROOT:-$OM_WORK/runs/gate-pilot-d100-v1}
+om_path ROOT GATE_D100_ROOT "$OM_WORK/runs/gate-pilot-d100-v1"
 SEEDS=(0 1 2)
 TEST="$OM_WORK/inputs/e5-reduced/test-math500-d100.json"
 run_dir() { printf '%s/family-math500-s%s/%s-s%s-math500-d100\n' "$MATRIX" "$1" "$TAG" "$1"; }

@@ -14,6 +14,11 @@
 #   sh scripts/run_srgc_sr_refresh.sh all replicate
 set -eu
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 DATASET=${1:-}; TARGET=${2:-auto}; SCOPE=${3:-candidates}
 [ "$#" -le 4 ] || { echo "too many arguments" >&2; exit 2; }
 [ "$#" -le 3 ] || [ "$TARGET" = results ] || { echo "too many arguments" >&2; exit 2; }
@@ -62,7 +67,7 @@ case "$SCOPE" in
     *) echo "third argument must be candidates, pool, sr_hold, sr_refresh_matched, switch_repeat, switch_fixed<N> (e.g. switch_fixed200), direction_removed|direction_magnitude|direction_replaced, or replicate<k>-<random|sr|on_policy|switch|switch_fixed<N>> (e.g. replicate1-switch)" >&2; exit 2 ;;
 esac
 fi
-WORK=${OM_WORK:-${GROUP_VOLUME:-/group-volume}/${OM_USER:-minsoo3.kim}/offpolicy-misranking}
+om_path WORK OM_WORK "${GROUP_VOLUME:-/group-volume}/${OM_USER:-minsoo3.kim}/offpolicy-misranking"
 case "$DATASET" in math|all) EXPLICIT=${PAIR_PYTHON:-} ;; mbpp) EXPLICIT=${SWITCH_PYTHON:-} ;; esac
 PY=${EXPLICIT:-${VENV_DIR:-$WORK/.venv-cu126}/bin/python}
 if ! command -v "$PY" >/dev/null 2>&1; then

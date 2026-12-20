@@ -15,6 +15,11 @@
 # nodes may run the same command; arms are leased and a busy node is left alone.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 MODE=${1:-run}
 case "$MODE" in
   run|freeze|status|results) ;;
@@ -29,7 +34,7 @@ PY="$VENV_DIR/bin/python"
 [ -x "$PY" ] || { echo "[abort] venv missing: $PY"; exit 1; }
 TAG=${OM_OLMO3_MODEL_TAG:-olmo3-1025-7b-base-rlzero-grpo-h100-v2}
 MATRIX=${OM_OLMO3_ROOT:-$OM_WORK/runs/$TAG}
-ROOT=${SRGC_NEWSEEDS_ROOT:-$OM_WORK/runs/srgc-newseeds-v1}
+om_path ROOT SRGC_NEWSEEDS_ROOT "$OM_WORK/runs/srgc-newseeds-v1"
 SEEDS=(3 4)
 DRIFTS=(0 100 400)
 SELECTORS="random passrate_beta fresh_r"

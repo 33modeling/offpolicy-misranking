@@ -17,6 +17,11 @@
 # continuation -> CPU analyses and the export bundle.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# om_path NAME VAR DEFAULT [cmd]: an overridable path resolved in one place; prints "NAME=<value> (from VAR|default)" on stderr
+om_path() { eval "_omp_v=\${$2:-}"; if [ -n "$_omp_v" ]; then _omp_f=$2; else _omp_v=$3; _omp_f=default; fi
+  if [ "${4:-}" = cmd ] && [ "$_omp_f" != default ] && [ ! -x "$_omp_v" ] && ! command -v "$_omp_v" >/dev/null 2>&1; then
+    echo "refusing $2=$_omp_v: not an executable (unset $2 to use $3)" >&2; exit 2; fi
+  eval "$1=\$_omp_v"; echo "$1=$_omp_v (from $_omp_f)" >&2; }
 MODE=${1:-run}
 case "$MODE" in run|status|worker|dump|stop) ;; *) echo "usage: bash scripts/run_queue.sh [status|dump|stop]"; exit 2 ;; esac
 export OM_ONLINE=0
@@ -33,7 +38,12 @@ ensure_watch() {
   local pidfile="$NOTES/$HOST.watch.pid" pid
   pid=$(cat "$pidfile" 2>/dev/null)
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then return 0; fi
-  setsid nohup bash scripts/_node_watch.sh >/dev/null 2>&1 < /dev/null &
+  if [ -f "$NOTES/$HOST.watch.exit" ] && ! grep -q '^rc=0 ' "$NOTES/$HOST.watch.exit"; then
+    echo "[queue] the previous node watcher on $HOST ended: $(cat "$NOTES/$HOST.watch.exit")"
+  fi
+  # own session and SIGHUP ignored (closing the terminal does not stop it); its exit code goes to <host>.watch.exit
+  setsid bash -c 'trap "" HUP; rc=0; bash scripts/_node_watch.sh || rc=$?; printf "rc=%s end=%s\n" "$rc" "$(date -u +%FT%TZ)" > "$1"' \
+    node-watch "$NOTES/$HOST.watch.exit" >/dev/null 2>&1 < /dev/null &
   disown 2>/dev/null || true
   echo "[queue] node watcher started on $HOST: this node now reports itself every minute"
 }
@@ -58,7 +68,7 @@ if [ "$MODE" = dump ]; then
     done
     for f in "$NOTES"/*.log; do [ -s "$f" ] || continue; echo; echo "### queue log $(basename "$f") (last 60 lines)"; tail -n 60 "$f"; done
     TAG=${OM_OLMO3_MODEL_TAG:-olmo3-1025-7b-base-rlzero-grpo-h100-v2}
-    ROOT=${OM_OLMO3_ROOT:-$OM_WORK/runs/$TAG}
+    om_path ROOT OM_OLMO3_ROOT "$OM_WORK/runs/$TAG"
     POINT="$ROOT/family-math500mix-s${MIX_SEED:-0}/$TAG-s${MIX_SEED:-0}-math500mix-d0"
     echo; echo "### mixed point $POINT"
     ls -la "$POINT" 2>&1 | head -40
@@ -137,6 +147,10 @@ if [ "$MODE" = run ]; then
 fi
 # ---- worker (background)
 trap '' HUP
+# the worker's own end (crash, stop or done) is always in the queue log; a non-zero end that is not a stop also
+# becomes the node note that run_queue.sh status shows
+trap 'rc=$?; printf "[worker-exit] host=%s pid=%s rc=%s utc=%s\n" "$HOST" "$$" "$rc" "$(date -u +%FT%TZ)"
+      case "$rc" in 0|130) ;; *) note "exited rc=$rc" ;; esac' EXIT
 echo $$ > "$WPID"
 note() { printf 'host=%s pid=%s step=%s since=%s\n' "$HOST" "$$" "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NOTE"; }
 ( while :; do date -u +%Y-%m-%dT%H:%M:%SZ > "$BEAT" 2>/dev/null; sleep 60; done ) &
