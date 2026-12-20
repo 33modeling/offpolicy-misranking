@@ -1,4 +1,5 @@
 """V9 worker: waits while work can still open up, restarts stopped tasks by itself when nothing else is left."""
+import os
 import json
 import time
 
@@ -159,3 +160,35 @@ def test_native_abort_cause_is_kept_in_the_failure_text():
     assert text.startswith("exit code 134: a GPU process crashed with SIGABRT") and "native: terminate called" in text
     o.CRASH.update(why=None, error=None, native=None)
     assert not o.NATIVE_LINE.search("[rank0]: update 12 reward 0.31\n")
+
+
+def test_watchdog_timeout_asks_every_rank_for_its_stacks(tmp_path):
+    """12-21: ranks 1-3 were stuck outside NCCL for 6 h and nothing said where; on the watchdog line the worker
+    sends SIGUSR1 to the rank processes (never to torchrun)."""
+    import subprocess
+    import sys
+    import time
+    from v9lib import orchestrate as o
+    assert o.WATCHDOG_TIMEOUT.search("[rank0]:[E] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=35)")
+    child = ("import faulthandler,signal,sys,time;f=open(sys.argv[1],'w');"
+             "faulthandler.register(signal.SIGUSR1,file=f,all_threads=True);time.sleep(30)")
+    parent = ("import subprocess,sys,time;ps=[subprocess.Popen([sys.executable,'-c',sys.argv[1],sys.argv[2]+str(k)])"
+              " for k in range(2)];time.sleep(30)")
+    p = subprocess.Popen([sys.executable, "-c", parent, child, str(tmp_path / "rank")])
+    try:
+        for _ in range(100):
+            if len(o.child_pids(p.pid)) == 2:
+                break
+            time.sleep(0.05)
+        time.sleep(0.5)
+        sent = o.dump_rank_stacks(p.pid)
+        assert len(sent) == 2 and p.pid not in sent and p.poll() is None
+        for _ in range(100):
+            if all((tmp_path / f"rank{k}").is_file() and "most recent call first" in (tmp_path / f"rank{k}").read_text() for k in range(2)):
+                break
+            time.sleep(0.05)
+        assert all("most recent call first" in (tmp_path / f"rank{k}").read_text() for k in range(2))
+    finally:
+        for pid in o.child_pids(p.pid):
+            os.kill(pid, 9)
+        p.kill()

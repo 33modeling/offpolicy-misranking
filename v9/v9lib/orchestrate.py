@@ -323,6 +323,15 @@ def _run_child(stage, cohort, tid, tfile):
     # with TORCH_SHOW_CPP_STACKTRACES=1; both are log output only (an operator's own setting is kept).
     os.environ.setdefault("NCCL_DEBUG", "WARN")
     os.environ.setdefault("TORCH_SHOW_CPP_STACKTRACES", "1")
+    # 12-21 log: rank 0 waited 6 h in ALLREDUCE SeqNum 35 while ranks 1-3 had completed 34 and enqueued nothing more,
+    # i.e. they were stuck outside NCCL, and nothing recorded where. The flight recorder writes each rank's last
+    # collectives on a timeout, and the worker asks every live rank for its Python stacks (SIGUSR1, the handler
+    # cluster_child registers) the moment the watchdog reports the timeout.
+    progress = env.v9_root() / ".state" / "progress" / tid
+    progress.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("TORCH_NCCL_TRACE_BUFFER_SIZE", "2000")
+    os.environ.setdefault("TORCH_NCCL_DUMP_ON_TIMEOUT", "1")
+    os.environ["TORCH_NCCL_DEBUG_INFO_TEMP_FILE"] = str(progress / "nccl-trace-rank-")
     child_env = dict(os.environ, V8_EXIT_FILE=str(exit_file), PYTHONUNBUFFERED="1", V8_FAILURE_TOKEN=token,
                      SRGC_PROGRESS_DIR=str(env.v9_root() / ".state" / "progress" / tid),
                      CUDA_VISIBLE_DEVICES=os.environ.get("CUDA_VISIBLE_DEVICES", "0,1,2,3"))
@@ -330,7 +339,7 @@ def _run_child(stage, cohort, tid, tfile):
     with open(say.path or log_path(), "a") as fh:
         proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         STOP["child"] = proc
-        crashes, saved, error, native = [], None, None, []
+        crashes, saved, error, native, dumped = [], None, None, [], []
         for line in proc.stdout:
             sys.stdout.write(line)
             fh.write(line)
@@ -339,6 +348,9 @@ def _run_child(stage, cohort, tid, tfile):
                 error = m.group(1)[:300]
             if len(native) < 3 and NATIVE_LINE.search(line):
                 native.append(line.strip()[:300])
+            if WATCHDOG_TIMEOUT.search(line) and not dumped:
+                dumped = dump_rank_stacks(proc.pid)
+                say(f"collective timeout: asked {len(dumped)} rank process(es) for their stacks (SIGUSR1)")
             m = RANK_SIGNAL.search(line)
             if m:
                 crashes.append(m.group(2))
@@ -421,6 +433,37 @@ def classify_exit(rc, child_code, crashes, stopping):
     if child_code == 75:
         return 75, None
     return rc, None
+
+
+WATCHDOG_TIMEOUT = re.compile(r"Watchdog caught collective operation timeout", re.I)
+
+
+def child_pids(pid):
+    """Direct children of a process (torchrun's rank processes), from /proc."""
+    out = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text()
+        except OSError:
+            continue
+        if int(stat.rsplit(")", 1)[1].split()[1]) == pid:
+            out.append(int(entry.name))
+    return sorted(out)
+
+
+def dump_rank_stacks(torchrun_pid):
+    """SIGUSR1 to every rank process under torchrun: each writes all its threads' Python stacks to its dump file
+    (cluster_child.install_diagnostics registers the handler). Never signals torchrun itself."""
+    sent = []
+    for pid in child_pids(torchrun_pid):
+        try:
+            os.kill(pid, signal.SIGUSR1)
+            sent.append(pid)
+        except OSError:
+            pass
+    return sent
 
 
 def failure_text(rc):
