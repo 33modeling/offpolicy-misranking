@@ -24,7 +24,7 @@ mkdir -p "$OUTDIR" 2>/dev/null || OUTDIR=$HOME/v9-export
 mkdir -p "$OUTDIR/$NAME/logs" || { echo "[v9-export] cannot create $OUTDIR/$NAME" >&2; exit 2; }
 D="$OUTDIR/$NAME"
 FAILED=
-[ -d "$V9" ] || { echo "[v9-export] no V9 results at $V9" >&2; exit 2; }
+[ -d "$V9" ] || { echo "[v9-export] no V9 results yet at $V9 (nothing to export; start: sh v9/run.sh)"; exit 0; }
 {
     echo "host=$HOST at=$(date '+%Y-%m-%d %H:%M:%S %Z') v9_root=$V9"
     echo "code=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"

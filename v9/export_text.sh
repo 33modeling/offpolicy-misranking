@@ -16,7 +16,7 @@ HOST=$(hostname 2>/dev/null || echo node)
 OUTDIR=${V9_EXPORT_OUT:-$WORK/v9-export}
 mkdir -p "$OUTDIR" 2>/dev/null || { OUTDIR=$HOME/v9-export; mkdir -p "$OUTDIR"; }
 OUT="$OUTDIR/v9-results-$HOST-$(date +%Y%m%d-%H%M%S).txt"
-[ -d "$V9" ] || { echo "[v9-text] no V9 results at $V9" >&2; exit 2; }
+[ -d "$V9" ] || { echo "[v9-text] no V9 results yet at $V9 (nothing to export; start: sh v9/run.sh)"; exit 0; }
 echo "[v9-text] collect ..."
 LOG="$OUT.collect.log"
 sh "$HERE/run.sh" collect > "$LOG" 2>&1
