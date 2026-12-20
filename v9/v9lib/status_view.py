@@ -85,6 +85,27 @@ def starts(tid):
     return [r for r in rows if isinstance(r, dict) and isinstance(r.get("at"), (int, float))]
 
 
+def train_saved(cohort_root, task, since):
+    """(last saved update or None, True when an update was saved at or after `since`) of a training run, from the
+    per-update records of its attempts (runs/<run id>/attempts/<attempt>/updates.jsonl, one line per update)."""
+    last, moved = None, False
+    try:
+        files = list((cohort_root / "runs" / task["run_id"] / "attempts").glob("*/updates.jsonl"))
+    except (OSError, KeyError, TypeError):
+        return None, False
+    for path in files:
+        try:
+            ups = [json.loads(line).get("completed_updates") for line in path.read_text().splitlines() if line.strip()]
+            when = path.stat().st_mtime
+        except (OSError, ValueError, AttributeError):
+            continue
+        ups = [u for u in ups if isinstance(u, int)]
+        if ups:
+            last = max(ups) if last is None else max(last, *ups)
+            moved = moved or when >= since
+    return last, moved
+
+
 def restarted(tasks):
     """(task, node, kind, text) for unfinished tasks started RESTART_NOTICE times or more."""
     out = []
@@ -104,6 +125,19 @@ def restarted(tasks):
             out.append((task_name(i), last.get("host"), "continues",
                         f"{n}{share} questions saved; started {len(rows)} times in {hours:.0f} h, every start goes on "
                         f"from the saved questions"))
+            continue
+        if task.get("kind") == "train":   # a long training is started often because nodes stop: stuck only when
+            # the last RESTART_NOTICE starts saved no update
+            upd, moved = train_saved(env.v9_root() / i["cohort"], task, rows[-RESTART_NOTICE]["at"])
+            of = f" of {task['horizon']}" if task.get("horizon") else ""
+            if moved:
+                out.append((task_name(i), last.get("host"), "continues",
+                            f"update {upd}{of} saved; started {len(rows)} times in {hours:.0f} h, every start goes "
+                            f"on from the saved update"))
+                continue
+            out.append((task_name(i), last.get("host"), "never finishes",
+                        f"started {len(rows)} times in {hours:.0f} h and the last {RESTART_NOTICE} starts saved no "
+                        f"update (saved update: {'none' if upd is None else str(upd) + of})"))
             continue
         out.append((task_name(i), last.get("host"), "never finishes",
                     f"started {len(rows)} times in {hours:.0f} h without finishing: nodes stop before it ends "

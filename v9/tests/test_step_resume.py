@@ -131,6 +131,31 @@ def test_status_shows_saved_questions_of_an_evaluation_that_is_started_often(tmp
     assert "120 of 300 (40%)" in text and "continues" in text and "never finishes" not in text
 
 
+def test_status_shows_saved_updates_of_a_training_that_is_started_often(tmp_path, monkeypatch):
+    import os
+    import time
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    task = {"kind": "train", "run_id": "olmo_math.v9_x15.s6.bank_sr_t025.aaaa", "horizon": 275}
+    for _ in range(4):
+        orchestrate.record_start(task["run_id"])
+
+    def plan(stage):
+        if stage == "x15":
+            return [item("x15", "olmo_math", "s6.sr.train", "ready", task=task)]
+        return fake_plan("none")(stage)
+    text = render(plan, full=False)
+    assert "never finishes" in text and "saved no update (saved update: none)" in text
+    a = tmp_path / "v9" / "olmo_math" / "runs" / task["run_id"] / "attempts" / "a1"
+    a.mkdir(parents=True)
+    (a / "updates.jsonl").write_text("".join(json.dumps({"completed_updates": u}) + "\n" for u in range(26, 91)))
+    text = render(plan, full=False)
+    assert "update 90 of 275 saved" in text and "continues" in text and "never finishes" not in text
+    old = time.time() - 86400   # the records are older than the last three starts: nothing was saved since
+    os.utime(a / "updates.jsonl", (old, old))
+    text = render(plan, full=False)
+    assert "never finishes" in text and "saved update: 90 of 275" in text
+
+
 def test_nothing_is_written_before_an_hour_has_passed(tmp_path, monkeypatch):
     backend, ids = wrapped(tmp_path)
     ids, path = ids[:14], step_resume.partial_dir(tmp_path, "run") / "rank0of1.jsonl"
