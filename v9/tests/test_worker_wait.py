@@ -140,3 +140,22 @@ def test_every_stop_signal_is_a_resumable_stop(monkeypatch):
             signal.signal(getattr(signal, n), h)
     assert set(seen) == {"SIGTERM", "SIGINT", "SIGHUP"}
     assert all(h is o._on_signal for h in seen.values()), seen
+
+
+def test_native_abort_cause_is_kept_in_the_failure_text():
+    """12-21: a SIGABRT in a thread with no Python frame left no cause in the failure record."""
+    from v9lib import orchestrate as o
+    lines = ["[rank0]: step 112\n",
+             "terminate called after throwing an instance of 'c10::DistBackendError'\n",
+             "  what():  [PG ID 0 PG GUID 0 Rank 0] NCCL error: unhandled system error, NCCL version 2.21.5\n",
+             "[rank0]:[W] ProcessGroupNCCL.cpp: something\n",
+             "traceback : Signal 6 (SIGABRT) received by PID 1234\n"]
+    native = [x.strip() for x in lines if o.NATIVE_LINE.search(x)][:3]
+    assert native[0].startswith("terminate called") and "NCCL error: unhandled system error" in native[1]
+    crashes = [o.RANK_SIGNAL.search(lines[-1]).group(2)]
+    rc, why = o.classify_exit(1, None, crashes, stopping=False)
+    o.CRASH.update(why=why, error=None, native=" / ".join(native))
+    text = o.failure_text(rc)
+    assert text.startswith("exit code 134: a GPU process crashed with SIGABRT") and "native: terminate called" in text
+    o.CRASH.update(why=None, error=None, native=None)
+    assert not o.NATIVE_LINE.search("[rank0]: update 12 reward 0.31\n")

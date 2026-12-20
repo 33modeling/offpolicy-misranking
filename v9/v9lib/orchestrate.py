@@ -318,6 +318,11 @@ def _run_child(stage, cohort, tid, tfile):
     cmd = [py, "-m", "torch.distributed.run", "--standalone", f"--nproc_per_node={nproc}", "--max_restarts=0",
            str(env.V9_DIR / "child.py"), "--cohort", cohort, "--task-file", str(tfile), "--root", str(env.v9_root())]
     token = f"{socket.gethostname()}-{os.getpid()}-{time.time_ns()}"
+    # 12-21: X15 s6 bank_sr_t025 died three times with SIGABRT "in a thread with no Python frame" and the failure
+    # record held no cause. NCCL prints its own error only with NCCL_DEBUG=WARN, and a C++ exception's stack only
+    # with TORCH_SHOW_CPP_STACKTRACES=1; both are log output only (an operator's own setting is kept).
+    os.environ.setdefault("NCCL_DEBUG", "WARN")
+    os.environ.setdefault("TORCH_SHOW_CPP_STACKTRACES", "1")
     child_env = dict(os.environ, V8_EXIT_FILE=str(exit_file), PYTHONUNBUFFERED="1", V8_FAILURE_TOKEN=token,
                      SRGC_PROGRESS_DIR=str(env.v9_root() / ".state" / "progress" / tid),
                      CUDA_VISIBLE_DEVICES=os.environ.get("CUDA_VISIBLE_DEVICES", "0,1,2,3"))
@@ -325,13 +330,15 @@ def _run_child(stage, cohort, tid, tfile):
     with open(say.path or log_path(), "a") as fh:
         proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         STOP["child"] = proc
-        crashes, saved, error = [], None, None
+        crashes, saved, error, native = [], None, None, []
         for line in proc.stdout:
             sys.stdout.write(line)
             fh.write(line)
             m = ERROR_LINE.match(line.strip())
             if m:
                 error = m.group(1)[:300]
+            if len(native) < 3 and NATIVE_LINE.search(line):
+                native.append(line.strip()[:300])
             m = RANK_SIGNAL.search(line)
             if m:
                 crashes.append(m.group(2))
@@ -349,6 +356,7 @@ def _run_child(stage, cohort, tid, tfile):
     exit_file.unlink(missing_ok=True)
     rc, CRASH["why"] = classify_exit(rc, child_code, crashes, STOP["flag"])
     CRASH["error"] = error if rc != 0 else None
+    CRASH["native"] = " / ".join(native) if rc != 0 and native else None
     if CRASH["why"]:
         where = crash_place(env.v9_root() / ".state" / "progress" / tid, token)
         CRASH["why"] += (f"; on {socket.gethostname()}" + (f", last saved update {saved}" if saved is not None else "")
@@ -384,7 +392,12 @@ def crash_place(directory, token):
 # torchrun's failure summary: "traceback : Signal 11 (SIGSEGV) received by PID 620590"
 RANK_SIGNAL = re.compile(r"Signal (\d+) \((SIG[A-Z0-9]+)\) received by PID")
 STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")
-CRASH = {"why": None, "error": None}
+CRASH = {"why": None, "error": None, "native": None}
+# 12-21: what a native abort says before it dies (C++ terminate, NCCL or CUDA error, watchdog); the first lines are
+# kept with the failure record, so the status says why a rank aborted "in a thread with no Python frame".
+NATIVE_LINE = re.compile(r"terminate called|what\(\):|NCCL (?:error|WARN)|ncclInternalError|ncclSystemError|"
+                         r"ncclUnhandledCudaError|ncclRemoteError|CUDA error|DistBackendError|Watchdog caught|"
+                         r"illegal memory access|device-side assert|CUBLAS_STATUS|cudaError|NCCL watchdog", re.I)
 # 12-15: status showed 65 X12 failures as only 'exit code 1'. The last Python error line of the child's output is
 # kept with the failure record so the screen says what failed.
 ERROR_LINE = re.compile(r"^(?:\[rank\d+\]:?\s*)?([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt)\b.*)$")
@@ -413,7 +426,9 @@ def classify_exit(rc, child_code, crashes, stopping):
 def failure_text(rc):
     why = CRASH.get("why")
     err = CRASH.get("error")
-    return f"exit code {rc}" + (f": {why}" if why else "") + (f" · {err}" if err else "")
+    native = CRASH.get("native")
+    return (f"exit code {rc}" + (f": {why}" if why else "") + (f" · {err}" if err else "")
+            + (f" · native: {native}" if native else ""))
 
 
 def _on_signal(signum, frame):  # noqa: ARG001
