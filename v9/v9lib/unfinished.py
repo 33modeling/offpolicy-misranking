@@ -134,6 +134,15 @@ def rank_progress(tid, limit=16):
         detail = " ".join(f"{k}={v}" for k, v in sorted(rec.items()) if k != "stage")
         rows.append(_clip(f"{path.stem}: {rec.get('stage', '?')} at {_when(at) if at else '?'}"
                           + (f" ({detail})" if detail else "")))
+    # v9lib.bounded_verify: verifier calls that hit the hard limit (worker killed, reward 0)
+    for path in sorted(d.glob("verify-timeouts-rank-*.jsonl")):
+        try:
+            lines = path.read_text().splitlines()
+            last = json.loads(lines[-1]) if lines else {}
+        except (OSError, ValueError):
+            continue
+        rows.append(_clip(f"{path.stem}: {len(lines)} verifier call(s) over {last.get('limit_seconds', '?')}s, last "
+                          f"prompt {last.get('prompt')} at {_when(last['time']) if last.get('time') else '?'}"))
     return rows
 
 

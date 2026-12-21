@@ -183,6 +183,10 @@ def main():
     from v9lib import eval_resume
     if eval_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
         print("V9 child: evaluation saves its finished questions about once an hour and continues from them after a kill", flush=True)
+    from v9lib import bounded_verify
+    if bounded_verify.install(cluster_child) and os.environ.get("RANK", "0") == "0":
+        print(f"V9 child: math verifier runs in a worker process, one call ends within "
+              f"{bounded_verify.hard_seconds():.0f}s (V9_VERIFY_HARD_SECONDS)", flush=True)
     from v9lib import step_resume
     if step_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
         print("V9 child: long scoring and cache blocks save about once an hour and continue after a kill", flush=True)
