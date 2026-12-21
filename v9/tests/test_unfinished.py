@@ -188,3 +188,20 @@ def test_report_file_has_the_unfinished_part_between_status_and_tables(tmp_path)
     import make_tex
     tables = make_tex.tables_from(path)       # the PC side still reads the tables of this file, and only them
     assert list(tables) == ["x15_scale"] and "sr | pending" in tables["x15_scale"] and "t1" not in tables["x15_scale"]
+
+
+def test_report_says_where_each_rank_was(tmp_path, monkeypatch):
+    """12-21 X15 SR: rank 0 in the gradient all-reduce, the others before it; the report shows each rank's last record."""
+    import json as _json
+    from v9lib import unfinished as u
+    monkeypatch.setattr(u.env, "v9_root", lambda: tmp_path)
+    d = tmp_path / ".state" / "progress" / "t1"
+    d.mkdir(parents=True)
+    (d / "rank-0.json").write_text(_json.dumps({"stage": "policy_update", "updated": 1766300000.0}))
+    (d / "rank-1.json").write_text(_json.dumps({"stage": "rollout", "updated": 1766290000.0, "prompt": "math-123",
+                                                "responses": 8}))
+    (d / "rank-10.json").write_text("not json")
+    rows = u.rank_progress("t1")
+    assert rows[0].startswith("rank-0: policy_update at ")
+    assert rows[1].startswith("rank-1: rollout at ") and "prompt=math-123" in rows[1]
+    assert len(rows) == 2

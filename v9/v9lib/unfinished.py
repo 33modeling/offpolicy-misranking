@@ -115,6 +115,28 @@ def stack_tails(cohort_root, tid):
     return out
 
 
+def rank_progress(tid, limit=16):
+    """The last record each rank wrote (srgc_rebuttal.progress: rank-<r>.json = stage, time, prompt): where every
+    rank was when a task stopped. 12-21 X15 SR: rank 0 waited in the gradient all-reduce of an update while the other
+    ranks were somewhere before it; this line says where."""
+    d = env.v9_root() / ".state" / "progress" / tid
+    try:
+        paths = sorted(d.glob("rank-*.json"), key=lambda p: int(p.stem.split("-")[1]) if p.stem.split("-")[1].isdigit() else 0)
+    except OSError:
+        return []
+    rows = []
+    for path in paths[:limit]:
+        try:
+            rec = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        at = rec.pop("updated", None)
+        detail = " ".join(f"{k}={v}" for k, v in sorted(rec.items()) if k != "stage")
+        rows.append(_clip(f"{path.stem}: {rec.get('stage', '?')} at {_when(at) if at else '?'}"
+                          + (f" ({detail})" if detail else "")))
+    return rows
+
+
 def describe(i, out):
     tid, task = i["tid"], i.get("task") or {}
     root = env.v9_root() / i["cohort"]
@@ -154,6 +176,11 @@ def describe(i, out):
     files = _files(env.v9_root() / ".state" / "progress" / tid)
     if files:
         out("progress folder (newest first): " + "; ".join(files))
+    ranks = rank_progress(tid)
+    if ranks:
+        out("last record of each rank:")
+        for line in ranks:
+            out("  " + line)
     path, lines = task_log(tid, rows)
     if path is not None:
         out(f"log {path} (last {len(lines)} lines of this task):")
