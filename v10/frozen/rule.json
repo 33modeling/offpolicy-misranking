@@ -1,0 +1,53 @@
+{
+  "schema": 3,
+  "statistic": "crossfit_cosine_v1",
+  "statistic_definition": "D_i = (1/4) * sum over the four (h, w) of Cov_j(z(s^{h,w}), m^{h',w'}) - Cov_j(z(q), mbar). h in {A, B}: the candidate's two leave-one-out groups; w in {1, 2}: the two halves of the validation prompts; h', w' the other halves. pbar_j^h = mean projected scoring gradient of candidate j over the responses of half h (pbar^A + pbar^B = 2 p_j, p_j the vector Alignment uses); vbar^w = mean validation gradient over the prompts of half w (the mean of vbar^1 and vbar^2 weighted by their prompt counts is the validation vector Alignment uses). m_j^{h,w} = <vbar^w, pbar_j^h>; s_j^{h,w} = the engine's ranking score (cosine_scores) of pbar_j^h against vbar^w; mbar_j = mean of the four m_j^{h,w}. Cov and the standardization z over the n candidates of the refresh, divisor n - 1; a term whose sd is 0 is 0",
+  "split": "loo_groups_first_half",
+  "split_definition": "half A = responses 0 .. R/2-1, half B = responses R/2 .. R-1 in the response order of the scoring rollout. With R = 8 and leave-one-out groups of 4 the halves are the two leave-one-out groups: the advantages of one half use no reward of the other half",
+  "q": "cached_rank_within_candidates",
+  "q_definition": "q_j = n-1-r_j, r_j = position of candidate j among the n candidates in the engine's own cached success-rate order (Engine.sr_ranked_ids: -|p0 - 1/2| descending, ties broken by the engine's seeded draw); the top k by q are the prompts Cached takes from these candidates",
+  "k": "training_prompts",
+  "check_interval": "selection_interval",
+  "checks": "every Alignment refresh of the run: updates 25, 50, ..., 250 with the 25-update prefix, interval 25 and horizon 275",
+  "rule": "self_normalized_sum_v1",
+  "rule_definition": "S_n = D_1 + ... + D_n, V_n = sqrt(D_1^2 + ... + D_n^2); switch to Cached at the first check n with S_n < -V_n; otherwise keep Alignment; never switching is allowed",
+  "secondary": {
+    "inner_product": "Cov_j(a^A, a^B) / sd_j(a/2) - Cov_j(z(q), a/2), a^h_j = <v, p^h_j> with the whole validation vector v (p^h_j the half sums, a = a^A + a^B)",
+    "half_selector": "1/2 * sum over halves h of [Cov_j(z(a^h), a^h') - Cov_j(z(q), a^h')]",
+    "top_k": "1/2 * sum over halves h of [mean over the top k by a^h of a^h' - mean over the top k by q of a^h']; ties keep the candidate draw order",
+    "rho_hat": "Corr_j(a^A, a^B)",
+    "r_c_hat": "Corr_j(q, a)",
+    "budget_aware": "D_i - lambda_i, lambda_i = (kappa_i / I) * (mean_j(mbar_j) / c_kn + Cov_j(z(q), mbar)), kappa_i = GPU-seconds of this scoring pass / mean training GPU-seconds per update of the run so far, I = check interval in updates; recorded only"
+  },
+  "arms": {
+    "seq": {
+      "decide": true
+    },
+    "seq_refresh": {
+      "decide": true,
+      "refresh": true
+    },
+    "seq2": {
+      "decide": true,
+      "two_way": true
+    }
+  },
+  "refresh": {
+    "trigger": "mean_abs_batch_rate_drift_v1",
+    "definition": "after the switch, every check_every updates: mean over the updates trained since the switch of |training-batch success rate - mean cached success rate of the same prompts|; above threshold: the cache is rebuilt once from the current model (pool x responses, engine cache path of V9 x16) and charged to the run; at most one rebuild",
+    "threshold": 0.15,
+    "check_every": 25
+  },
+  "two_way": {
+    "probe_every": 50,
+    "definition": "after the switch, at every probe_every-th update since the switch: one Alignment scoring pass (charged to the run); with the D values of the probes since the switch, S_n > V_n returns to Alignment (the same rule mirrored); after a return the forward rule starts again from that check"
+  },
+  "validation_split": "position_parity",
+  "validation_split_definition": "half 1 = validation prompts at even positions (0, 2, ...) of the engine's validation list, half 2 = odd positions",
+  "c_kn": {
+    "k": 4,
+    "n": 40,
+    "value": 1.694,
+    "meaning": "expected mean of the k largest of n standard normal values (selection intensity)"
+  }
+}

@@ -95,7 +95,11 @@ X27_COHORT = "olmo_math"
 X28_COHORT = "olmo_math"
 X28_ARMS = {"dapo_reuse": "dynreuse_early", "mopps": "mopps_early"}
 REVISION_STAGES = ("x25", "x26", "x27", "x28")
-STAGES = ("freeze-tau", "x1", "x2", "x5", "x3", "x4", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
+# switch-v10 (v10/README.md): the sequential switch rule. Planners, engine and report are in v10/v10lib; the stages
+# run in this queue right after x1 (x1 holds the baselines they are compared with), in this order.
+V10_DIR = REPO / "v10"
+V10_STAGES = ("e1", "e2", "e3", "e5", "e4")
+STAGES = ("freeze-tau", "x1", *V10_STAGES, "x2", "x5", "x3", "x4", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
           "x17", "x21", "x19", "x20", *X23_X24_STAGES, *REVISION_STAGES, "collect")
 
 
@@ -136,7 +140,7 @@ def activate():
     """Make `switching` (V8 runner) and `srgc_rebuttal` (frozen trainer) importable."""
     root = code_root()
     os.environ.setdefault("V8_CODE_ROOT", str(root))
-    for p in (str(V9_DIR), str(V8_RUNNER), str(root / "scripts"), str(root), str(root / "src")):
+    for p in (str(V10_DIR), str(V9_DIR), str(V8_RUNNER), str(root / "scripts"), str(root), str(root / "src")):
         if p not in sys.path:
             sys.path.insert(0, p)
     return root
@@ -149,6 +153,8 @@ def cohort_python(cohort, fallback):
         names.append("QWEN_PYTHON")
     if cohort.startswith("llama_"):
         names.append("LLAMA_PYTHON")
+    if cohort.startswith("gemma_"):
+        names += ["GEMMA_PYTHON", "LLAMA_PYTHON"]   # the Gemma entry asks for the interpreter of the Llama job
     names.append({"math": "PAIR_PYTHON", "mbpp": "SWITCH_PYTHON"}.get(cohort.rsplit("_", 1)[-1], ""))
     names.append("V8_PYTHON")
     for name in names:

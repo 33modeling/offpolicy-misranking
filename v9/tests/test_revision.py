@@ -155,6 +155,7 @@ def test_revision_stages_come_after_every_earlier_stage():
     from v9lib import status_view
     k = env.STAGES.index("x24")
     assert env.STAGES[k + 1:] == ("x25", "x26", "x27", "x28", "collect")
+    assert env.STAGES[:7] == ("freeze-tau", "x1", "e1", "e2", "e3", "e5", "e4")   # switch-v10, right after x1
     for s in env.REVISION_STAGES:
         assert s in stages.PLANNERS and s in status_view.STAGE_TITLES and status_view.STAGE_TITLES[s].isascii()
 

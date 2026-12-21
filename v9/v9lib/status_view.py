@@ -375,10 +375,16 @@ STAGE_TITLES = {
     "x26": "X26 equal compute: Staged continued to B, cache inside B",
     "x27": "X27 phase controls from the initial model (OLMo MATH)",
     "x28": "X28 DAPO with reused rollouts and MoPPS (OLMo MATH)",
+    "e1": "E1 V10 statistic on saved states (scoring only)",
+    "e2": "E2 V10 seq, seeds 5-9, eight cohorts",
+    "e3": "E3 V10 seq, fresh seeds 10-14",
+    "e5": "E5 V10 seq with one cache rebuild",
+    "e4": "E4 V10 two-way arm (gated)",
     "collect": "result files",
 }
 COHORT_NAMES = {"olmo_math": "OLMo MATH", "olmo_mbpp": "OLMo MBPP", "qwen_math": "Qwen MATH",
-                "qwen_mbpp": "Qwen MBPP", "llama_math": "Llama MATH", "llama_mbpp": "Llama MBPP", "all": "all"}
+                "qwen_mbpp": "Qwen MBPP", "llama_math": "Llama MATH", "llama_mbpp": "Llama MBPP", "gemma_math": "Gemma MATH",
+                "gemma_mbpp": "Gemma MBPP", "all": "all"}
 CELL = {"done": "✓", "running": "▶", "ready": "ready", "retrying": "retry", "blocked": "wait", "failed": "FAIL"}
 WIDTH = 118
 

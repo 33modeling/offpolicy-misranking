@@ -8,6 +8,9 @@ Task kinds:
   evaluate  V8 execute_eval  (immutable final-split evaluation of one retained snapshot)
   measure   v9lib.measure.execute_measure (X5; scoring and log-probs only, no optimizer step)
   bench     v9lib.bench.execute_bench (X12; public-benchmark evaluation of one retained snapshot)
+  v10_score v10lib.score.execute_score (switch-v10 e1; one Alignment scoring pass on a saved state)
+A training whose method carries a `v10` block (arms seq, seq_refresh, seq2) and the plain Alignment runs of the
+Llama and Gemma cohorts run under v10lib (half sums inside the scoring pass, SeqEngine); see v10/README.md.
 
 OLMo/Qwen cohorts reuse v8/experiments/cluster_child.py unchanged (model loading, LoRA, verifier
 runtime, attention, protected rollouts); only the task dispatch is extended to `measure`.
@@ -41,6 +44,9 @@ def dispatch_factory(original_train, beta=None):
         if task.get("kind") == "bench":
             from v9lib.bench import execute_bench
             return execute_bench(task, ctx)
+        if task.get("kind") == "v10_score":
+            from v10lib.score import execute_score
+            return execute_score(task, ctx)
         return original_train(task, ctx)
     return dispatch
 
@@ -175,8 +181,12 @@ def main():
             install_lr_override(task["learning_rate_override"])
         from fake.fake_child import main as fake_main
         return fake_main(args, task, seed_loc)
+    gemma_cohort = args.cohort.startswith("gemma_")
+    if gemma_cohort:   # caches and the pinned package overlay, before Torch / Transformers are imported
+        from v10lib import gemma
+        gemma.activate_packages(seed_loc)
     from switching import runner
-    fixes = v8_entry_fixes(args.root, task_id, repairs=not args.cohort.startswith("llama_"))
+    fixes = v8_entry_fixes(args.root, task_id, repairs=not args.cohort.startswith(("llama_", "gemma_")))
     if os.environ.get("RANK", "0") == "0":
         print(f"V9 child: V8 entry fixes {', '.join(fixes)}", flush=True)
     import cluster_child  # v8/experiments/cluster_child.py (unchanged)
@@ -187,6 +197,9 @@ def main():
     if bounded_verify.install(cluster_child) and os.environ.get("RANK", "0") == "0":
         print(f"V9 child: math verifier runs in a worker process, one call ends within "
               f"{bounded_verify.hard_seconds():.0f}s (V9_VERIFY_HARD_SECONDS)", flush=True)
+    from v10lib import hooks as v10_hooks   # below step-resume: a prompt that is reused keeps its saved half
+    if v10_hooks.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
+        print("V10 child: half sums of the candidate gradients are taken inside the scoring pass (v10/README.md)", flush=True)
     from v9lib import step_resume
     if step_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
         print("V9 child: long scoring and cache blocks save about once an hour and continue after a kill", flush=True)
@@ -194,6 +207,10 @@ def main():
         from v9lib.llama_child import main as llama_main
         runner.execute_train = dispatch_factory(runner.execute_train)
         return llama_main(args, task_id)
+    if gemma_cohort:
+        from v10lib.gemma_child import main as gemma_main
+        runner.execute_train = dispatch_factory(runner.execute_train)
+        return gemma_main(args, task_id)
     runner.execute_train = dispatch_factory(runner.execute_train)
     if task.get("plan_overrides"):
         install_plan_overrides(task["plan_overrides"])

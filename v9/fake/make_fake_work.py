@@ -205,6 +205,17 @@ def main():
         prefixes[s] = make_prefix(ctx, work / "fake-runs" / "llama_math" / f"seed-{s}", coderepo.srgc())
     atomic_write_json(work / "v9-fake-inputs" / "llama_math-locator.json",
                       locator("llama_math", work, [5, 6, 7, 8, 9], "toy", bpath, prefixes))
+    # Gemma MATH (switch-v10): prefixes only, like Llama MATH; Gemma MBPP: absent ('Gemma plan not found')
+    gpath = work / "fake-inputs" / "gemma_math-bundle.json"
+    if not gpath.exists():
+        toy_bundle(gpath)
+    gdata = load_bundle(gpath)
+    gprefixes = {}
+    for s in (5, 6, 7, 8, 9):
+        ctx, _ = build_ctx(work / "fake-runs" / "gemma_math", s, {"fake": {"backend": "toy"}}, gdata)
+        gprefixes[s] = make_prefix(ctx, work / "fake-runs" / "gemma_math" / f"seed-{s}", coderepo.srgc())
+    atomic_write_json(work / "v9-fake-inputs" / "gemma_math-locator.json",
+                      locator("gemma_math", work, [5, 6, 7, 8, 9], "toy", gpath, gprefixes))
     fake_cache_receipt(work, "olmo_math")
     print(json.dumps({"work": str(work), "v8": str(work / "v8")}))
 

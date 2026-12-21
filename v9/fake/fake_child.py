@@ -83,6 +83,11 @@ def main(args, task, seed_loc):
             raise RuntimeError(f"V9_FAKE_FAIL_TASK: injected failure of {task_id}")
         if os.environ.get("V9_FAKE_STOP_AFTER_UPDATE") and task["kind"] == "train":
             task["debug_stop_after_update"] = int(os.environ["V9_FAKE_STOP_AFTER_UPDATE"])
+        from v10lib import hooks as v10_hooks   # switch-v10: half sums + SeqEngine, as in the GPU child
+        v10_hooks.install_ctx(ctx, root, task)
+        if task["kind"] == "v10_score":
+            from v10lib.score import execute_score
+            return execute_score(task, ctx)
         if task["kind"] == "evaluate":
             return runner.execute_eval(task, ctx)
         if task["kind"] == "measure":

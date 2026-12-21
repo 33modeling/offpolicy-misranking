@@ -1391,3 +1391,14 @@ def _revision(name):
 # 2026-12-16 revision stages (v9/DESIGN-REVISION-2026-12-16.md): x25 here, x26-x28 in v9lib/revision.py
 PLANNERS.update({"x25": x25_items, "x26": _revision("x26_items"), "x27": _revision("x27_items"),
                  "x28": _revision("x28_items")})
+
+
+def _v10(name):
+    def planner():
+        from v10lib import stages as v10_stages
+        return v10_stages.PLANNERS[name]()
+    return planner
+
+
+# switch-v10 (v10/v10lib/stages.py): e1 scoring on saved states, e2 seq, e3 fresh seeds, e5 seq_refresh, e4 seq2
+PLANNERS.update({name: _v10(name) for name in env.V10_STAGES})

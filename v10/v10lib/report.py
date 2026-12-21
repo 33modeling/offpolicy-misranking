@@ -1,0 +1,421 @@
+"""switch-v10 section of the one report file: $V9_ROOT/paper/v10_report.txt (+ v10_report.json, v10_checks.csv).
+
+Written by `collect` (v9lib/orchestrate.run_collect), so `bash scripts/run.sh report` carries it in the same text
+file as the V9 tables. Plain text only. A number appears only when every value it needs is measured; otherwise the
+cell says pending and why. Held-out reward (300 questions x 8 responses) and training-batch reward are separate
+tables and are never mixed.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import math
+from pathlib import Path
+
+from v9lib import env
+from v9lib.common import Blocked, bank, eval_records, v8c
+
+from . import rule as rule_mod, stages as st
+from .engine import read_checks
+
+T975 = [None, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145,
+        2.131, 2.120, 2.110, 2.101, 2.093, 2.086]
+NAMES = {**{c: n for c, n in (("olmo_math", "OLMo-3 MATH"), ("olmo_mbpp", "OLMo-3 MBPP"), ("qwen_math", "Qwen3.5 MATH"),
+                              ("qwen_mbpp", "Qwen3.5 MBPP"), ("llama_math", "Llama-3.1 MATH"),
+                              ("llama_mbpp", "Llama-3.1 MBPP"), ("gemma_math", "Gemma 4 MATH"),
+                              ("gemma_mbpp", "Gemma 4 MBPP"))}}
+BASELINES = (("alignment", "Alignment"), ("sr", "Cached"), ("random", "Random"), ("staged", "Fixed switch (tau0)"))
+TIE_PP = 0.25
+
+
+def mean(xs):
+    return sum(xs) / len(xs)
+
+
+def paired(a, b, seeds):
+    """Paired difference a - b over the seeds both have, in percentage points: mean, 95% paired-t interval, +/0/-."""
+    both = [s for s in seeds if a.get(s) is not None and b.get(s) is not None]
+    if len(both) < len(seeds) or not both:
+        return {"status": f"pending ({len(both)} of {len(seeds)} seeds measured in both arms)", "n": len(both)}
+    d = [100 * (a[s] - b[s]) for s in both]
+    n, m = len(d), mean(d)
+    out = {"status": "measured", "n": n, "mean_pp": m, "plus": sum(x > TIE_PP for x in d),
+           "zero": sum(abs(x) <= TIE_PP for x in d), "minus": sum(x < -TIE_PP for x in d), "per_seed_pp": d}
+    if n >= 2 and n - 1 < len(T975):
+        half = T975[n - 1] * math.sqrt(sum((x - m) ** 2 for x in d) / (n - 1)) / math.sqrt(n)
+        out.update(ci_low_pp=m - half, ci_high_pp=m + half)
+    return out
+
+
+def fmt_pair(p):
+    if p["status"] != "measured":
+        return p["status"]
+    ci = f" [{p['ci_low_pp']:+.2f}, {p['ci_high_pp']:+.2f}]" if "ci_low_pp" in p else ""
+    return f"{p['mean_pp']:+.2f} pp{ci}  +/0/-: {p['plus']}/{p['zero']}/{p['minus']}"
+
+
+def fmt_mean(vals, seeds):
+    got = [vals.get(s) for s in seeds]
+    if any(v is None for v in got):
+        return f"pending ({sum(v is not None for v in got)} of {len(seeds)} seeds)"
+    return f"{100 * mean(got):.2f}"
+
+
+def values(items, cohort):
+    """{arm: {seed: held-out reward fraction at the final update}} and {arm: {seed: run id}} from planner items."""
+    vals, runs = {}, {}
+    for i in items:
+        if i["cohort"] != cohort or i.get("arm") is None or i.get("seed") is None or i.get("curve"):
+            continue
+        if i.get("run_id"):
+            runs.setdefault(i["arm"], {})[i["seed"]] = i["run_id"]
+        if i["state"] == "done" and i.get("value") is not None:
+            vals.setdefault(i["arm"], {})[i["seed"]] = float(i["value"])
+    return vals, runs
+
+
+def curve_values(items, cohort, arm):
+    out = {}
+    for i in items:
+        if i["cohort"] == cohort and i.get("arm") == arm and i.get("curve") and i["state"] == "done":
+            out.setdefault(i["update"], {})[i["seed"]] = float(i["value"])
+    return out
+
+
+def safe(fn, default):
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001 - a stage that cannot be planned leaves its cells pending
+        return default(exc) if callable(default) else default
+
+
+def run_cost(root, run_id):
+    """GPU-seconds by component of one V9-root run (its own ledger), None when the run has no measured events."""
+    from switching.ledger import component_totals
+    from switching.runner import run_events
+    rdir = Path(root) / "runs" / run_id
+    if not rdir.is_dir():
+        return None
+    totals, missing = component_totals(run_events(rdir))
+    if not totals:
+        return None
+    sel, train, ref = (totals.get(k, 0.0) for k in ("on_selection", "training", "cache_refresh"))
+    return {"selection": sel, "training": train, "cache_refresh": ref, "total": sel + train + ref,
+            "unmeasured_events": len(missing)}
+
+
+def block_rewards(root, run_id, every, upto):
+    """Training-batch reward: mean over each block of `every` updates ending at the key (complete blocks only)."""
+    from v9lib.x23_x24 import batch_rewards
+    got = batch_rewards(root, run_id)
+    out = {}
+    for end in range(every, upto + 1, every):
+        xs = [got.get(u) for u in range(end - every + 1, end + 1)]
+        if all(x is not None for x in xs):
+            out[end] = mean(xs)
+    return out
+
+
+def switch_of(checks):
+    for r in checks:
+        if r.get("decision") == "switch":
+            return r["update"]
+    return None
+
+
+def bank_rows(cohort, seed):
+    evals = {k: v[0] for k, v in eval_records(v8c(cohort)).items()}
+    return {r["policy_id"]: r for r in bank(cohort, seed, evals=evals).policy_rows()}
+
+
+def outcome(rows, t):
+    r = rows.get("on_continued" if t is None else f"fixed_sr_t{t:03d}")
+    return None if r is None else r.get("reward_fraction")
+
+
+CONTROL_RULES = (("seq (S_n < -V_n)", rule_mod.rule_seq), ("SR-GC (two negative in a row)", rule_mod.rule_two_negative),
+                 ("one-shot sign", rule_mod.rule_one_shot_sign), ("t < -0.5", rule_mod.rule_threshold(0.5)),
+                 ("t < -1.5", rule_mod.rule_threshold(1.5)), ("t < -2", rule_mod.rule_threshold(2.0)))
+
+
+def arm_section(L, res, title, stage, arm, cohorts, seeds_of, items, base_items, note):
+    L += ["", "=" * 100, title, "=" * 100, note,
+          "Held-out reward at the final update, percent, mean over seeds. Differences: arm minus baseline, percentage "
+          f"points, 95% paired-t interval over seeds, +/0/- = seeds above / within {TIE_PP} pp / below."]
+    for cohort in cohorts:
+        seeds = seeds_of(cohort)
+        vals, runs = values(items, cohort)
+        bvals, bruns = values(base_items.get(cohort, []), cohort)
+        for a in ("alignment", "sr", "random"):       # Gemma baselines are items of this stage
+            if a in vals and a not in bvals:
+                bvals[a], bruns[a] = vals[a], runs.get(a, {})
+        root = env.v9_root() / cohort
+        rec = res.setdefault(stage, {}).setdefault(cohort, {"seeds": seeds})
+        L += ["", f"--- {NAMES.get(cohort, cohort)} (seeds {seeds[0]}-{seeds[-1]})"]
+        why = sorted({i["reason"] for i in items if i["cohort"] == cohort and i["state"] == "blocked" and i.get("reason")})
+        if why:
+            L.append("  open: " + " | ".join(why)[:600])
+        mine = vals.get(arm, {})
+        L.append(f"  {arm:<22} {fmt_mean(mine, seeds)}")
+        rec["arm_mean"] = fmt_mean(mine, seeds)
+        for key, label in BASELINES:
+            if key not in bvals and key == "staged":
+                continue
+            b = bvals.get(key, {})
+            p = paired(mine, b, seeds)
+            L.append(f"  {label:<22} {fmt_mean(b, seeds):<28} {arm} - {label}: {fmt_pair(p)}")
+            rec[f"minus_{key}"] = p
+        # switch update and per-check statistic of every seed
+        checks = {s: read_checks(root / "runs" / runs[arm][s]) for s in seeds if s in runs.get(arm, {})}
+        if checks:
+            done = {s for s in seeds if s in mine}
+            sw = [("none" if switch_of(checks[s]) is None else str(switch_of(checks[s]))) + ("" if s in done else "*")
+                  for s in seeds if s in checks]
+            L.append(f"  switch update per seed: {', '.join(sw)}   (* run not finished: so far)")
+            rec["switch_update"] = {s: switch_of(checks[s]) for s in checks}
+            updates = sorted({r["update"] for rows in checks.values() for r in rows})
+            L.append("  check   n   mean D        inner-product  mean rho_hat  mean r_c_hat  mean pass GPU-s  "
+                     "half-split extra s  mean D-lambda")
+            for u in updates:
+                rows = [r for rows in checks.values() for r in rows if r["update"] == u]
+                col = lambda k: [r[k] for r in rows if r.get(k) is not None]  # noqa: E731
+                extra = [((r.get("half_split") or {}).get("extra_seconds")) for r in rows]
+                extra = [x for x in extra if x is not None]
+                f = lambda xs, spec: (format(mean(xs), spec) if xs else "n/a")  # noqa: E731
+                L.append(f"  {u:>5} {len(rows):>3}   {f(col('D'), '+.4e'):<13} {f(col('inner_product'), '+.4e'):<14} "
+                         f"{f(col('rho_hat'), '+.3f'):<13} {f(col('r_c_hat'), '+.3f'):<13} "
+                         f"{f(col('selection_gpu_seconds'), '.1f'):<16} {f(extra, '.2f'):<19} "
+                         f"{f(col('D_budget_aware'), '+.4e')}")
+            for s in seeds:
+                if s in checks and checks[s]:
+                    last = [r for r in checks[s] if r.get("kind", "forward") == "forward"][-1]
+                    t = last.get("t")
+                    L.append(f"    seed {s}: {len(checks[s])} check(s), last S={last['S']:+.4e} V={last['V']:.4e} "
+                             f"t={'n/a' if t is None else format(t, '+.2f')}"
+                             + (f", returns at {last and [r['update'] for r in checks[s] if r.get('decision') == 'return']}"
+                                if arm == "seq2" else ""))
+        # cost
+        costs = {s: run_cost(root, runs[arm][s]) for s in seeds if s in runs.get(arm, {})}
+        costs = {s: c for s, c in costs.items() if c}
+        if costs:
+            tot = mean([c["total"] for c in costs.values()]) / 3600
+            sel = mean([c["selection"] for c in costs.values()]) / 3600
+            ref = mean([c["cache_refresh"] for c in costs.values()]) / 3600
+            L.append(f"  cost after the prefix, mean of {len(costs)} run(s) with a ledger: {tot:.2f} GPU-h, of which "
+                     f"scoring passes {sel:.2f} GPU-h ({100 * sel / tot if tot else 0:.1f}%)"
+                     + (f", cache rebuild {ref:.2f} GPU-h" if ref else "")
+                     + ("" if len(costs) == len(seeds) and all(s in mine for s in seeds) else "  (runs so far; not final)"))
+            rec["cost_gpu_hours"] = {"runs": len(costs), "total": tot, "scoring": sel, "cache_refresh": ref}
+            for key, label in BASELINES:
+                bc = [run_cost(root, bruns[key][s]) for s in seeds if s in bruns.get(key, {})]
+                bc = [c for c in bc if c]
+                if bc:
+                    bt, bs = mean([c["total"] for c in bc]) / 3600, mean([c["selection"] for c in bc]) / 3600
+                    L.append(f"    {label}: {bt:.2f} GPU-h, scoring {bs:.2f} GPU-h ({len(bc)} run(s) with a ledger "
+                             "under the V9 root)")
+        # curves
+        every = 25
+        tr = {s: block_rewards(root, runs[arm][s], every, 275) for s in seeds if s in runs.get(arm, {})}
+        if any(tr.values()):
+            ends = sorted({u for v in tr.values() for u in v})
+            L.append("  training-batch reward of the arm (mean of the 25 updates ending at the update; NOT held-out):")
+            L.append("    " + "  ".join(f"{u}:{100 * mean([v[u] for v in tr.values() if u in v]):.1f}"
+                                        f"(n={sum(u in v for v in tr.values())})" for u in ends))
+        cv = curve_values(items, cohort, arm)
+        L.append("  held-out reward of the arm at the retained states: "
+                 + ("  ".join(f"{u}:{100 * mean(list(cv[u].values())):.2f}(n={len(cv[u])})" for u in sorted(cv))
+                    if cv else ("not measured (this arm is evaluated at the final update only)"
+                                if stage in ("e5", "e4") else
+                                "not measured yet (queued last; only the final update is evaluated first)")))
+
+
+def e1_section(L, res, items):
+    from switching import matrix as mx
+    L += ["", "=" * 100, "E1  The statistic on saved states (scoring only, no training)", "=" * 100,
+          "D = statistic of the frozen rule file, computed by one scoring pass on the saved state.",
+          "d = SR-GC contrast recorded by the same run when it was trained (V8 monitor), where it exists.",
+          "Outcome of a switch update = held-out reward of the existing branch that switched there (fixed_sr_t<update>).",
+          "Reverse probe = the same pass on saved states of the Cached run; mirrored rule S_n > V_n."]
+    rows_csv = []
+    for cohort in st.COHORTS:
+        its = [i for i in items if i["cohort"] == cohort]
+        if not its:
+            continue
+        L += ["", f"--- {NAMES.get(cohort, cohort)}"]
+        why = sorted({i["reason"] for i in its if i["state"] == "blocked" and i.get("reason")})
+        if why:
+            L.append("  open: " + " | ".join(why)[:600])
+        done = [i for i in its if i["state"] == "done"]
+        L.append(f"  states scored: {len(done)} of {len([i for i in its if i.get('update') is not None])}")
+        try:
+            s = st.Setting(cohort)
+        except Exception:  # noqa: BLE001
+            continue
+        rec = res.setdefault("e1", {}).setdefault(cohort, {})
+        chosen = []
+        for seed in s.seeds:
+            fw = {i["update"]: st.score_summary(s, seed, "alignment", i["update"]) for i in done
+                  if i.get("seed") == seed and i.get("which") == "alignment"}
+            rv = {i["update"]: st.score_summary(s, seed, "cached", i["update"]) for i in done
+                  if i.get("seed") == seed and i.get("which") == "cached"}
+            old = {}
+            brows = {}
+            if cohort in env.BANK_COHORTS:
+                b = safe(lambda: bank(cohort, seed), None)
+                if b is not None and b.traj:
+                    old = dict(safe(lambda: mx.monitored_observations(v8c(cohort), b.traj["run_id"]), []))
+                brows = safe(lambda: bank_rows(cohort, seed), {})
+            for u in sorted(fw):
+                c = fw[u]["check"]
+                rows_csv.append([cohort, seed, "alignment", u, c["D"], old.get(u), c["rho_hat"], c["r_c_hat"],
+                                 c["half_selector"], c["top_k"], c.get("selection_gpu_seconds"), c["inner_product"],
+                                 c["gain_alignment"], c["gain_cached"], c.get("D_budget_aware")])
+            for u in sorted(rv):
+                c = rv[u]["check"]
+                rows_csv.append([cohort, seed, "cached", u, c["D"], None, c["rho_hat"], c["r_c_hat"],
+                                 c["half_selector"], c["top_k"], c.get("selection_gpu_seconds"), c["inner_product"],
+                                 c["gain_alignment"], c["gain_cached"], c.get("D_budget_aware")])
+            if fw:
+                ds = [(u, fw[u]["check"]["D"]) for u in sorted(fw)]
+                full = [u for u, _ in ds] == list(range(s.P, s.H, s.every))
+                t_new = rule_mod.rule_seq(ds) if full else "pending"
+                t_old = rule_mod.rule_seq(sorted(old.items())) if old and all(v is not None for v in old.values()) else "n/a"
+                L.append(f"  seed {seed}: D " + " ".join(f"{u}:{d:+.2e}" for u, d in ds))
+                if old:
+                    L.append(f"          d " + " ".join(f"{u}:{d:+.2e}" for u, d in sorted(old.items()) if d is not None))
+                same = [(d < 0) == (old[u] < 0) for u, d in ds if old.get(u) is not None]
+                rw = outcome(brows, t_new) if t_new != "pending" else None
+                L.append(f"          rule on D switches at: {t_new}; rule on d: {t_old}; sign agreement D vs d: "
+                         f"{sum(same)}/{len(same)}; outcome of the D switch: "
+                         f"{'pending' if rw is None else format(100 * rw, '.2f')}")
+                if t_new != "pending":
+                    chosen.append((seed, t_new, rw))
+            if rv:
+                ds = [(u, rv[u]["check"]["D"]) for u in sorted(rv)]
+                at, _ = rule_mod.replay(ds, direction=+1)
+                L.append(f"  seed {seed} reverse probe: D " + " ".join(f"{u}:{d:+.2e}" for u, d in ds)
+                         + f"; mirrored rule fires at: {at}")
+        if chosen and len(chosen) == len(s.seeds) and all(r is not None for _, _, r in chosen):
+            L.append(f"  rule on D, mean outcome over {len(chosen)} seeds: {100 * mean([r for _, _, r in chosen]):.2f}")
+            rec["rule_on_D_mean_percent"] = 100 * mean([r for _, _, r in chosen])
+        rec["switch_on_D"] = {seed: t for seed, t, _ in chosen}
+        gate = safe(lambda: st.reverse_gate(s)[:2], lambda exc: ("wait", str(exc)))
+        L.append(f"  two-way gate (stage e4): {gate[0]} - {gate[1]}")
+        rec["gate"] = list(gate)
+    return rows_csv
+
+
+def e6_section(L, res):
+    from switching import matrix as mx
+    L += ["", "=" * 100, "E6  Rule controls replayed offline (no GPU)", "=" * 100,
+          "Each rule reads the recorded check values of a seed's Alignment trajectory in order and names a switch "
+          "update; its outcome is the held-out reward of the existing branch that switched there (or of continued "
+          "Alignment when it never switches). Values: the SR-GC contrast d recorded by V8, and D of stage e1 when "
+          "every state of the seed is scored. Mean over seeds, percent; pending when a branch result is missing.",
+          "Fixed times and the rules V8 evaluated itself (SR-GC, plateau) are read from the V8 bank rows."]
+    for cohort in env.BANK_COHORTS:
+        L += ["", f"--- {NAMES[cohort]}"]
+        try:
+            s = st.Setting(cohort)
+        except Exception as exc:  # noqa: BLE001
+            L.append(f"  pending: {exc}")
+            continue
+        per_seed = {}
+        for seed in s.seeds:
+            rows = safe(lambda: bank_rows(cohort, seed), {})
+            b = safe(lambda: bank(cohort, seed), None)
+            d = dict(safe(lambda: mx.monitored_observations(v8c(cohort), b.traj["run_id"]), [])) if b and b.traj else {}
+            fw = [(u, st.score_summary(s, seed, "alignment", u)) for u in range(s.P, s.H, s.every)]
+            D = [(u, r["check"]["D"]) for u, r in fw] if all(r is not None for _, r in fw) else None
+            per_seed[seed] = (rows, sorted((u, v) for u, v in d.items() if v is not None), D)
+        out = res.setdefault("e6", {}).setdefault(cohort, {})
+
+        def line(label, pick):
+            got = [pick(*per_seed[seed]) for seed in s.seeds]
+            if any(g is None or g[1] is None for g in got):
+                L.append(f"  {label:<44} pending ({sum(g is not None and g[1] is not None for g in got)} of {len(got)} seeds)")
+                return
+            m = 100 * mean([g[1] for g in got])
+            L.append(f"  {label:<44} {m:6.2f}   switch: {', '.join('none' if g[0] is None else str(g[0]) for g in got)}")
+            out[label] = {"mean_percent": m, "switch": [g[0] for g in got]}
+        line("Alignment (never)", lambda rows, d, D: (None, outcome(rows, None)))
+        for t in range(s.P, s.H, s.every):
+            line(f"fixed {t}" + (" (= Cached)" if t == s.P else ""), lambda rows, d, D, t=t: (t, outcome(rows, t)))
+        ids = sorted({p for rows, _, _ in per_seed.values() for p in rows if p.startswith(("srgc", "plateau"))})
+        for pid in ids:
+            line(f"V8 row {pid}", lambda rows, d, D, pid=pid: (
+                (rows[pid].get("switch_update") or None, rows[pid].get("reward_fraction")) if pid in rows else None))
+        for name, fn in CONTROL_RULES:
+            line(f"{name} on recorded d", lambda rows, d, D, fn=fn: (
+                None if not d else (lambda t: (t, outcome(rows, t)))(fn(d))))
+        for name, fn in CONTROL_RULES:
+            line(f"{name} on D (e1)", lambda rows, d, D, fn=fn: (
+                None if D is None else (lambda t: (t, outcome(rows, t)))(fn(D))))
+
+
+def write_report():
+    from switching.common import atomic_write_json, atomic_write_text, utc_now
+    from v9lib import stages as v9s
+    rule, sha = rule_mod.load_rule()
+    res = {"generated_at": utc_now(), "rule_sha256": sha, "rule": rule}
+    L = ["switch-v10 results (sequential switch rule)", f"generated {res['generated_at']}",
+         f"rule file v10/frozen/rule.json sha256 {sha}",
+         f"statistic: {rule['statistic_definition']}", f"rule: {rule['rule_definition']}",
+         f"split: {rule['split_definition']}",
+         "Arms: seq (the rule), seq_refresh (seq + one cache rebuild by the frozen drift trigger), seq2 (probes after "
+         "the switch, may return). Baselines: Alignment (never switches), Cached (from the prefix), Random, fixed "
+         "switch at tau0 where V9 has it.",
+         "Development settings: OLMo-3 and Qwen3.5, seeds 5-9 (the rule was chosen with their recorded values in "
+         "view). Confirmation: seeds 10-14 (E3), Llama and Gemma (E2)."]
+    plans = {name: safe(st.PLANNERS[name], lambda exc, name=name: [
+        {"stage": name, "cohort": "all", "key": "all", "state": "blocked", "reason": f"planning error: {exc}"}])
+        for name in st.STAGES}
+    x1 = safe(v9s.x1_items, [])
+    fresh = safe(v9s.PLANNERS["x4"], []) + safe(v9s.PLANNERS["x23"], [])
+    by = lambda items: {c: [i for i in items if i["cohort"] == c] for c in st.COHORTS}  # noqa: E731
+    old_seeds = lambda cohort: safe(lambda: list(st.Setting(cohort).seeds), [5, 6, 7, 8, 9])  # noqa: E731
+    if not x1:
+        L.append("note: the X1 baselines could not be read (tau not frozen or X1 not planned yet): baseline cells "
+                 "of OLMo-3 / Qwen3.5 / Llama stay pending.")
+    arm_section(L, res, "E2  seq against the single selectors, seeds 5-9", "e2", "seq", st.COHORTS, old_seeds,
+                plans["e2"], by(x1), "Baselines: X1 runs of this queue (OLMo-3, Qwen3.5: V8 bank branches; Llama: "
+                "V9 X1 training); Gemma: trained in this stage under the same runner from the same prefixes.")
+    arm_section(L, res, "E3  seq on fresh seeds 10-14 (confirmation)", "e3", "seq", env.BANK_COHORTS,
+                lambda c: list(st.FRESH_SEEDS), plans["e3"], by(fresh),
+                "Baselines: X4 (OLMo-3 MATH) and X23 (the other three) runs of the same seeds.")
+    rows_csv = e1_section(L, res, plans["e1"])
+    arm_section(L, res, "E5  seq_refresh (cache rebuilt once when the training-batch success rates drift)", "e5",
+                "seq_refresh", st.COHORTS, old_seeds, plans["e5"], by(x1 + plans["e2"]),
+                "Compared with the same baselines and, below, with seq of E2.")
+    arm_section(L, res, "E4  seq2 (two-way), only where the reverse probe opened the gate", "e4", "seq2", st.COHORTS,
+                old_seeds, plans["e4"], by(x1 + plans["e2"]), "A cohort with a closed gate shows the reason.")
+    for stage, arm in (("e5", "seq_refresh"), ("e4", "seq2")):
+        L += ["", f"{arm} minus seq (E2), paired over seeds 5-9:"]
+        for cohort in st.COHORTS:
+            a, _ = values(plans[stage], cohort)
+            b, _ = values(plans["e2"], cohort)
+            p = paired(a.get(arm, {}), b.get("seq", {}), old_seeds(cohort))
+            L.append(f"  {NAMES.get(cohort, cohort):<18} {fmt_pair(p)}")
+            res.setdefault(stage, {}).setdefault(cohort, {})["minus_seq"] = p
+    safe(lambda: e6_section(L, res), lambda exc: L.append(f"E6 not written: {type(exc).__name__}: {exc}"))
+    L += ["", "=" * 100, "E7  Cost", "=" * 100,
+          "GPU-hours after the shared 25-update prefix, from each run's own ledger (scoring passes, training, cache "
+          "rebuild); the per-arm lines are in the E2-E5 sections above. The half-split adds no backward pass; its "
+          "measured extra host time per pass is the last column of the per-check tables."]
+    paper = env.v9_root() / "paper"
+    paper.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(L) + "\n"
+    atomic_write_text(paper / "v10_report.txt", text)
+    atomic_write_json(paper / "v10_report.json", json.loads(json.dumps(res, default=str)))
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["cohort", "seed", "state", "update", "D", "srgc_d_recorded", "rho_hat", "r_c_hat", "half_selector",
+                "top_k", "pass_gpu_seconds", "inner_product_form", "first_term", "cached_term", "D_budget_aware"])
+    w.writerows(rows_csv)
+    atomic_write_text(paper / "v10_checks.csv", buf.getvalue())
+    return paper / "v10_report.txt"
+
+
+_ = Blocked
