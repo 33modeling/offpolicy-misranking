@@ -297,6 +297,7 @@ def x1_cost_tex(costs):
 
 
 def x6_ledger_tex(costs):
+    from . import costs as cost_mod
     arms = ("random", "alignment", "sr", "staged")
     lines = [PREAMBLE, "% X6 cost ledger (appendix E.3), GPU-hours per cohort and seed. Per refresh = Alignment "
              "candidate scoring per selection round; incremental = shared state to 275 (no prefix, cache, evaluation); "
@@ -324,8 +325,10 @@ def x6_ledger_tex(costs):
     lines += ["\\bottomrule", "\\end{tabular}"]
     for cohort in env.X1_COHORTS:
         for seed, r in costs[cohort].items():
+            if r["prefix"] is None and r["cache_detail"].get("prefix_status"):
+                lines.append(f"% prefix {cohort} s{seed}: {r['cache_detail']['prefix_status']}")
             if r["cache"] is None:
-                lines.append(f"% cache {cohort} s{seed}: {r['cache_detail'].get('status') or 'incomplete receipts'}")
+                lines.append(f"% cache {cohort} s{seed}: {cost_mod.cache_why(r['cache_detail'])}")
             phys = {a: v for a, v in r["physical"].items() if v is not None}
             if phys:
                 lines.append(f"% physical (restarts included) {cohort} s{seed} GPU-h: " +

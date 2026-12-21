@@ -920,8 +920,12 @@ def main(plan, task_id, argv=()):
                     help="refresh every SECONDS (default 3) until Ctrl-C")
     ap.add_argument("--full", action="store_true", help="every section (time left, experiments, waiting reasons, "
                     "grids, nodes); default: title, box, stage table, needs attention, running")
+    ap.add_argument("--unfinished", action="store_true", help=argparse.SUPPRESS)   # the report's own section
     args = ap.parse_args(list(argv))
     _cache_event_reads()
+    if args.unfinished:   # written by export_text.sh into the report file; not a screen (v9lib/unfinished.py)
+        from .unfinished import render as render_unfinished
+        return render_unfinished(plan, task_id)
     global COLOR
     COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
     global WIDTH

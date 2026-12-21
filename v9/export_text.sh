@@ -2,6 +2,8 @@
 # V9 key results as one text file, no arguments: sh v9/run.sh report
 #   -> $WORK/v9-export/v9-results-<node>-<time>.txt (+ .sha256)
 # Runs `sh v9/run.sh collect` first, then writes: node, time, code commit, collect exit code, the status screen,
+# every unfinished task with its start count, saved update, failure record, last 50 lines of its worker log and the
+# end of its rank stack dumps (at most 30 tasks in full, the others one line each; v9lib/unfinished.py),
 # and every file of $V9_ROOT/paper (tables as .txt, results.json, .csv, .dat, .json), text only, no LaTeX;
 # each under a header line. No .tex is made on the cluster: on the PC, python3 v9/make_tex.py <this file> <out dir>
 #   ===== FILE paper/<name> bytes=<n> sha256=<hash> =====
@@ -28,6 +30,8 @@ CRC=$?
     tail -40 "$LOG"
     echo "===== STATUS ====="
     sh "$HERE/run.sh" status 2>&1
+    echo "===== UNFINISHED TASKS (starts, saved update, failure record, last 50 log lines, rank stacks) ====="
+    sh "$HERE/run.sh" status --unfinished 2>&1 || echo "[v9-text] the unfinished-task section failed (exit $?)"
     for f in "$V9"/paper/*; do
         [ -f "$f" ] || continue
         n=$(basename "$f")

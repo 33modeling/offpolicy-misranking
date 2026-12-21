@@ -173,11 +173,32 @@ def failure_file(task_id):
     return env.v9_root() / ".state" / "failures" / f"{task_id}.json"
 
 
+CODE = {}
+
+
+def code_version():
+    """The commit this process runs (read once: a later git pull in the checkout does not change a running worker)."""
+    if "commit" not in CODE:
+        from .status_view import code_commit
+        CODE["commit"] = code_commit()
+    return CODE["commit"]
+
+
 def failures(task_id):
+    """The failure record of a task as this code version counts it. The limit is per (task, code version): failures
+    and automatic restarts counted under another commit stay in the history (errors, history_count,
+    earlier_auto_retries) and no longer stop the task, so a pulled fix is tried without `retry-failed`
+    (12-21: X15 s6.sr.train stayed stopped after its restarts were used up under older code)."""
     p = failure_file(task_id)
     if not p.is_file():
         return {"count": 0, "errors": []}
-    return json.loads(p.read_text())
+    f = json.loads(p.read_text())
+    code = code_version()
+    if code != "?" and f.get("code") != code and (f.get("count") or f.get("auto_retries")):
+        f["history_count"] = int(f.get("history_count", 0)) + int(f.get("count", 0))
+        f["earlier_auto_retries"] = list(f.get("earlier_auto_retries", [])) + list(f.get("auto_retries", []))
+        f["count"], f["auto_retries"] = 0, []
+    return f
 
 
 def record_failure(task_id, error):
@@ -185,7 +206,9 @@ def record_failure(task_id, error):
     f = failures(task_id)
     # a cleared record keeps its history_count and auto_retries (else the restart limit would never be reached)
     f["count"] = int(f.get("count", 0)) + 1
-    f.setdefault("errors", []).append({"at": utc_now(), "host": socket.gethostname(), "error": str(error)[:1500]})
+    f["code"] = code_version()
+    f.setdefault("errors", []).append({"at": utc_now(), "host": socket.gethostname(), "code": f["code"],
+                                       "error": str(error)[:1500]})
     atomic_write_json(failure_file(task_id), f)
 
 
@@ -340,7 +363,10 @@ def _run_child(stage, cohort, tid, tfile):
         proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         STOP["child"] = proc
         crashes, saved, error, native, dumped = [], None, None, [], []
+        heard = {"at": time.time()}
+        threading.Thread(target=watch_silence, args=(proc, heard, tid), daemon=True).start()
         for line in proc.stdout:
+            heard["at"] = time.time()
             sys.stdout.write(line)
             fh.write(line)
             m = ERROR_LINE.match(line.strip())
@@ -453,17 +479,57 @@ def child_pids(pid):
     return sorted(out)
 
 
-def dump_rank_stacks(torchrun_pid):
+def catches(pid, signum):
+    """True when the process has its own handler for the signal (SigCgt of /proc/<pid>/status)."""
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("SigCgt:"):
+                return bool(int(line.split()[1], 16) >> (int(signum) - 1) & 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
+def dump_rank_stacks(torchrun_pid, *, only_handled=False):
     """SIGUSR1 to every rank process under torchrun: each writes all its threads' Python stacks to its dump file
-    (cluster_child.install_diagnostics registers the handler). Never signals torchrun itself."""
+    (cluster_child.install_diagnostics registers the handler). Never signals torchrun itself. `only_handled` skips a
+    rank that has no SIGUSR1 handler yet (the default action of SIGUSR1 ends the process)."""
     sent = []
     for pid in child_pids(torchrun_pid):
+        if only_handled and not catches(pid, signal.SIGUSR1):
+            continue
         try:
             os.kill(pid, signal.SIGUSR1)
             sent.append(pid)
         except OSError:
             pass
     return sent
+
+
+# 12-21: the log of X15 s6.sr.train showed rank 0 waiting 6 h in a collective with no record of where the other
+# ranks were, and a node that ends before that limit leaves no record at all. A task whose ranks print nothing for
+# this long is asked once for its Python stacks (written to <cohort>/.multi-node/stacks/<task>-rank<r>.txt; `report`
+# prints their end). The task is not stopped and nothing it computes changes. 0 turns it off.
+SILENT_DUMP_SECONDS = float(os.environ.get("V9_SILENT_DUMP_SECONDS", "7200"))
+
+
+def watch_silence(proc, heard, tid, *, limit=None, poll=None):
+    limit = SILENT_DUMP_SECONDS if limit is None else float(limit)
+    if limit <= 0:
+        return []
+    poll = min(60.0, limit / 4) if poll is None else poll
+    while proc.poll() is None:
+        time.sleep(poll)
+        quiet = time.time() - heard["at"]
+        if proc.poll() is None and quiet >= limit:
+            sent = dump_rank_stacks(proc.pid, only_handled=True)
+            try:
+                say(f"task {tid}: no output for {quiet / 60:.0f} min; asked {len(sent)} rank process(es) for their "
+                    f"stacks (SIGUSR1, written to the cohort's .multi-node/stacks/{tid}-rank*.txt); the task goes on")
+            except OSError:
+                pass
+            return sent
+    return []
 
 
 def failure_text(rc):

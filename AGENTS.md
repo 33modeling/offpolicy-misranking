@@ -74,7 +74,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 | `bash scripts/run.sh` | The worker. Same line on every 4xH100 node, no arguments. Takes one ready task at a time (4 GPUs), in stage order; after each task it starts again from the first stage. Stays in the foreground and prints its log. Exits when nothing can start any more (then runs `collect` and prints the status). Exit code 0 = fine, 1 = some task or stage failed in this run, 75 = stopped by a signal (resumable). |
 | `bash scripts/run.sh status` | The status screen (section 3). CPU only, starts nothing. `--full` adds every detail section; `--watch [SECONDS]` redraws (default 3 s) until Ctrl-C. |
 | `bash scripts/run.sh collect` | Rewrites the result files in `$WORK/v9/paper/` from what is measured so far. CPU only. |
-| `bash scripts/run.sh report` | Runs `collect`, then writes one text file with the status screen and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
+| `bash scripts/run.sh report` | Runs `collect`, then writes one text file with the status screen, every unfinished task (start count, saved update, the update each attempt started from, failure record, last 50 lines of its worker log, end of its rank stack dumps; 30 tasks in full, the rest one line each) and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
 | `bash scripts/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
 
@@ -128,7 +128,8 @@ Read it from the bottom; the last two lines (the box) are the summary.
   tasks <kind> · <error> · <nodes>`. Key: `s5.on.train` = seed 5, arm, step. Kinds:
   - `restarts by itself`: failed once (the next free node retries it from its checkpoint) or failed twice (workers restart it when no other V9 work is
     left, at most 3 automatic restarts per task).
-  - `STOPPED`: failed twice and the 3 automatic restarts are used up. Nothing restarts it. Needs the human.
+  - `STOPPED`: failed twice and the 3 automatic restarts are used up. Nothing restarts it under this code. Needs the human. The limit is per
+    (task, code commit): a worker started from a newer commit counts from 0 again, so a pulled fix is tried without `retry-failed`.
   - `hung`: a running record with no output for more than 30 minutes; a free node takes the task again and resumes from `latest.pt`. Records silent
     for more than 3 hours are dropped from the screen (node gone); the task is then plain WAITING.
   - `never finishes`: an unfinished task that workers started 3 times or more (`$WORK/v9/.state/starts/<task id>.jsonl`, counted since
@@ -150,9 +151,10 @@ Read it from the bottom; the last two lines (the box) are the summary.
 | `logs/worker-<host>-<time>-<pid>.log` | One log per worker start: its `[v9]` lines and the full output of every task it ran. A task starts at `[v9] <time> <host> stage=<s> cohort=<c> task=<task id>` and a failure is `[v9] <stage>: task <task id> FAILED rc=<n> ...`. |
 | `.state/workers/<host>-<pid>.json` | Heartbeat of a live worker, rewritten every minute (state `working` / `waiting` / `choosing`, what it does, its log path). Older than 5 minutes = not live. |
 | `.state/running/<task id>.json` | Which host and pid run the task, and the log path. |
-| `.state/failures/<task id>.json` | Failure count, every error with time and host, automatic restarts granted. |
+| `.state/failures/<task id>.json` | Failure count and the commit it was counted under (`code`), every error with time and host, automatic restarts granted. |
 | `.state/stage-failures.jsonl` | Errors of a whole stage (planning, freeze-tau, collect). |
 | `.state/done-times/`, `.state/progress/<task id>/` | Wall time of finished tasks; crash dumps `native-fault-rank-*.log`. |
+| `<cohort>/.multi-node/stacks/<task id>-rank<r>.txt` | Python stacks of a rank. The worker asks for them (SIGUSR1) when a task printed nothing for 2 hours (`V9_SILENT_DUMP_SECONDS`) and at a collective timeout; the task goes on. |
 | `<cohort>/leases/<task id>.lock`, `<cohort>/matrix/<stage>/<task id>.json` | Lease (file lock) and task definition. |
 | `<cohort>/runs/<run id>/`, `<cohort>/evaluations/*.json`, `<cohort>/bench/results/` | Run records and checkpoints, evaluation results, benchmark results. |
 | `<cohort>/evaluations/partial/<snapshot>__<spec>/rank<r>of<w>.jsonl` (`bench-<task id>/` for a benchmark) | Finished questions of an evaluation that has not ended: one line per question. Removed by the task when its result is written. |

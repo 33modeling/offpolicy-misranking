@@ -74,11 +74,75 @@ def refresh_cost(root, run_id, lo, hi):
     return tot.get("on_selection", 0.0) / len(rounds)
 
 
+def _hours(seconds):
+    return f"{seconds / 3600:.2f} GPU-h"
+
+
+def prefix_why(root, seed):
+    """Why the shared-prefix cost of a seed is unknown (the value itself comes from prefix_cost_from_receipts, whose
+    rule is unchanged: every recorded phase finished, else unknown). Read-only; a short text for the ledger note."""
+    from switching.common import read_json
+    try:
+        folder = Path(read_json(Path(root) / "locator.json")["seeds"][str(seed)]["folder"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return f"no run folder in locator.json ({type(exc).__name__})"
+    d = folder / "cost-receipts" / "shared-prefix"
+    try:
+        if not d.is_dir():
+            return "no cost-receipts/shared-prefix folder in the seed run folder"
+        from switching import coderepo
+        coderepo.activate()
+        from srgc_rebuttal.cost_ledger import PhaseLedger
+        t = PhaseLedger(d).totals()
+    except Exception as exc:  # noqa: BLE001 - the reason is the answer
+        return f"receipts unreadable: {type(exc).__name__}: {str(exc)[:120]}"
+    if t["recorded_phases"] == 0:
+        return "cost-receipts/shared-prefix is empty"
+    if not t["complete"]:
+        known = sum(v for v in t["known_gpu_seconds"].values() if isinstance(v, (int, float)))
+        cps = sorted({u["checkpoint"] for u in t["unfinished_phases"] if isinstance(u.get("checkpoint"), int)})
+        return (f"{len(t['unfinished_phases'])} of {t['recorded_phases']} recorded phases never finished (an "
+                f"interrupted attempt; its time is unknown" + (f"; at update(s) {cps[:6]}" if cps else "")
+                + f"); finished phases sum to {_hours(known)}, a lower bound")
+    return "receipts complete but not readable as a cost"
+
+
+def cache_why(detail):
+    """The cache note of the ledger: the status and, for incomplete receipts, what the summary file does hold."""
+    from switching.common import read_json
+    status = detail.get("status") or "incomplete receipts"
+    if status != "incomplete receipts" or not detail.get("path"):
+        return status
+    extra = []
+    try:
+        summary = read_json(Path(detail["path"]))
+        sessions = summary.get("invocations") or {}
+        if summary.get("unfinished_phases"):
+            extra.append(f"{len(summary['unfinished_phases'])} generation phase(s) never finished")
+        if sessions.get("unfinished_phases"):
+            extra.append(f"{len(sessions['unfinished_phases'])} of {sessions.get('recorded_phases')} invocation(s) "
+                         f"never finished (interrupted; their time is unknown)")
+        if not sessions.get("recorded_phases"):
+            extra.append("no invocation receipt")
+        n, m = summary.get("candidate_count"), summary.get("measured_prompts")
+        covered = sum(1 for k in (summary.get("counts") or {}) if k.startswith("cache_generation.candidate:"))
+        if n is not None and covered != n:
+            extra.append(f"finished phases cover {covered} of {n} candidates ({m} prompts metered)")
+    except Exception as exc:  # noqa: BLE001
+        extra.append(f"summary unreadable: {type(exc).__name__}")
+    known = detail.get("known_lower_bound_gpu_seconds")
+    if isinstance(known, (int, float)) and known > 0:
+        extra.append(f"finished invocations sum to {_hours(known)}, a lower bound")
+    return status + (": " + "; ".join(extra) if extra else "")
+
+
 def receipts(cohort, seed):
-    """(prefix GPU-s, cache GPU-s, cache detail) of the seed: V8 receipts, else the V9 copy (Llama)."""
+    """(prefix GPU-s, cache GPU-s, cache detail) of the seed: V8 receipts, else the V9 copy (Llama). The detail also
+    carries `prefix_status`, the reason when the prefix cost is unknown."""
     from switching.cluster import cache_cost_from_receipts, prefix_cost_from_receipts
     pre = cache = None
     detail = {}
+    pre_why = None
     for root in (v8c(cohort), v9c(cohort)):
         if not (root / "locator.json").is_file():
             continue
@@ -88,10 +152,14 @@ def receipts(cohort, seed):
             c = cache_cost_from_receipts(root, seed, d)
         except Exception as exc:  # noqa: BLE001 - unknown stays unknown, with its reason
             c, d = None, {"status": f"{type(exc).__name__}: {exc}"}
+        if pre is None and pre_why is None:
+            pre_why = prefix_why(root, seed)
         if cache is None:
             cache, detail = c, d
     if not detail:
         detail = {"status": "no locator.json for this cohort"}
+    if pre is None:
+        detail = dict(detail, prefix_status=pre_why or "no locator.json for this cohort")
     return pre, cache, detail
 
 

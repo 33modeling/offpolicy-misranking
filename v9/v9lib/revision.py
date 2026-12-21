@@ -174,7 +174,7 @@ def x26_cache_budget(cohort):
         else:
             seeds[str(seed)] = {"cache_gpu_seconds": cache, "budget_gpu_seconds": B - cache}
     if missing:
-        raise Blocked("reward-cache cost receipt missing (" + "; ".join(missing[:3]) + ")")
+        raise Blocked("reward-cache cost receipt missing (" + "; ".join(missing) + ")")
     rec = {"rule": CACHE_BUDGET_RULE, "v8_budget_gpu_seconds": B, "source": str(bp), "seeds": seeds}
     try:
         write_once_json(path, dict(rec, frozen_at=utc_now()))

@@ -192,3 +192,87 @@ def test_watchdog_timeout_asks_every_rank_for_its_stacks(tmp_path):
         for pid in o.child_pids(p.pid):
             os.kill(pid, 9)
         p.kill()
+
+
+def test_failure_limit_is_per_code_version(tmp_path, monkeypatch):
+    """A task stopped under older code gets a fresh failure and restart budget when the code changes (no
+    `retry-failed` needed after a pulled fix); its history stays in the record."""
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    monkeypatch.setattr(orchestrate, "AUTO_RETRIES", 3)
+    monkeypatch.setitem(orchestrate.CODE, "commit", "aaa1111")
+    it = item("x15", "olmo_math", "s6.sr.train", "failed", "x", task={"run_id": "t1"})
+    for _ in range(4):                     # used up: 2 failures, then 3 automatic restarts with 2 failures each
+        for _ in range(2):
+            orchestrate.record_failure("t1", "exit code 134")
+        orchestrate.auto_retry([it])
+    f = orchestrate.failures("t1")
+    assert f["count"] == 2 and len(f["auto_retries"]) == 3 and f["code"] == "aaa1111"
+    planned = lambda: [item("x15", "olmo_math", "s6.sr.train", "ready", task={"run_id": "t1"})]  # noqa: E731
+    from v9lib import stages
+    monkeypatch.setitem(stages.PLANNERS, "x15", planned)
+    assert orchestrate.plan("x15")[0]["state"] == "failed"
+    assert "no more automatic retries" in orchestrate.plan("x15")[0]["reason"]
+
+    monkeypatch.setitem(orchestrate.CODE, "commit", "bbb2222")     # a worker started from a newer commit
+    f = orchestrate.failures("t1")
+    assert f["count"] == 0 and f["auto_retries"] == [] and f["history_count"] == 8 and len(f["errors"]) == 8
+    assert len(f["earlier_auto_retries"]) == 3
+    assert orchestrate.plan("x15")[0]["state"] == "ready"
+    orchestrate.record_failure("t1", "exit code 134")
+    f = orchestrate.failures("t1")
+    assert f["count"] == 1 and f["code"] == "bbb2222" and f["history_count"] == 8 and len(f["errors"]) == 9
+    assert orchestrate.plan("x15")[0]["state"] == "ready" and "failed 1 time(s)" in orchestrate.plan("x15")[0]["retry_note"]
+    orchestrate.record_failure("t1", "exit code 134")
+    assert orchestrate.plan("x15")[0]["state"] == "failed"
+    assert orchestrate.auto_retry([it]) == ["t1"]                  # and the automatic restarts count anew
+    assert len(orchestrate.failures("t1")["auto_retries"]) == 1
+
+    monkeypatch.setitem(orchestrate.CODE, "commit", "?")           # no git here: counted as before, nothing reset
+    for _ in range(2):
+        orchestrate.record_failure("t1", "exit code 134")
+    assert orchestrate.failures("t1")["count"] == 2
+
+
+def test_silent_task_is_asked_once_for_its_stacks_and_only_ranks_with_a_handler(monkeypatch):
+    import signal
+    import subprocess
+    import sys
+    code = ("import signal,sys,time\n"
+            "if sys.argv[1]=='h': signal.signal(signal.SIGUSR1, lambda *a: open(sys.argv[2],'w').write('dumped'))\n"
+            "print('up', flush=True)\ntime.sleep(60)\n")
+    import tempfile
+    mark = tempfile.mktemp()
+    with_handler = subprocess.Popen([sys.executable, "-c", code, "h", mark], stdout=subprocess.PIPE)
+    without = subprocess.Popen([sys.executable, "-c", code, "n", mark], stdout=subprocess.PIPE)
+    try:
+        with_handler.stdout.readline(); without.stdout.readline()
+        assert orchestrate.catches(with_handler.pid, signal.SIGUSR1) and not orchestrate.catches(without.pid, signal.SIGUSR1)
+        monkeypatch.setattr(orchestrate, "child_pids", lambda pid: [with_handler.pid, without.pid])
+        said = []
+        monkeypatch.setattr(orchestrate, "say", said.append)
+
+        class Proc:
+            pid = 1
+
+            def poll(self):
+                return None
+        heard = {"at": time.time()}
+        sent = orchestrate.watch_silence(Proc(), heard, "task-1", limit=0.3, poll=0.05)
+        assert sent == [with_handler.pid]                      # the rank without a handler is not signalled
+        deadline = time.time() + 5
+        while not os.path.exists(mark) and time.time() < deadline:
+            time.sleep(0.05)
+        assert os.path.exists(mark) and without.poll() is None and with_handler.poll() is None   # both still run
+        assert len(said) == 1 and "no output for" in said[0] and "the task goes on" in said[0]
+        assert orchestrate.watch_silence(Proc(), heard, "task-1", limit=0) == []                 # 0 turns it off
+
+        class Done:
+            pid = 1
+
+            def poll(self):
+                return 0
+        assert orchestrate.watch_silence(Done(), {"at": 0}, "task-1", limit=0.1, poll=0.01) == []
+    finally:
+        with_handler.kill(); without.kill()
+        if os.path.exists(mark):
+            os.unlink(mark)
