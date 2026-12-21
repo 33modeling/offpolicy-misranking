@@ -46,6 +46,7 @@ import io
 import json
 import math
 import re
+from .plaintext import plain
 
 from pathlib import Path
 
@@ -140,11 +141,7 @@ def tex_to_text(tex):
             out.append("-" * 40)
             continue
         line = re.sub(r"\\\\\s*$", "", line)
-        line = re.sub(r"\\pending\{[^}]*\}", "pending", line)
-        line = re.sub(r"\\(textbf|emph|textit|mathrm|text|underline)\{([^{}]*)\}", r"\2", line)
-        line = (line.replace("$-$", "-").replace("$\\pm$", "±").replace("\\pm", "±").replace("\\%", "%")
-                .replace("\\,", " ").replace("\\tau", "tau").replace("\\rho", "rho").replace("\\sigma", "sigma")
-                .replace("--", "–").replace("$", ""))
+        line = plain(line)
         out.append(" | ".join(c.strip() for c in line.split("&")))
     return "\n".join(out) + "\n"
 

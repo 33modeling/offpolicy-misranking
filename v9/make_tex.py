@@ -12,8 +12,11 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from v9lib.plaintext import plain  # noqa: E402  (also cleans exports from before 12-21)
+
 RULE = "-" * 40
-FILE = re.compile(r"^===== FILE paper/(?P<name>[^ ]+)\.txt ")
+FILE = re.compile(r"^===== (?:FILE paper/)?(?P<name>[^ /]+)\.txt( |$)")   # export_text.sh header or "===== <name>.txt ====="
 HEADER = "% made by v9/make_tex.py from the cluster text export; do not edit by hand\n" \
          "\\providecommand{\\pending}[1]{\\textcolor{red}{pending}}\n"
 
@@ -32,16 +35,18 @@ def tables_from(source):
             continue
         if name:
             body.append(line)
+    if name:                                                        # the last table (no header after it)
+        tables[name] = "\n".join(body)
     if not tables:
         raise SystemExit(f"[make-tex] {source}: no paper/<name>.txt tables in this file")
     return tables
 
 
 def cell(text, tag):
-    text = text.strip()
+    text = plain(text).strip()
     if text == "pending":
         return f"\\pending{{{tag}}}"
-    text = text.replace("%", "\\%").replace("±", "$\\pm$").replace("–", "--")
+    text = re.sub(r"([_#&^])", r"\\\1", text).replace("%", "\\%").replace("±", "$\\pm$").replace("–", "--")
     return re.sub(r"(?<=[A-Za-z])-(?=[A-Z])", "$-$", text)       # Staged-SR -> Staged$-$SR
 
 
