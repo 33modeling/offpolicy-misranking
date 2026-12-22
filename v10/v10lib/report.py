@@ -91,18 +91,31 @@ def safe(fn, default):
         return default(exc) if callable(default) else default
 
 
-def run_cost(root, run_id):
-    """GPU-seconds by component of one V9-root run (its own ledger), None when the run has no measured events."""
+def run_root(cohort, run_id):
+    """The cohort root that holds the run: V9 root (V9 / V10 training) or V8 root (the V8 bank runs X1 reuses)."""
+    for root in (env.v9_root() / cohort, v8c(cohort)):
+        if run_id and (Path(root) / "runs" / run_id).is_dir():
+            return root
+    return None
+
+
+def run_cost(cohort, run_id, prefix=25):
+    """GPU-seconds of one run after the shared prefix. `total` is the V9 incremental cost (v9lib.costs.run_cost:
+    selection, subset preparation, training and cache rebuild of the run's family, surviving lineage; None when an
+    interval of a required component is unknown), the scope of X1 and of the manuscript's cost table; the
+    components are the breakdown. None when the run or its ledger is not there."""
     from switching.ledger import component_totals
     from switching.runner import run_events
-    rdir = Path(root) / "runs" / run_id
-    if not rdir.is_dir():
+    from v9lib import costs
+    root = run_root(cohort, run_id)
+    if root is None:
         return None
-    totals, missing = component_totals(run_events(rdir))
+    totals, missing = component_totals(run_events(Path(root) / "runs" / run_id), min_update=prefix)
     if not totals:
         return None
+    total = costs.run_cost(root, run_id, lo=prefix)
     sel, train, ref = (totals.get(k, 0.0) for k in ("on_selection", "training", "cache_refresh"))
-    return {"selection": sel, "training": train, "cache_refresh": ref, "total": sel + train + ref,
+    return {"selection": sel, "training": train, "cache_refresh": ref, "total": total,
             "unmeasured_events": len(missing)}
 
 
@@ -203,8 +216,8 @@ def arm_section(L, res, title, stage, arm, cohorts, seeds_of, items, base_items,
                              + (f", returns at {last and [r['update'] for r in checks[s] if r.get('decision') == 'return']}"
                                 if arm == "seq2" else ""))
         # cost
-        costs = {s: run_cost(root, runs[arm][s]) for s in seeds if s in runs.get(arm, {})}
-        costs = {s: c for s, c in costs.items() if c}
+        costs = {s: run_cost(cohort, runs[arm][s]) for s in seeds if s in runs.get(arm, {})}
+        costs = {s: c for s, c in costs.items() if c and c["total"] is not None}
         if costs:
             tot = mean([c["total"] for c in costs.values()]) / 3600
             sel = mean([c["selection"] for c in costs.values()]) / 3600
@@ -215,12 +228,14 @@ def arm_section(L, res, title, stage, arm, cohorts, seeds_of, items, base_items,
                      + ("" if len(costs) == len(seeds) and all(s in mine for s in seeds) else "  (runs so far; not final)"))
             rec["cost_gpu_hours"] = {"runs": len(costs), "total": tot, "scoring": sel, "cache_refresh": ref}
             for key, label in BASELINES:
-                bc = [run_cost(root, bruns[key][s]) for s in seeds if s in bruns.get(key, {})]
-                bc = [c for c in bc if c]
+                if key == "staged":       # a branch run holds only the part after the switch: see X1 cost in V9
+                    continue
+                bc = [run_cost(cohort, bruns[key][s]) for s in seeds if s in bruns.get(key, {})]
+                bc = [c for c in bc if c and c["total"] is not None]
                 if bc:
                     bt, bs = mean([c["total"] for c in bc]) / 3600, mean([c["selection"] for c in bc]) / 3600
-                    L.append(f"    {label}: {bt:.2f} GPU-h, scoring {bs:.2f} GPU-h ({len(bc)} run(s) with a ledger "
-                             "under the V9 root)")
+                    L.append(f"    {label}: {bt:.2f} GPU-h, scoring {bs:.2f} GPU-h ({len(bc)} run(s) with a complete "
+                             "ledger)")
         # curves
         every = 25
         tr = {s: block_rewards(root, runs[arm][s], every, 275) for s in seeds if s in runs.get(arm, {})}

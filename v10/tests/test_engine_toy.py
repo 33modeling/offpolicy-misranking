@@ -258,3 +258,19 @@ def test_refresh_arm_rebuilds_the_cache_once_when_the_trigger_fires(env, monkeyp
         plain = toyrun.seq(env, role="rf_plain")
         assert toyrun.run(env, plain) == "completed_horizon"
         assert trajectory(env, t) == trajectory(env, plain)
+
+
+def test_report_cost_is_the_v9_incremental_scope(env, monkeypatch):
+    """report.run_cost total = v9lib.costs.run_cost (selection, subset preparation, training, cache rebuild) of the
+    run wherever it lies (V9 or V8 root), the scope of the X1 cost table."""
+    from v10lib import report
+    from v9lib import costs
+    t = toyrun.seq(env, role="real")
+    if not (env["root"] / "runs" / t["run_id"] / "manifest.json").is_file() or \
+            json.loads((env["root"] / "runs" / t["run_id"] / "manifest.json").read_text())["status"] != "completed_horizon":
+        assert toyrun.run(env, t) == "completed_horizon"
+    monkeypatch.setattr(report, "run_root", lambda cohort, run_id: env["root"])
+    got = report.run_cost("smoke_toy", t["run_id"])
+    assert got is not None and got["total"] == costs.run_cost(env["root"], t["run_id"], lo=25)
+    if got["total"] is not None:
+        assert got["total"] >= got["selection"] + got["training"] - 1e-9
