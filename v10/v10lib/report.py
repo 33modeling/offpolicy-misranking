@@ -237,6 +237,14 @@ def arm_section(L, res, title, stage, arm, cohorts, seeds_of, items, base_items,
                                 "not measured yet (queued last; only the final update is evaluated first)")))
 
 
+def agreement(pairs):
+    """EXPERIMENTS_TODO statistic.agreement: sign agreement and Pearson correlation of the statistic D with the
+    measured SR-GC contrast d over (D, d) pairs of the same checks."""
+    xs, ys = [float(x) for x, _ in pairs], [float(y) for _, y in pairs]
+    return {"checks": len(pairs), "sign_agree": sum((x < 0) == (y < 0) for x, y in zip(xs, ys)),
+            "pearson_r": rule_mod.correlation(xs, ys) if len(pairs) >= 3 else None}
+
+
 def e1_section(L, res, items):
     from switching import matrix as mx
     L += ["", "=" * 100, "E1  The statistic on saved states (scoring only, no training)", "=" * 100,
@@ -260,7 +268,7 @@ def e1_section(L, res, items):
         except Exception:  # noqa: BLE001
             continue
         rec = res.setdefault("e1", {}).setdefault(cohort, {})
-        chosen = []
+        chosen, pairs = [], []
         for seed in s.seeds:
             fw = {i["update"]: st.score_summary(s, seed, "alignment", i["update"]) for i in done
                   if i.get("seed") == seed and i.get("which") == "alignment"}
@@ -292,6 +300,7 @@ def e1_section(L, res, items):
                 if old:
                     L.append(f"          d " + " ".join(f"{u}:{d:+.2e}" for u, d in sorted(old.items()) if d is not None))
                 same = [(d < 0) == (old[u] < 0) for u, d in ds if old.get(u) is not None]
+                pairs += [(d, old[u]) for u, d in ds if old.get(u) is not None]
                 rw = outcome(brows, t_new) if t_new != "pending" else None
                 L.append(f"          rule on D switches at: {t_new}; rule on d: {t_old}; sign agreement D vs d: "
                          f"{sum(same)}/{len(same)}; outcome of the D switch: "
@@ -303,6 +312,11 @@ def e1_section(L, res, items):
                 at, _ = rule_mod.replay(ds, direction=+1)
                 L.append(f"  seed {seed} reverse probe: D " + " ".join(f"{u}:{d:+.2e}" for u, d in ds)
                          + f"; mirrored rule fires at: {at}")
+        if pairs:
+            rec["agreement"] = agreement(pairs)
+            a = rec["agreement"]
+            L.append(f"  D vs d over {a['checks']} checks (all seeds): sign agreement {a['sign_agree']}/{a['checks']}, "
+                     f"Pearson r {'n/a' if a['pearson_r'] is None else format(a['pearson_r'], '+.3f')}")
         if chosen and len(chosen) == len(s.seeds) and all(r is not None for _, _, r in chosen):
             L.append(f"  rule on D, mean outcome over {len(chosen)} seeds: {100 * mean([r for _, _, r in chosen]):.2f}")
             rec["rule_on_D_mean_percent"] = 100 * mean([r for _, _, r in chosen])

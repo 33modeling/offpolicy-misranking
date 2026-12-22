@@ -84,3 +84,9 @@ def test_reverse_gate_opens_only_when_the_mirrored_rule_fires(tmp_path):
     put(6, [0.3, 0.2, 0.1, 0.1])            # two positive probes: S_2 > V_2
     state, reason, detail = st.reverse_gate(S)
     assert state == "open" and detail[6]["fires_at"] == 125 and "[6]" in reason
+
+
+def test_agreement_of_statistic_and_contrast():
+    a = report.agreement([(1.0, 2.0), (-1.0, -1.0), (2.0, 3.5), (-0.5, 0.25)])
+    assert a["checks"] == 4 and a["sign_agree"] == 3 and 0.9 < a["pearson_r"] < 1
+    assert report.agreement([(1.0, 1.0)])["pearson_r"] is None
