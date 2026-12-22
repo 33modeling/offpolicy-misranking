@@ -32,7 +32,7 @@ the validation vector is the mean over all validation prompts. Per (h, w):
     m_j^{h,w} = <vbar^w, pbar_j^h>
     s_j^{h,w} = cosine_scores(pbar_j^h, vbar^w)        # the engine's own ranking score
     mbar_j    = mean of the four m_j^{h,w}
-    q_j       = n - 1 - (position of candidate j in Cached's order among the n candidates)
+    q_j       = -|p0_j - 1/2|      # Cached's key (p0_j its cached success rate); rank form recorded as q_rank
 
     D = 1/4 * sum over (h, w) of Cov_j( z(s^{h,w}), m^{h',w'} )  -  Cov_j( z(q), mbar )
 

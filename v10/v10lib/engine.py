@@ -116,11 +116,13 @@ def make_seq_engine_class(base_make, *, run_dir_for=None, rule_path=None):
                 order = [i for i in self.sr_ranked_ids if i in eligible]
                 position = {i: r for r, i in enumerate(order)}
                 n = len(on_ids)
-                q = [n - 1 - position[i] for i in on_ids]
-                stats = rule_mod.check_statistics(m, s, a_a, a_b, q, c.training_prompts)
+                # q = Cached's key -|p0 - 1/2| (rule `q`, manuscript eq. sr); the rank form is kept for top-k
+                q = [-abs(self._seq_p0[i] - 0.5) for i in on_ids]
+                q_rank = [n - 1 - position[i] for i in on_ids]
+                stats = rule_mod.check_statistics(m, s, a_a, a_b, q, c.training_prompts, q_rank=q_rank)
                 info = getattr(self.backend, "v10_last", None) or {}
                 return {"update": t, "kind": kind, "phase": self.phase, "candidate_ids": list(on_ids),
-                        "m": m, "s": s, "a_a": a_a, "a_b": a_b, "a": a, "q": q,
+                        "m": m, "s": s, "a_a": a_a, "a_b": a_b, "a": a, "q": q, "q_rank": q_rank,
                         "cached_rate_initial": [self._seq_p0[i] for i in on_ids],
                         "cache_version": self.cache_state["version"],
                         "alignment_selected": list(train_ids), "cached_selected": order[:c.training_prompts],

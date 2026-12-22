@@ -4,7 +4,7 @@ A check is one Alignment scoring pass. Its raw values are, per candidate j of th
     m[hw][j] = <vbar^w, pbar_j^h>, s[hw][j] = cosine score of pbar_j^h against vbar^w, hw in A1, A2, B1, B2
                (h: the candidate's two leave-one-out groups, w: the two halves of the validation prompts)
     a_a[j] = <v, p_j^A>, a_b[j] = <v, p_j^B>   (half sums against the whole validation vector; secondary forms)
-    q[j]                                        (Cached ranking key, higher = preferred by Cached)
+    q[j]                                        (Cached ranking key -|p0 - 1/2|, higher = preferred by Cached)
 `check_statistics` turns them into D (decision statistic) and the secondary values; `decide` applies the
 self-normalized sum to the D values seen so far; `replay` runs any named rule over recorded D values.
 The frozen definitions are v10/frozen/rule.json (`load_rule`); its SHA-256 goes into every run manifest.
@@ -20,7 +20,7 @@ from pathlib import Path
 RULE_PATH = Path(__file__).resolve().parents[1] / "frozen" / "rule.json"
 IMPLEMENTS = {"statistic": "crossfit_cosine_v1", "split": "loo_groups_first_half",
               "validation_split": "position_parity",
-              "q": "cached_rank_within_candidates", "rule": "self_normalized_sum_v1", "k": "training_prompts",
+              "q": "cached_key_v1", "rule": "self_normalized_sum_v1", "k": "training_prompts",
               "check_interval": "selection_interval"}
 
 
@@ -122,9 +122,10 @@ def crossfit(m, s, q):
     return first, second, cells, mbar
 
 
-def check_statistics(m, s, a_a, a_b, q, k):
+def check_statistics(m, s, a_a, a_b, q, k, q_rank=None):
     """D and the secondary values of one check. m, s: {"A1", "A2", "B1", "B2"} -> list over the candidates;
-    a_a, a_b, q: lists over the candidates; k: training batch size."""
+    a_a, a_b, q: lists over the candidates; k: training batch size. q_rank (optional): Cached's order as
+    n-1-position with the engine's tie-break; it picks Cached's top k in the secondary top-k form (q has ties)."""
     n = len(q)
     if n < 3 or not 1 <= k <= n:
         raise ValueError("v10 check needs at least three candidates and 1 <= k <= n")
@@ -135,7 +136,7 @@ def check_statistics(m, s, a_a, a_b, q, k):
     zq = standardize(q)
     sm = sd(half)
     cov_halves = covariance(a_a, a_b)
-    top_q = top_k(q, k)
+    top_q = top_k(q if q_rank is None else _floats(q_rank, n), k)
     halves, tops = [], []
     for fit, held in ((a_a, a_b), (a_b, a_a)):
         halves.append(covariance(standardize(fit), held) - covariance(zq, held))

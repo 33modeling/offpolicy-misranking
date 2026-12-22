@@ -40,8 +40,8 @@ def forced(monkeypatch, values):
     """Replace D of successive checks by `values` (the raw values stay real)."""
     real, it = REAL_STATISTICS, iter(values)
 
-    def fake(*args):
-        out = real(*args)
+    def fake(*args, **kw):
+        out = real(*args, **kw)
         out["D"] = next(it)
         return out
     monkeypatch.setattr(rule, "check_statistics", fake)
@@ -82,10 +82,15 @@ def test_real_statistic_run_matches_alignment_until_it_switches(env):
     assert trajectory(env, t)[:upto - 25] == trajectory(env, env["alignment"])[:upto - 25]
     for r in rows:
         assert r["a"] == pytest.approx([x + y for x, y in zip(r["a_a"], r["a_b"])], rel=1e-9, abs=1e-12)
-        assert sorted(r["q"]) == list(range(40)) and len(r["alignment_selected"]) == len(r["cached_selected"]) == 4
+        assert sorted(r["q_rank"]) == list(range(40)) and len(r["alignment_selected"]) == len(r["cached_selected"]) == 4
+        # q is Cached's key -|p0 - 1/2| of the initial cache; Cached's own order never contradicts it
+        assert r["q"] == pytest.approx([-abs(p - 0.5) for p in r["cached_rate_initial"]], abs=0)
+        key = dict(zip(r["candidate_ids"], r["q"]))
+        rest = [key[i] for i in r["candidate_ids"] if i not in r["cached_selected"]]
+        assert min(key[i] for i in r["cached_selected"]) >= max(rest)
         # the Alignment batch of the record is the one the unchanged engine chose from the cosine scores
         assert set(r["alignment_selected"]) <= set(r["candidate_ids"])
-        again = rule.check_statistics(r["m"], r["s"], r["a_a"], r["a_b"], r["q"], 4)
+        again = rule.check_statistics(r["m"], r["s"], r["a_a"], r["a_b"], r["q"], 4, q_rank=r["q_rank"])
         # the four cells are half means: their mean is the full inner product, cell by cell
         mbar = [sum(r["m"][c][j] for c in rule.CELLS) / 4 for j in range(40)]
         assert mbar == pytest.approx(r["a"], rel=1e-9, abs=1e-12) and len(r["validation_half_norms"]) == 2
