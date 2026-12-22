@@ -342,13 +342,22 @@ def e1_section(L, res, items):
     return rows_csv
 
 
+def check_series(scored, key):
+    """[(update, value), ...] of one recorded check field over the e1 states, or None while any state or value is
+    missing (a rule must see every check of the trajectory in order)."""
+    if any(r is None or r.get("check", {}).get(key) is None for _, r in scored):
+        return None
+    return [(u, r["check"][key]) for u, r in scored]
+
+
 def e6_section(L, res):
     from switching import matrix as mx
     L += ["", "=" * 100, "E6  Rule controls replayed offline (no GPU)", "=" * 100,
           "Each rule reads the recorded check values of a seed's Alignment trajectory in order and names a switch "
           "update; its outcome is the held-out reward of the existing branch that switched there (or of continued "
           "Alignment when it never switches). Values: the SR-GC contrast d recorded by V8, and D of stage e1 when "
-          "every state of the seed is scored. Mean over seeds, percent; pending when a branch result is missing.",
+          "every state of the seed is scored, and the budget-aware D - lambda of the same checks. Mean over seeds, "
+          "percent; pending when a branch result is missing.",
           "Fixed times and the rules V8 evaluated itself (SR-GC, plateau) are read from the V8 bank rows."]
     for cohort in env.BANK_COHORTS:
         L += ["", f"--- {NAMES[cohort]}"]
@@ -363,8 +372,9 @@ def e6_section(L, res):
             b = safe(lambda: bank(cohort, seed), None)
             d = dict(safe(lambda: mx.monitored_observations(v8c(cohort), b.traj["run_id"]), [])) if b and b.traj else {}
             fw = [(u, st.score_summary(s, seed, "alignment", u)) for u in range(s.P, s.H, s.every)]
-            D = [(u, r["check"]["D"]) for u, r in fw] if all(r is not None for _, r in fw) else None
-            per_seed[seed] = (rows, sorted((u, v) for u, v in d.items() if v is not None), D)
+            D = check_series(fw, "D")
+            per_seed[seed] = (rows, sorted((u, v) for u, v in d.items() if v is not None), D,
+                              check_series(fw, "D_budget_aware"))
         out = res.setdefault("e6", {}).setdefault(cohort, {})
 
         def line(label, pick):
@@ -375,19 +385,24 @@ def e6_section(L, res):
             m = 100 * mean([g[1] for g in got])
             L.append(f"  {label:<44} {m:6.2f}   switch: {', '.join('none' if g[0] is None else str(g[0]) for g in got)}")
             out[label] = {"mean_percent": m, "switch": [g[0] for g in got]}
-        line("Alignment (never)", lambda rows, d, D: (None, outcome(rows, None)))
+        line("Alignment (never)", lambda rows, d, D, B: (None, outcome(rows, None)))
         for t in range(s.P, s.H, s.every):
-            line(f"fixed {t}" + (" (= Cached)" if t == s.P else ""), lambda rows, d, D, t=t: (t, outcome(rows, t)))
-        ids = sorted({p for rows, _, _ in per_seed.values() for p in rows if p.startswith(("srgc", "plateau"))})
+            line(f"fixed {t}" + (" (= Cached)" if t == s.P else ""), lambda rows, d, D, B, t=t: (t, outcome(rows, t)))
+        ids = sorted({p for rows, *_ in per_seed.values() for p in rows if p.startswith(("srgc", "plateau"))})
         for pid in ids:
-            line(f"V8 row {pid}", lambda rows, d, D, pid=pid: (
+            line(f"V8 row {pid}", lambda rows, d, D, B, pid=pid: (
                 (rows[pid].get("switch_update") or None, rows[pid].get("reward_fraction")) if pid in rows else None))
         for name, fn in CONTROL_RULES:
-            line(f"{name} on recorded d", lambda rows, d, D, fn=fn: (
+            line(f"{name} on recorded d", lambda rows, d, D, B, fn=fn: (
                 None if not d else (lambda t: (t, outcome(rows, t)))(fn(d))))
         for name, fn in CONTROL_RULES:
-            line(f"{name} on D (e1)", lambda rows, d, D, fn=fn: (
+            line(f"{name} on D (e1)", lambda rows, d, D, B, fn=fn: (
                 None if D is None else (lambda t: (t, outcome(rows, t)))(fn(D))))
+        # Budget-aware version: the same rules on D - lambda of the same e1 checks (lambda charges the scoring
+        # pass in units of training updates, README "Budget-aware value"). Offline only, no extra runs.
+        for name, fn in CONTROL_RULES:
+            line(f"{name} on D-lambda (e1)", lambda rows, d, D, B, fn=fn: (
+                None if B is None else (lambda t: (t, outcome(rows, t)))(fn(B))))
 
 
 def write_report():

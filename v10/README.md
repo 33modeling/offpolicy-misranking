@@ -52,7 +52,7 @@ the cosine scores Alignment ranked by, and the earlier forms computed with the w
 (`a_j^h = <v, p_j^h>` for the half sums): the inner-product form `Cov_j(a^A, a^B) / sd_j(a/2) - Cov_j(z(q), a/2)`
 (its null mean is slightly negative, -0.02 in units of the half-score sd, because the divisor grows with the same
 covariance), the half-selector form, the cross-fitted top-k contrast (k = 4), `rho_hat = Corr_j(a^A, a^B)`,
-`r_c_hat = Corr_j(q, a)`. Budget-aware value `D - lambda`, recorded only:
+`r_c_hat = Corr_j(q, a)`. Budget-aware value `D - lambda`, not used by any run; the report (E6) replays the rule and its controls on it offline:
 
     lambda = (kappa / I) * ( mean_j(mbar_j) / c_kn + Cov_j(z(q), mbar) )
     kappa  = GPU-seconds of this pass / mean training GPU-seconds per update of the run so far
