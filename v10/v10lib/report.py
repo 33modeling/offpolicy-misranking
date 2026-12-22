@@ -27,7 +27,7 @@ NAMES = {**{c: n for c, n in (("olmo_math", "OLMo-3 MATH"), ("olmo_mbpp", "OLMo-
                               ("llama_mbpp", "Llama-3.1 MBPP"), ("gemma_math", "Gemma 4 MATH"),
                               ("gemma_mbpp", "Gemma 4 MBPP"))}}
 BASELINES = (("alignment", "Alignment"), ("sr", "Cached"), ("random", "Random"), ("staged", "Fixed switch (tau0)"))
-TIE_PP = 0.25
+TIE_PP = 1e-9          # +/0/-: exact zero is a tie (rewards are k/2400), as in V8/V9 and the manuscript
 
 
 def mean(xs):
@@ -135,15 +135,21 @@ def outcome(rows, t):
     return None if r is None else r.get("reward_fraction")
 
 
-CONTROL_RULES = (("seq (S_n < -V_n)", rule_mod.rule_seq), ("SR-GC (two negative in a row)", rule_mod.rule_two_negative),
-                 ("one-shot sign", rule_mod.rule_one_shot_sign), ("t < -0.5", rule_mod.rule_threshold(0.5)),
-                 ("t < -1.5", rule_mod.rule_threshold(1.5)), ("t < -2", rule_mod.rule_threshold(2.0)))
+# The rule controls of the manuscript's Table "controls" (paper v10 replay_v10.py RULES), same definitions.
+CONTROL_RULES = (("seq (S_n < -V_n)", rule_mod.rule_seq),
+                 ("S_n < -0.5 V_n", rule_mod.rule_scaled(0.5)), ("S_n < -1.5 V_n", rule_mod.rule_scaled(1.5)),
+                 ("S_n < -2 V_n", rule_mod.rule_scaled(2.0)),
+                 ("two consecutive negatives", rule_mod.rule_two_negative),
+                 ("three consecutive negatives", rule_mod.rule_consecutive(3)),
+                 ("first negative check", rule_mod.rule_first_negative),
+                 ("sign of the first check", rule_mod.rule_one_shot_sign),
+                 ("negative running sum", rule_mod.rule_running_sum))
 
 
 def arm_section(L, res, title, stage, arm, cohorts, seeds_of, items, base_items, note):
     L += ["", "=" * 100, title, "=" * 100, note,
           "Held-out reward at the final update, percent, mean over seeds. Differences: arm minus baseline, percentage "
-          f"points, 95% paired-t interval over seeds, +/0/- = seeds above / within {TIE_PP} pp / below."]
+          "points, 95% paired-t interval over seeds, +/0/- = seeds above / equal / below."]
     for cohort in cohorts:
         seeds = seeds_of(cohort)
         vals, runs = values(items, cohort)

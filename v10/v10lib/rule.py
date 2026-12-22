@@ -196,14 +196,37 @@ def rule_threshold(x):
     return lambda checks: _first(checks, fires)
 
 
+def rule_scaled(x):
+    """S_n < -x V_n (the manuscript's threshold controls x = 0.5, 1.5, 2; x = 1 is the rule itself). Not the same
+    event as t < -x for x != 1: S_n / V_n = -x is t^2 = x^2 (n - 1) / (n - x^2)."""
+    return lambda checks: _first(checks, lambda ds: (lambda s, v: s < -x * v)(*sums(ds)))
+
+
+def rule_consecutive(m):
+    """m consecutive negative checks (m = 1: the first negative check)."""
+    return lambda checks: _first(checks, lambda ds: len(ds) >= m and all(d < 0 for d in ds[-m:]))
+
+
 def rule_two_negative(checks):
     """SR-GC as first proposed: two consecutive negative checks."""
-    return _first(checks, lambda ds: len(ds) >= 2 and ds[-1] < 0 and ds[-2] < 0)
+    return rule_consecutive(2)(checks)
+
+
+def rule_first_negative(checks):
+    """Switch at the first negative check."""
+    return rule_consecutive(1)(checks)
 
 
 def rule_one_shot_sign(checks):
-    """Switch at the first negative check."""
-    return _first(checks, lambda ds: ds[-1] < 0)
+    """Sign of the first check, decided once: Cached from the first check when it is negative, otherwise Alignment
+    to the end (manuscript "Sign of the first check")."""
+    checks = list(checks)
+    return checks[0][0] if checks and float(checks[0][1]) < 0 else None
+
+
+def rule_running_sum(checks):
+    """Negative running sum, from the second check on."""
+    return _first(checks, lambda ds: len(ds) >= 2 and math.fsum(ds) < 0)
 
 
 def replay(checks, direction=-1):

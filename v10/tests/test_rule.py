@@ -202,11 +202,32 @@ def test_recorded_contrasts_through_the_cumulative_rule():
 
 def test_control_rules():
     checks = [(25, 0.5), (50, -0.4), (75, -0.5), (100, -0.6), (125, -0.6)]
-    assert rule.rule_one_shot_sign(checks) == 50
+    assert rule.rule_first_negative(checks) == 50
+    assert rule.rule_one_shot_sign(checks) is None           # first check positive: Alignment to the end
+    assert rule.rule_one_shot_sign([(25, -0.1)] + checks[1:]) == 25
     assert rule.rule_two_negative(checks) == 75
+    assert rule.rule_consecutive(3)(checks) == 100
+    assert rule.rule_running_sum(checks) == 75
     assert rule.rule_seq(checks) == 125
     assert rule.rule_threshold(2.0)(checks) is None
     assert rule.rule_threshold(0.5)(checks) == 100
+    # S_n < -x V_n (manuscript controls): S/V after each check 1.0, 0.156, -0.492, -0.990, -1.362
+    assert rule.rule_scaled(1.0)(checks) == rule.rule_seq(checks) == 125
+    assert rule.rule_scaled(0.5)(checks) == 100
+    assert rule.rule_scaled(1.5)(checks) is None
+    assert rule.rule_scaled(2.0)(checks) is None
+
+
+def test_scaled_controls_reproduce_the_development_replay():
+    """The x = 0.5 / 1.5 / 2 rows of the manuscript replay (S_n < -x V_n) on the recorded V8 contrasts."""
+    fx = json.loads(FIXTURE.read_text())
+    want = {"olmo_math": {0.5: [25, 25, 125, 25, 25], 1.5: [75, 125, 200, 75, 75], 2.0: [250, None, None, 125, None]},
+            "olmo_mbpp": {0.5: [25, 100, 25, 100, 25], 1.5: [75, 200, None, 150, None], 2.0: [150, None, None, 225, None]}}
+    for cohort, rows in want.items():
+        data = fx["cohorts"][cohort]
+        for x, expected in rows.items():
+            got = [rule.rule_scaled(x)([(u, d) for u, d in data["d"][seed]]) for seed in data["seeds"]]
+            assert got == expected, (cohort, x, got)
 
 
 def test_drift_value():
