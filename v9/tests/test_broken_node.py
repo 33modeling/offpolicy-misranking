@@ -161,3 +161,26 @@ def test_heartbeat_names_stages_and_failures(tmp_path, monkeypatch):
     rec = json.loads(b.path.read_text())
     assert rec["stages"] == ["x1"] and rec["failed_in_a_row"] == 1
     b.close()
+
+
+@pytest.mark.parametrize("full", [True, False])
+def test_status_names_the_stopped_node(tmp_path, monkeypatch, full):
+    from v9lib import status_view
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    monkeypatch.setenv("V8_ROOT", str(tmp_path / "v8"))
+
+    def screen():
+        lines = []
+        status_view.render(lambda s: [item("x1", "olmo_math", "s5.staged", "ready", task={"run_id": "t"})] if s == "x1"
+                           else [], lambda t: t["run_id"], out=lines.append, full=full)
+        return "\n".join(lines)
+    assert "NODE STOPPED" not in screen()
+    with monkeypatch.context() as m:
+        m.setattr(o.socket, "gethostname", lambda: "bad-node")
+        o.record_stage_failure("node", "3 different tasks failed in a row")
+    text = screen()
+    assert "NODE STOPPED" in text and "bad-node" in text and "do not add up" not in text, text
+    d = o.workers_dir()
+    d.mkdir(parents=True, exist_ok=True)                 # started again there: no longer listed
+    (d / "bad-node-1.json").write_text(json.dumps({"host": "bad-node", "pid": 1, "at": time.time(), "state": "waiting"}))
+    assert "NODE STOPPED" not in screen()

@@ -65,7 +65,7 @@ For an agent that watches `bash scripts/run.sh status` in this checkout and acts
   status count is not a result.
 
 - **Broken node.** A worker ends with `NODE STOPPED` after 3 different tasks failed in a row with nothing finished in between; status shows it under
-  `STOPPED — needs you` as `node: ... on <host>`. Report the host: its GPUs need a check. A task that failed on a node is left to another live node until
+  `needs attention` as `NODE STOPPED` with its name (24 h). Report the host: its GPUs need a check. A task that failed on a node is left to another live node until
   that node has finished a task, so a worker waiting with `left to another live node` is normal.
 
 ## 2. Commands

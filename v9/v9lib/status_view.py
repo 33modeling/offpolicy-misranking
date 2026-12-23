@@ -349,6 +349,30 @@ def stage_failures(limit=3):
     return rows[-limit:]
 
 
+def stopped_nodes(now=None):
+    """(what, host, kind, text) for nodes whose worker ended in the last 24 h because its tasks failed in a row
+    (orchestrate.NodeHealth); a node with a live worker again is not listed."""
+    from datetime import datetime
+    now = time.time() if now is None else now
+    live = {b.get("host") for b in heartbeats(now)}
+    last = {r.get("host"): r for r in stage_failures(limit=0) if r.get("stage") == "node"}
+    out = []
+    for host, r in last.items():
+        try:
+            age = now - datetime.fromisoformat(str(r["at"])).timestamp()
+        except (KeyError, ValueError):
+            continue
+        if host not in live and age < 86400:
+            out.append(("node", host, "NODE STOPPED",
+                        f"{span(age)} ago: {orchestrate_limit()} tasks failed in a row, check its GPUs"))
+    return out
+
+
+def orchestrate_limit():
+    from .orchestrate import BROKEN_AFTER
+    return BROKEN_AFTER
+
+
 STAGE_TITLES = {
     "freeze-tau": "tau",
     "x1": "X1 Staged vs SR vs Alignment at 275",
@@ -626,6 +650,7 @@ def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, count
     attention += [(task_name(i), i["stale"].get("host"), "hung", "no output > 30 min (a free node takes it again)")
                   for i in tasks if i.get("stale") and i["state"] not in ("failed", "retrying")]
     attention += restarted(tasks)
+    attention += stopped_nodes()
     working = working_rows
     if gpus and not any(u >= 10 for u in gpus):
         attention += [(task_name(i), here, "hung", "no output > 30 min and this node's GPUs are idle")
