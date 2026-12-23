@@ -15942,6 +15942,246 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "d8af9d1afa8b2478b2b1de85377c3698519488b7",
+      "at": "2026-12-20T21:08:41+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: SDRL-003 Planned Diffusion annotation kept 25.5% then 28.3% (< registered 50%), PlannedStop twice after full runs; fixes sft-diffusion-rl cbd9c9b (repair and re-read stored answers) and 87dc520 (early stop, broken-shape fixtures, parsing rule)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/d8af9d1afa8b2478b2b1de85377c3698519488b7",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "ff919d8610e155cca170cd0438e078c3c08d9e08",
+      "at": "2026-12-20T23:06:10+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 collect: no .tex on the cluster; each table is written as paper/<name>.txt (plain text) and its LaTeX source goes to paper/tables.json; .dat/.csv/.json unchanged; older .tex in paper/ removed; v9/make_tex.py makes the .tex on the PC from an export file or paper/",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/ff919d8610e155cca170cd0438e078c3c08d9e08",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "19d13db1be9a7a5e3cd1605cd4bee6d88496add4",
+      "at": "2026-12-20T23:27:16+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 status: a training started 3 times or more is listed as 'continues' with its saved update when the last 3 starts saved an update, and as 'never finishes' only when they saved none (X15 s6.sr.train was shown as never finishing without reading its saved updates)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/19d13db1be9a7a5e3cd1605cd4bee6d88496add4",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "550d74cff719828924c895cb9a331f37e9d760ff",
+      "at": "2026-12-20T23:37:20+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9: sh v9/run.sh report writes the results text file (same word as the report command of the other projects); it runs export_text.sh",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/550d74cff719828924c895cb9a331f37e9d760ff",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "61dbb9700e04139fb163f7d99abdb3f6deee39db",
+      "at": "2026-12-20T23:53:00+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] scripts/run.sh: the project command at the same path and with the same words as the other projects (start, status, report, retry-failed); it runs v9/run.sh. AGENTS and the V9 README name the new path",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/61dbb9700e04139fb163f7d99abdb3f6deee39db",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "7ebb056766ab4e1b36a482b1dc397dd040444c08",
+      "at": "2026-12-20T23:55:02+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 collect sends text only: tables as paper/<name>.txt, no tables.json with LaTeX sources (removed, as are older .tex); v9/make_tex.py builds the .tex on the PC from the .txt tables of an export file or paper/",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/7ebb056766ab4e1b36a482b1dc397dd040444c08",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "013f737d6abe35125a9f1e525740de14145a38a0",
+      "at": "2026-12-21T00:04:45+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 worker: a native abort's own words (C++ terminate/what(), NCCL or CUDA error, watchdog) go into the failure record and status; NCCL_DEBUG=WARN and TORCH_SHOW_CPP_STACKTRACES=1 for V9 children unless set (12-21: X15 s6 bank_sr_t025 SIGABRT x3 with no cause shown)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/013f737d6abe35125a9f1e525740de14145a38a0",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "e3a2a8c648a0cc73a2106b3b22d9be8947d9e37e",
+      "at": "2026-12-21T00:15:19+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Launch scripts: every overridable path (OM_WORK, run roots, lock and output folders, python) is resolved by one om_path function in the script and printed at start as NAME=<path> (from VAR|default), so a value left in the shell is seen (65 scripts, values and created trees unchanged; a python override must be executable); run_queue.sh records the queue worker's end ([worker-exit] rc, non-zero end in the node note) and the node watcher's exit code (<host>.watch.exit, shown at the next start) instead of an unrecorded nohup; the one-off reruns watcher logs its exit code; test_contract reads the cached generation config with local_files_only=True (space-cloud-dev C3/C4/C11)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/e3a2a8c648a0cc73a2106b3b22d9be8947d9e37e",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "dab1f448bd7981b4a52537c919119c64f1c7a419",
+      "at": "2026-12-21T00:16:27+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 worker: on an NCCL watchdog timeout every live rank is asked for its Python stacks (SIGUSR1 to torchrun's rank processes, never torchrun), and the NCCL flight recorder dumps each rank's last collectives into the task's progress dir (12-21 log: rank 0 waited 6 h in ALLREDUCE 35 while ranks 1-3, done with 34, were stuck outside NCCL and nothing recorded where)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/dab1f448bd7981b4a52537c919119c64f1c7a419",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "0add6f53671753332923c4cbeb742110e50cb40e",
+      "at": "2026-12-21T07:45:41+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 launcher cluster guard (space-cloud-dev R7, precheck C2/C7): v9/run.sh sources scripts/v9_cluster_env.sh, which refuses WORK outside the group volume (OM_ALLOW_ANY_WORK=1 for a test copy), warns when the checkout's runs/ is a real directory, and moves HOME/TMPDIR to $WORK/runtime/<user>/<host> only when they are missing or not writable, so running nodes keep their HF cache and git config; report/export on an empty WORK print 'no V9 results yet' and exit 0 instead of 2",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/0add6f53671753332923c4cbeb742110e50cb40e",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "cfb5c3d5cb2a3d7751e2ee1a76b276ec7f82303e",
+      "at": "2026-12-21T11:14:54+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 report and worker: the report file lists every unfinished task with its start count, saved update, the update each attempt started from, failure record, last 50 lines of its worker log and the end of its rank stack dumps; the failure limit is counted per (task, code commit); a task silent for 2 h is asked once for its rank stacks; the X6 ledger says why a prefix or cache cost is unknown",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/cfb5c3d5cb2a3d7751e2ee1a76b276ec7f82303e",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "40c91fc0ca1acf471015e5a7bdc6f157c7819779",
+      "at": "2026-12-21T20:53:20+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 text tables carry no LaTeX: the 12-21 export still had \\multicolumn (46), \\quad (18), \\beta, braces and $ in x2/x6/x9/x15 rows; one cleaner (v9lib/plaintext.py) now unwraps \\multicolumn/\\multirow/\\textbf..., turns \\quad and Greek commands into text and drops braces, used by collect.tex_to_text on the cluster and by make_tex.py on the PC (so earlier exports convert too). make_tex.py also reads the '===== <name>.txt =====' dump, keeps the last table of a file (x9_online was dropped) and escapes _ # & ^ (x5/x18/x27 failed to compile); all 29 tables of the 12-21 export compile",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/40c91fc0ca1acf471015e5a7bdc6f157c7819779",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "c2b7105823b1af4879e55c40c03600abd4fd36e6",
+      "at": "2026-12-21T21:03:48+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 report: each unfinished task lists the last record of every rank (progress rank-<r>.json: stage, time, prompt), next to the stack dumps already printed. 12-21 X15 SR stopped three times with rank 0 in the gradient all-reduce of an update (65,536 = one LoRA r=16 q/v matrix) and the other ranks somewhere before it; this line names where. A math-verify hang was tested as the cause with the pinned wheels (towers, factorials, nested and repeated LaTeX): every case returned within 7 s, so no verifier change",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/c2b7105823b1af4879e55c40c03600abd4fd36e6",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "8640386117f905f35f47533fdbf77ffae5206e84",
+      "at": "2026-12-21T23:52:05+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 X15 SR hang: the math verifier runs in a worker process per rank and one call ends within V9_VERIFY_HARD_SECONDS (default 60 s; the worker is killed, the response scores 0 as math-verify does on its own timeout, the case goes to progress/verify-timeouts-rank-<r>.jsonl and the report). Collective 34 is the barrier that opens the training phase, so ranks 1-3 were stuck in their own train rollouts (generation, verifier, log-probs) and a resume replays the same draws, hence the same stop twice at SeqNum 35; math-verify's SIGALRM limit cannot interrupt work inside one C call. Every other call returns the in-process value (checked with the pinned math-verify 0.9.0). Each rollout also records 'generate' and 'verify' with its prompt, so the report names the step if the stop is elsewhere",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/8640386117f905f35f47533fdbf77ffae5206e84",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "f1b7522e673b6705fbbf146a84d1c9e3ec9de88a",
+      "at": "2026-12-21T23:59:33+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 X15 hang: evidence request for the agent on the cluster (v9/X15-DIAG-REQUEST.md): per-rank progress files, rank stack files, worker logs of the failed attempts, stacks of a silent live attempt; read-only",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/f1b7522e673b6705fbbf146a84d1c9e3ec9de88a",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "22eca4e09791100476eb937177f96d23ea124c68",
+      "at": "2026-12-22T02:11:27+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V10 sequential switch rule (v10/, stages e1 e2 e3 e5 e4 placed after x1 in the V9 queue): at each Alignment scoring pass the engine records D = 1/4 sum over (h, w) of Cov_j(z(s^{h,w}), m^{h',w'}) - Cov_j(z(q), mbar), with candidate halves = the two leave-one-out groups of 4 and validation halves = even/odd validation prompts, and switches to Cached at the first check with S_n < -V_n (v10/frozen/rule.json, sha256 in every run manifest). Arms seq, seq_refresh (one cache rebuild by the 0.15 drift trigger), seq2 (probes every 50 updates after the switch, gated on the e1 reverse probe). The half sums come from the same scoring call (frozen srgc_rebuttal untouched, Alignment selection bit-identical); state, D history and per-check records survive a resume. e1 scores saved states without training; e2 adds Llama and Gemma with Gemma baselines trained under the V8 runner; report writes paper/v10_report.txt inside the existing report command",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/22eca4e09791100476eb937177f96d23ea124c68",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": true
+    },
+    {
+      "hash": "fa924b7fcab4ad73594b0f82258947d8bec68d26",
+      "at": "2026-12-22T12:02:34+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V10 report: rule controls as defined in the manuscript (threshold controls S_n < -x V_n for x = 0.5, 1.5, 2 instead of t < -x, which is a different event for x != 1; 'sign of the first check' decided once at the first check instead of the first negative check; three consecutive negatives, first negative and negative running sum added), and +/0/- counts exact zero as a tie as V8, V9 and the manuscript do (was within 0.25 pp). Test reproduces the manuscript's x = 0.5 / 1.5 / 2 switch updates from the recorded V8 contrasts",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/fa924b7fcab4ad73594b0f82258947d8bec68d26",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "414fdc1b1ef77190eb79e524902dbe78662200f3",
+      "at": "2026-12-22T12:07:14+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V10 statistic: q in the Cached term is Cached's key -|p0 - 1/2|, as the manuscript defines q (setup eq. sr, method eq. statistic) and DESIGN section 2 ('q_j is Cached's ranking key'); the rule file had q = n-1-rank within the candidates, a different standardized covariance. The rank form is recorded as q_rank and picks Cached's top k in the secondary top-k form (the key has ties). Rule file sha256 changes (v10/frozen/rule.json, q = cached_key_v1); no V10 run had been reported",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/414fdc1b1ef77190eb79e524902dbe78662200f3",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "899acfc413035815dc5e673579850925ceb59c54",
+      "at": "2026-12-22T12:07:42+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V10 report E1: per cohort, sign agreement and Pearson correlation of the statistic D with the measured SR-GC contrast d over all checks of the five seeds (EXPERIMENTS_TODO statistic.agreement asks for both; the report had per-seed sign agreement only)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/899acfc413035815dc5e673579850925ceb59c54",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "4b6f3811784a5f86d82a7407f338aec95c2b5895",
+      "at": "2026-12-22T12:18:49+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V10 report cost: run cost is the V9 incremental scope (v9lib.costs.run_cost from update 25: selection, subset preparation, training, cache rebuild, surviving lineage, unknown when an interval is missing), the scope of X1 and of the manuscript's cost table; it summed selection + training + cache rebuild only (no subset preparation, restarted work included, unknown intervals ignored). Baseline runs are found under the V9 or the V8 root, so the V8 bank baselines of OLMo-3 / Qwen3.5 get a cost line (they were looked up under the V9 root only); the fixed-switch branch, which holds only the part after the switch, has no cost line",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/4b6f3811784a5f86d82a7407f338aec95c2b5895",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "edc5aca476f5adcf68311a0eab085c9829ed415c",
+      "at": "2026-12-22T13:50:13+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V10: budget-aware version D - lambda replayed offline in E6 (same rules, same e1 checks, no extra runs)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/edc5aca476f5adcf68311a0eab085c9829ed415c",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "318a3b13b32a6c803e820726a4be303a2052d95c",
+      "at": "2026-12-23T20:58:37+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V10 report E6: D - lambda of the e1 checks is completed in the report. An e1 scoring task loads its state as a fork, whose engine holds no update records, so every e1 check was written with kappa and D_budget_aware empty and the nine 'on D-lambda (e1)' lines could never leave pending. The report now divides the recorded pass GPU-seconds by the mean training GPU-seconds per update of the run that made the state, up to that state (its ledger; the update-25 state: the update records in the prefix checkpoint), the same mean a run uses at its own checks; states already scored need no new pass. A check that cannot be completed is named in E6. v10_checks.csv carries the completed value",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/318a3b13b32a6c803e820726a4be303a2052d95c",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "9bba1a6a8909b0daedf384e02283b410ec15f698",
+      "at": "2026-12-23T23:09:44+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Worker on a broken node: 3 different tasks failed in a row with nothing finished in between end the worker (NODE STOPPED, shown in status), a task that failed on a node is left to another live node until this one has finished a task, and a node whose tasks fail in a row does not use the automatic restarts; after 2 failures of one cohort a task of another cohort is tried first. One broken node could start every ready task twice and stop them all. Task lists, settings and results unchanged",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/9bba1a6a8909b0daedf384e02283b410ec15f698",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "81768962aa2ed08b331f5470d91d655139fe27ed",
+      "at": "2026-12-23T23:12:19+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 status: a node that stopped taking work (NODE STOPPED) is named under needs attention on the short screen for 24 h, until a worker is live there again",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/81768962aa2ed08b331f5470d91d655139fe27ed",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
