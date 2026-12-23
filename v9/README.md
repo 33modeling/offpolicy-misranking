@@ -21,7 +21,7 @@ bash scripts/run.sh
 | `bash scripts/run.sh x1` … `x5` | 한 단계만 |
 | `bash scripts/run.sh collect` | 원고용 결과 파일 (CPU) |
 | `bash scripts/run.sh retry-failed` | 자동 재시작 3번을 다 쓴 작업의 실패 횟수를 0으로 (이력은 남김). 원인을 고친 뒤에만 |
-| `bash scripts/run.sh report` | collect를 돌린 뒤 결과를 텍스트 파일 하나로 쓴다(`$WORK/v9-export/v9-results-<node>-<time>.txt`). 상태 화면, 끝나지 않은 작업마다 시작 횟수·저장된 update·시도별 시작 update·실패 기록·worker 로그 마지막 50줄·rank 스택 끝부분(30개까지 자세히, 나머지는 한 줄씩), `paper/` 파일 전부 |
+| `bash scripts/run.sh report` | collect를 돌린 뒤 결과를 텍스트 파일 하나로 쓴다(`$WORK/v9-export/v9-results-<node>-<time>.txt`). 상태 화면, 끝나지 않은 작업마다 시작 횟수·저장된 update·시도별 시작 update·실패 기록·worker 로그 마지막 50줄·rank 스택 끝부분(30개까지 자세히, 나머지는 한 줄씩), `paper/` 파일 전부 같은 이름의 `-short.txt`는 Overleaf에 그대로 붙여 넣는 요약이다(60 KB 이하, `scripts/short_report.py`). |
 
 실패 한도(2번 실패, 자동 재시작 3번)는 작업과 코드 커밋 단위로 센다. 새 커밋에서 시작한 worker는 0부터 다시 세므로, 고친 코드를 pull하면 `retry-failed` 없이 멈춘 작업이 다시 돈다(이전 실패는 `.state/failures/<task>.json`의 이력에 남는다). 작업이 2시간(`V9_SILENT_DUMP_SECONDS`, 0이면 끔) 동안 아무 줄도 찍지 않으면 worker가 rank마다 Python 스택을 한 번 받아 `<cohort>/.multi-node/stacks/<task>-rank<r>.txt`에 남긴다. 작업은 멈추지 않고 계산도 바뀌지 않는다.
 

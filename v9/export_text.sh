@@ -1,6 +1,7 @@
 #!/bin/sh
 # V9 key results as one text file, no arguments: sh v9/run.sh report
 #   -> $WORK/v9-export/v9-results-<node>-<time>.txt (+ .sha256)
+# and a short copy <same name>-short.txt (60 KB at most) to paste into Overleaf (scripts/short_report.py)
 # Runs `sh v9/run.sh collect` first, then writes: node, time, code commit, collect exit code, the status screen,
 # every unfinished task with its start count, saved update, failure record, last 50 lines of its worker log and the
 # end of its rank stack dumps (at most 30 tasks in full, the others one line each; v9lib/unfinished.py),
@@ -45,5 +46,6 @@ rm -f "$LOG"
 (cd "$OUTDIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 echo "[v9-text] collect exit=$CRC"
 echo "[v9-text] file: $OUT ($(du -h "$OUT" | cut -f1))"
+echo "[v9-text] $(python3 "$REPO/scripts/short_report.py" "$OUT" || echo "(no short copy; the full file is complete)")"
 [ "$CRC" -eq 0 ] || { echo "[v9-text] collect failed, the file holds the previous tables"; exit 1; }
 echo "[v9-text] ok"
