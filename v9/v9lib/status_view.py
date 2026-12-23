@@ -603,7 +603,25 @@ def match_workers(tasks, nodes):
     return other
 
 
-def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True, other=()):
+START = "sh v9/run.sh on every 4xH100 node"
+
+
+def not_needed(i):
+    """A registered gate decided that this item is never run (V10 e4, gate closed): not work that is left."""
+    return i.get("gate") == "closed" and i["state"] == "blocked"
+
+
+def nothing_to_start(items, errors):
+    """Number of waiting tasks when a new worker would find nothing: every unfinished task waits for something that is
+    missing (Gemma inputs, a saved run, V8 results). 0 when a worker could do something, or when a stage could not be
+    planned (what it holds is then unknown). `items` include freeze-tau: a tau that can be frozen is work."""
+    left = [i for i in items if i["state"] != "done" and i["stage"] != "collect"]
+    if errors or any(i["state"] != "blocked" or i.get("stale") for i in left):
+        return 0
+    return sum(i["stage"] != "freeze-tau" for i in left)
+
+
+def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True, other=(), start=START):
     """Title, SUMMARY BOX and STAGE TABLE (scripts/status_box.py). FAILED = stopped (needs you) + restarts by itself.
     other: live workers on a task this checkout does not plan (match_workers): one row, counted running."""
     box = _box()
@@ -634,7 +652,7 @@ def summary_top(by_stage, stages, tasks, working, times, n_work, now, full=True,
     if not unknown and lows:
         lo, hi = sum(lows), sum(highs)
     return dict(repo="offpolicy-misranking V9", code=code_commit(), now=now, rows=rows, box=c, lo=lo, hi=hi,
-                gpus=len(working) * int(os.environ.get("V9_NPROC", "4") or 4), start="sh v9/run.sh on every 4xH100 node",
+                gpus=len(working) * int(os.environ.get("V9_NPROC", "4") or 4), start=start,
                 report="sh v9/run.sh collect", last_done=last_done_at(), color=COLOR,
                 path=str(env.v9_root()) if full else None,
                 unknown_why=("no measured run yet for " + ", ".join(unknown)) if unknown else "no measured run yet",
@@ -677,6 +695,8 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     stages = [s for s in env.STAGES if s not in ("freeze-tau", "collect")]
     grid_stage = {s: [i for i in items if i["stage"] == s] for s in env.STAGES}
     items = [i for i in items if not i.get("alias")]   # one count = one task
+    closed = [i for i in items if not_needed(i)]       # shown in --full, in no count: LEFT must be able to reach 0
+    items = [i for i in items if not not_needed(i)]
     by_stage = {s: [i for i in items if i["stage"] == s] for s in env.STAGES}
     tasks = [i for s in stages for i in by_stage[s]]
     here = socket.gethostname()
@@ -699,7 +719,10 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     # REVISION 3 (user '하단에 핵심만'): title, (--full) details, needs attention, nodes line, stage table, box last
     final, details = out, []
     out = details.append
-    top = summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now, full, other)
+    idle_left = nothing_to_start(items, errors)
+    start = (f"nothing can start now, {idle_left} task{'s wait' if idle_left != 1 else ' waits'} (why: status --full)"
+             if idle_left else START)
+    top = summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now, full, other, start)
     mine = [i for i in working if i["run"].get("host") == here]
     mine_text = ", ".join(f"{task_name(i)} ({STAGE_TITLES[i['stage']].split(' ')[0]})"
                           + (f" · {progress(i['run'])}" if progress(i["run"]) else "") for i in mine)
@@ -835,6 +858,14 @@ def render(plan, task_id, out=print, gpus=None, full=False):
                 names = ", ".join(task_name(i) for i in rows[:6]) + (f" … +{len(rows) - 6}" if len(rows) > 6 else "")
                 wrap(f"{reason} ({len(rows)}): {names}", "     ", "       ", lambda t: out(paint(t, "dim")))
 
+    if closed:
+        out("")
+        out(paint(f" not needed, in no count ({len(closed)})", "head"))
+        for reason in dict.fromkeys(i["reason"] for i in closed):
+            rows = [i for i in closed if i["reason"] == reason]
+            wrap(", ".join(f"{STAGE_TITLES[i['stage']].split(' ')[0]} {cname(i['cohort'])}" for i in rows) + f": {reason}",
+                 "   ", "     ", lambda t: out(paint(t, "dim")))
+
     fails = stage_failures()
     if errors or fails:
         out("")
@@ -910,7 +941,7 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     if not hosts:
         n_ready = sum(1 for i in tasks if i["state"] == "ready")
         out("   no V9 worker is live" + (f" · {n_ready} tasks could start now" if n_ready else "")
-            + " — command on every 4xH100 node: `sh v9/run.sh`")
+            + (f" · {start}" if idle_left else " — command on every 4xH100 node: `sh v9/run.sh`"))
 
     # invariants: read back in --full against the drawn counts, in the default screen against the stages
     parts = bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted if full else {})

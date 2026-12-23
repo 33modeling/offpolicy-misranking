@@ -90,3 +90,14 @@ def test_agreement_of_statistic_and_contrast():
     a = report.agreement([(1.0, 2.0), (-1.0, -1.0), (2.0, 3.5), (-0.5, 0.25)])
     assert a["checks"] == 4 and a["sign_agree"] == 3 and 0.9 < a["pearson_r"] < 1
     assert report.agreement([(1.0, 1.0)])["pearson_r"] is None
+
+
+def test_closed_gate_items_are_marked_for_the_status_screen(monkeypatch):
+    from types import SimpleNamespace
+    from v9lib import status_view
+    monkeypatch.setattr(st, "Setting", lambda cohort: SimpleNamespace(cohort=cohort))
+    monkeypatch.setattr(st, "reverse_gate", lambda s: ("closed", "not needed: x", {}))
+    items = st.e4_items()
+    assert len(items) == len(st.COHORTS) and all(status_view.not_needed(i) for i in items)
+    monkeypatch.setattr(st, "reverse_gate", lambda s: ("wait", "waiting for the e1 reverse probe", {}))
+    assert not any(status_view.not_needed(i) for i in st.e4_items())

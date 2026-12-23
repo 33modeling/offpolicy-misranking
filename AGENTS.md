@@ -195,7 +195,7 @@ You may, without asking:
   returns, so your session would hang.
 - Run `bash scripts/run.sh collect` or `bash scripts/run.sh report` when a report with numbers is wanted.
 - Start the worker `bash scripts/run.sh` on the node you are on, only when all three hold: the status shows no live worker on this host, the screen shows
-  tasks that can still start (not only the closed ones of section 6.1), and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
+  tasks that are not finished and the box does not say `nothing can start now`, and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
   The worker stays in the foreground for hours or days and holds the shell it was started in: start it only in a terminal the human gave you for
   that (for example a tmux window), never in the shell you need for your next command. Starting it is safe to repeat:
   finished tasks are skipped, a task is leased so two nodes never run it together, and a stopped task continues from
@@ -236,7 +236,8 @@ Your part is only to make sure a worker is running.
 | `continues` with a growing number of saved questions | Nothing; nodes stop before the task ends and each start goes on. |
 | `hung` or `silent >30 min` on another node | Nothing; a free worker takes it. Report the node name. |
 | `hung` on this node and no worker process of this host is live | Check section 5, then start `bash scripts/run.sh` here. |
-| `no node is working` and LEFT > 0 | First section 6.1. If tasks can still start: check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
+| `no node is working · start: nothing can start now, ...` | Section 6.1. Start nothing. |
+| `no node is working · start: sh v9/run.sh ...` and LEFT > 0 | Check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
 | `NODE STOPPED` | Report the host: its GPUs need a check. Start nothing there. |
 | `STOPPED` | Do not retry. Report the task, the error and the log path. The human fixes the cause and runs `retry-failed`. |
 | `✗` line (`planning error`, `screen counts disagree`, `summary does not add up`) | Report the exact line. Change nothing. |
@@ -248,22 +249,21 @@ Your part is only to make sure a worker is running.
 | `ALL DONE` | Run `bash scripts/run.sh report` and report the file path it prints. |
 | The worker you started exits with code 1 | Read its last `[v9]` lines (`failures this run: [...]`) and report them. |
 
-### 6.1 V10 lines, and a queue that ends without `ALL DONE`
+### 6.1 V10 waiting reasons, and a queue where nothing can start
 
-`--full` prints these V10 reasons under `waiting for an earlier step`. None of them is a failure, and no restart changes them:
+`--full` prints these V10 reasons. None of them is a failure, and no restart changes them:
 
 | Reason text | Meaning | Do |
 |---|---|---|
-| `not needed: ...` (e4) | the gate of this cohort is closed; `seq2` is not run there | Nothing. A registered outcome: report it once. |
+| `not needed: ...` (e4; own section `not needed, in no count`) | the gate of this cohort is closed; `seq2` is not run there and no count holds it | Nothing. A registered outcome: report it once. |
 | `waiting for the e1 reverse probe ...` (e4) | `e1` is not finished for this cohort | Nothing. |
 | `waiting for the prefix of this seed` (e3) | the shared start checkpoint is being trained | Nothing. |
 | `skipped so far: ...` (e1) | a saved run or state is not there yet | Nothing while other stages run. Still there at the end: report it. |
 | `Gemma plan not found: ...`, `Gemma plan rejected ...`, `Gemma runtime not runnable: ...` | the Gemma inputs are missing or do not fit this code | Report the exact text. Do not build, move or edit files; the other cohorts go on. |
 
-These tasks stay in `LEFT` and `WAITING`, so with a closed gate or missing Gemma inputs the box never says `ALL DONE`: it ends at `no node is
-working · start: ...`. The queue has ended when RUNNING and FAILED are 0 and `--full` shows no `can start now` line and only reasons of this table
-marked `not needed`, `skipped so far` or `Gemma ...`. Then do not start a worker (it finds nothing to do and exits): run `bash scripts/run.sh report`, and
-report the queue as ended, with the count and reason of every task left.
+`no node is working · start: nothing can start now, N tasks wait (why: status --full)`: every task left waits for something no V9 worker makes
+(missing Gemma inputs, a saved run, V8 results). Do not start a worker. Run `bash scripts/run.sh report`, and report that the queue has ended,
+with the count and reason of every task left.
 
 A V10 task that fails with `v10 rule file of this checkout ... is not the one the task was planned with` ran on a node with another commit. Report
 the node; never edit the rule file.

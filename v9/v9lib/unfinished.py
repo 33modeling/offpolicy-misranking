@@ -17,7 +17,7 @@ import json
 import time
 
 from . import env, eval_resume
-from .status_view import (LOG_NAME, STAGE_TITLES, TASK_LINE, _tail_lines, collect_items, kst, starts, task_name,
+from .status_view import (LOG_NAME, STAGE_TITLES, TASK_LINE, _tail_lines, collect_items, kst, not_needed, starts, task_name,
                           train_saved)
 
 DETAIL_TASKS = 30
@@ -207,7 +207,7 @@ def render(plan, task_id, out=print):
     items, errors, _ = collect_items(plan, task_id)
     for stage, text in errors:
         out(f"planning failed for {stage}: {text}")
-    open_items = [i for i in items if i["state"] != "done" and not i.get("alias")]
+    open_items = [i for i in items if i["state"] != "done" and not i.get("alias") and not not_needed(i)]
     tasks = [i for i in open_items if i.get("tid")]
     counts = {}
     for i in open_items:

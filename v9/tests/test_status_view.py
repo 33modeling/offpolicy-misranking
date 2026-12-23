@@ -340,3 +340,58 @@ def test_one_task_planned_twice_is_counted_once(tmp_path, monkeypatch):
     assert "sr0_then_alignment.u025" in text  # still drawn in the seed x arm grid
     items, _, _ = status_view.collect_items(plan, lambda t: t["run_id"])
     assert [bool(i.get("alias")) for i in items] == [False, True, False]
+
+
+def v10_plan(**stages):
+    """X1 and E2 finished; the other stages as given ({stage: [items]})."""
+    base = {"freeze-tau": [item("freeze-tau", "olmo_math", "tau", "done", "tau=75")],
+            "x1": [item("x1", "olmo_math", "s5.staged", "done")],
+            "e2": [item("e2", "olmo_math", "s5.seq.train", "done")]}
+    base.update({k.replace("_", "-"): v for k, v in stages.items()})
+    return lambda stage: base.get(stage, [])
+
+
+def closed(cohort):
+    return item("e4", cohort, "all", "blocked", "not needed: the statistic never passed the mirrored rule", gate="closed")
+
+
+def test_closed_gate_is_not_work_that_is_left(tmp_path, monkeypatch):
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    plan = v10_plan(e4=[closed("olmo_math"), closed("qwen_math")])
+    short, full = render(plan, full=False), render(plan)
+    for text in (short, full):
+        assert "LEFT 0 of 2" in text and "ALL DONE 2 of 2" in text and "no node is working" not in text
+        assert "✗" not in text
+    assert "not needed, in no count (2)" in full
+    assert "E4 OLMo MATH, E4 Qwen MATH: not needed: the statistic never passed" in full
+    from v9lib import unfinished
+    lines = []
+    unfinished.render(plan, lambda t: t["run_id"], out=lines.append)
+    assert "not needed" not in "\n".join(lines)      # the unfinished-task part of the report leaves them out too
+    # a gate that is still open or undecided, and the runs of an open one, are counted as before
+    waiting = item("e4", "olmo_math", "all", "blocked", "waiting for the e1 reverse probe", gate="wait")
+    text = render(v10_plan(e4=[waiting, closed("qwen_math")]), full=False)
+    assert "LEFT 1 of 3" in text and "ALL DONE" not in text
+
+
+def test_box_does_not_ask_for_a_start_when_nothing_can_start(tmp_path, monkeypatch):
+    monkeypatch.setenv("V9_ROOT", str(tmp_path / "v9"))
+    gemma = item("e2", "gemma_math", "all", "blocked", "Gemma plan not found: /x")
+    say = "no node is working · start: nothing can start now, 1 task waits (why: status --full)"
+    ask = "no node is working · start: sh v9/run.sh on every 4xH100 node"
+    for full in (False, True):
+        text = render(v10_plan(e2=[gemma]), full=full)
+        assert say in text and ask not in text and "LEFT 1 of 2" in text
+    assert "command on every 4xH100 node" not in render(v10_plan(e2=[gemma]))
+    # anything a worker could do keeps the start command: a ready or failed task, a tau to freeze, an unplanned stage
+    ready = item("e2", "olmo_math", "s6.seq.train", "ready", task={"run_id": "r6"})
+    failed = item("e2", "olmo_math", "s6.seq.train", "failed", "failed 2 times", task={"run_id": "r6"})
+    tau = [item("freeze-tau", "olmo_math", "tau", "ready", "not frozen")]
+    for plan in (v10_plan(e2=[gemma, ready]), v10_plan(e2=[gemma, failed]), v10_plan(e2=[gemma], freeze_tau=tau)):
+        assert ask in render(plan, full=False)
+
+    def broken(stage):
+        if stage == "e3":
+            raise RuntimeError("x")
+        return v10_plan(e2=[gemma])(stage)
+    assert ask in render(broken, full=False)
