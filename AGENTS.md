@@ -27,7 +27,7 @@
 - The status screen must show a number that moves whenever work is done, and must name a task that is started again
   without finishing (`never finishes`, V9-004). A new stage or task kind is not finished until both hold for it.
 
-# Operator Guide: V9 Experiment (current generation)
+# Operator Guide: V9 and V10 Experiments (current generation, one queue)
 
 For an agent that watches `bash scripts/run.sh status` in this checkout and acts on it. Read this section instead of the code. Older generations: V8 is
 `v8/experiments/` + `scripts/run_v8_nodes.sh` (`docs/V8_MULTINODE_H100.md`), V7 and earlier are `v7/`, `scripts/run_srgc*.sh` and
@@ -64,6 +64,26 @@ For an agent that watches `bash scripts/run.sh status` in this checkout and acts
   points (pp). A table cell is a number only when every seed it needs is measured; otherwise it is `\pending{...}`. That folder is the result; a
   status count is not a result.
 
+### 1.1 V10: the switch rule `seq` (stages `e1` to `e5` of the same queue)
+
+- **Operation.** V10 has no command, worker or status screen of its own: every command, rule and verdict of this guide holds for it. The worker
+  takes `e1`, `e2`, `e3`, `e5`, `e4` in this order after `x1` and before `x2`; runs lie under `$WORK/v9/<cohort>/`.
+- **Question.** Alignment pays for a scoring pass every 25 updates. `seq` starts with Alignment and at every pass (updates 25 to 250) computes a
+  statistic D from values the pass already has; when the accumulated D says Cached (the SR selector) ranks better, it switches to Cached for good.
+  It may also never switch. The code decides by `v10/frozen/rule.json`; you only read the outcome.
+
+| Stage (row on the screen) | What runs |
+|---|---|
+| `e1` (`E1 V10 statistic on saved states`) | one scoring pass per saved state of existing runs, minutes each, no training |
+| `e2` (`E2 V10 seq, seeds 5-9`) | arm `seq` in eight cohorts: the six of section 1 plus `gemma_math`, `gemma_mbpp` (`Gemma MATH`, `Gemma MBPP`); for Gemma also Alignment, Cached and Random |
+| `e3` (`E3 V10 seq, fresh seeds 10-14`) | arm `seq` on seeds 10-14 of the OLMo and Qwen cohorts |
+| `e5` (`E5 V10 seq with one cache rebuild`) | arm `seq_refresh`: after the switch the success-rate cache is rebuilt once if the rates drifted |
+| `e4` (`E4 V10 two-way arm (gated)`) | arm `seq2`, which may return to Alignment; runs only in a cohort where the `e1` probes open its gate |
+
+- **Order inside e2 and e3.** The evaluation at update 275 comes first. The evaluations at updates 50 to 250 (keys `...curve050` and so on) are
+  taken only when no other stage has a ready task; `--full` counts them among the `Random task(s)` that wait.
+- **Design and definitions**: `v10/README.md`.
+
 ## 2. Commands
 
 Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/group-volume}/<user>/offpolicy-misranking` (the default user is written in
@@ -78,7 +98,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
 | `bash scripts/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
 
-`bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
+`bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `e1` ... `e5`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
 lists the words.
 
 ## 3. The status screen
@@ -112,7 +132,7 @@ counts: one = one experiment run
 Read it from the bottom; the last two lines (the box) are the summary.
 
 - **Title**: repo, the git commit of this checkout, time in KST (Korea time). `--full` adds the `$WORK/v9` path.
-- **counts**: one count = one task of stages x1-x28 (one training, evaluation or measurement run).
+- **counts**: one count = one task of stages x1-x28 and e1-e5 (one training, evaluation or measurement run).
 - **Box line 1.** `LEFT` = total - DONE. `RUNNING` = tasks a live worker holds now. `DONE` = finished. `FAILED` = tasks that failed at least once and
   are not finished: both those that restart by themselves and those that are stopped. `WAITING` = LEFT - RUNNING - FAILED: can start now, or blocked
   on an earlier step or on a V8 result. Always LEFT = RUNNING + FAILED + WAITING.
@@ -160,6 +180,8 @@ Read it from the bottom; the last two lines (the box) are the summary.
 | `<cohort>/evaluations/partial/<snapshot>__<spec>/rank<r>of<w>.jsonl` (`bench-<task id>/` for a benchmark) | Finished questions of an evaluation that has not ended: one line per question. Removed by the task when its result is written. |
 | `<cohort>/partial-updates/<run id>/rank<r>of<w>.jsonl` | Finished prompts of a long scoring or SR-cache block inside one training update. |
 | `.state/starts/<task id>.jsonl` | One line per start of a task (time, host). The source of `never finishes` and `continues`. |
+| `<cohort>/runs/<run id>/seq_checks.jsonl` | V10: one line per check of a `seq` run: `update`, `D`, `S`, `V`, `decision`. |
+| `<cohort>/v10/e1/s<seed>/<alignment or cached>-u<update>/summary.json` | V10: result of one `e1` scoring pass. |
 | `frozen/tau.json`, `<cohort>/frozen/*.json`, `<cohort>/locator.json` | Frozen choices (write-once) and the copied V8 locator. |
 | `paper/` | Result tables written by `collect`. `$WORK/v9-export/` holds the export files. |
 
@@ -173,7 +195,7 @@ You may, without asking:
   returns, so your session would hang.
 - Run `bash scripts/run.sh collect` or `bash scripts/run.sh report` when a report with numbers is wanted.
 - Start the worker `bash scripts/run.sh` on the node you are on, only when all three hold: the status shows no live worker on this host, the screen shows
-  tasks that are not finished, and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
+  tasks that can still start (not only the closed ones of section 6.1), and no process is on this node's GPUs (`nvidia-smi` shows none). The worker puts its task on GPUs 0-3 of the node.
   The worker stays in the foreground for hours or days and holds the shell it was started in: start it only in a terminal the human gave you for
   that (for example a tmux window), never in the shell you need for your next command. Starting it is safe to repeat:
   finished tasks are skipped, a task is leased so two nodes never run it together, and a stopped task continues from
@@ -183,7 +205,7 @@ Never:
 - Run `bash scripts/run.sh retry-failed` on your own. It is for `STOPPED` tasks after a human fixed the cause.
 - Delete, move, rename or edit anything below `$WORK` (runs, checkpoints, evaluations, `.state/`, leases, `frozen/`, `locator.json`, `paper/`), or
   anything below `$WORK/v8`. Never create or edit a state, failure, done-time or evaluation file to make a task look done, failed or retried.
-- Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), or the code in `v9/`, `v8/`, `srgc_rebuttal/`,
+- Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), `v10/frozen/rule.json`, or the code in `v9/`, `v10/`, `v8/`, `srgc_rebuttal/`,
   `scripts/` to change an outcome or to get past an error. No commits, no branch switches, no `git pull` unless the human asked.
 - Kill a worker or a GPU process, or start anything on GPUs that another process holds.
 - Set `V9_AUTO_RETRIES`, `V9_WAIT_SECONDS`, `V9_ALLOW_FAKE`, `V9_ROOT` or `V8_ROOT` to get a different behaviour.
@@ -214,7 +236,7 @@ Your part is only to make sure a worker is running.
 | `continues` with a growing number of saved questions | Nothing; nodes stop before the task ends and each start goes on. |
 | `hung` or `silent >30 min` on another node | Nothing; a free worker takes it. Report the node name. |
 | `hung` on this node and no worker process of this host is live | Check section 5, then start `bash scripts/run.sh` here. |
-| `no node is working` and LEFT > 0 | Check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
+| `no node is working` and LEFT > 0 | First section 6.1. If tasks can still start: check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
 | `NODE STOPPED` | Report the host: its GPUs need a check. Start nothing there. |
 | `STOPPED` | Do not retry. Report the task, the error and the log path. The human fixes the cause and runs `retry-failed`. |
 | `✗` line (`planning error`, `screen counts disagree`, `summary does not add up`) | Report the exact line. Change nothing. |
@@ -225,6 +247,26 @@ Your part is only to make sure a worker is running.
 | `no task found (queue empty or not readable here)` | `$WORK` is not visible from this node or the path is wrong. Report; start nothing. |
 | `ALL DONE` | Run `bash scripts/run.sh report` and report the file path it prints. |
 | The worker you started exits with code 1 | Read its last `[v9]` lines (`failures this run: [...]`) and report them. |
+
+### 6.1 V10 lines, and a queue that ends without `ALL DONE`
+
+`--full` prints these V10 reasons under `waiting for an earlier step`. None of them is a failure, and no restart changes them:
+
+| Reason text | Meaning | Do |
+|---|---|---|
+| `not needed: ...` (e4) | the gate of this cohort is closed; `seq2` is not run there | Nothing. A registered outcome: report it once. |
+| `waiting for the e1 reverse probe ...` (e4) | `e1` is not finished for this cohort | Nothing. |
+| `waiting for the prefix of this seed` (e3) | the shared start checkpoint is being trained | Nothing. |
+| `skipped so far: ...` (e1) | a saved run or state is not there yet | Nothing while other stages run. Still there at the end: report it. |
+| `Gemma plan not found: ...`, `Gemma plan rejected ...`, `Gemma runtime not runnable: ...` | the Gemma inputs are missing or do not fit this code | Report the exact text. Do not build, move or edit files; the other cohorts go on. |
+
+These tasks stay in `LEFT` and `WAITING`, so with a closed gate or missing Gemma inputs the box never says `ALL DONE`: it ends at `no node is
+working · start: ...`. The queue has ended when RUNNING and FAILED are 0 and `--full` shows no `can start now` line and only reasons of this table
+marked `not needed`, `skipped so far` or `Gemma ...`. Then do not start a worker (it finds nothing to do and exits): run `bash scripts/run.sh report`, and
+report the queue as ended, with the count and reason of every task left.
+
+A V10 task that fails with `v10 rule file of this checkout ... is not the one the task was planned with` ran on a node with another commit. Report
+the node; never edit the rule file.
 
 ## 7. Report to the human
 
@@ -250,8 +292,9 @@ how the next case of this kind is caught on the first day.
 | Task | What is saved, and when | Where (below `$WORK/v9/<cohort>/`) | Lost at a stop |
 |---|---|---|---|
 | training | the state after every update | `runs/<run id>/latest.pt` | the update that was running |
-| long block inside one update: SR-cache rebuild (X16, Qwen about 4.5 h), On selection scoring (Qwen about 1.4 h) | every finished prompt, about once an hour and at once on SIGTERM/SIGINT | `partial-updates/<run id>/rank<r>of<w>.jsonl` | nothing on a stop signal; up to one hour on a hard kill |
+| long block inside one update: SR-cache rebuild (X16, V10 `seq_refresh`; Qwen about 4.5 h), On selection scoring (also V10 `seq`; Qwen about 1.4 h) | every finished prompt, about once an hour and at once on SIGTERM/SIGINT | `partial-updates/<run id>/rank<r>of<w>.jsonl` | nothing on a stop signal; up to one hour on a hard kill |
 | evaluation (the final evaluation of every run, X19 curves, X20 re-scoring) and benchmark (X12, X25) | every finished question, same rhythm | `evaluations/partial/<snapshot>__<spec>/`, `evaluations/partial/bench-<task id>/` | the same |
+| V10 `e1` scoring pass | nothing; the task takes minutes and starts again | - | the pass that was running |
 | measurement (X5, X17) | every finished chunk of 40 candidates | `rows.jsonl` of the task | the chunk that was running |
 
 How it looks in the worker log (`$WORK/v9/logs/worker-<host>-*.log`):
@@ -271,6 +314,8 @@ the task works. The `question N of M` text in `--full` and in the log moves in b
 2. A stage-table row `other code version (git pull)` names nodes on another commit. A node on code older than
    `e717cb9` starts every long evaluation and block from its first question again. Report those nodes at once; the
    human updates them (`git pull` and a worker restart are not yours to do).
+
+3. `git merge-base --is-ancestor 22eca4e HEAD; echo $?` prints `0` when this checkout has the V10 stages. A node on older code never takes them.
 
 ### 8.3 At every check
 
@@ -350,6 +395,11 @@ How (CPU only, a few minutes, starts nothing on GPUs, safe to repeat; never two 
 3. Send, in this order: the file path and its sha256 line; the two box lines of the status part; for every finished
    stage the arm means and the paired differences in percentage points as the tables print them; the list of cells
    still printed as `\pending{...}`, by table.
+4. V10: from the part `FILE paper/v10_report.txt`, for every cohort with finished runs in `E2`, `E3`, `E5` and `E4`: the mean of the arm, the lines
+   `<arm> - <baseline>: ...`, `switch update per seed` (`*` = run not finished) and the cost line; from `E1` the D and reverse-probe lines. `E2` on
+   OLMo and Qwen are development settings; the confirmation is `E3` plus Llama and Gemma: name which one a number is. Training-batch reward and
+   held-out reward are separate lines: never send one as the other. `E6` replays rules on stored values; send it only when asked, under the word
+   `replayed offline`. `switch-v10 section not written` in the collect log: copy that line.
 
 Rules for the results you send:
 - Copy numbers, test lines and verdict words exactly as the file prints them, with the file path next to them. Never
@@ -387,6 +437,6 @@ errors:   <lines of a failed collect or export, or "none">
 | measurements, benchmarks, Llama | `v9/v9lib/measure.py`, `bench.py`, `llama.py` | `test_measure.py`, `test_bench.py`, `test_llama.py` |
 | result tables, export, short report | `v9/v9lib/collect.py`, `v9/export.sh`, `v9/export_text.sh`, `scripts/short_report.py` | `test_collect_files.py`, `test_tables_txt.py`, `test_export_sh.py`, `test_short_report.py` |
 | stages x23 to x28 | `v9/v9lib/x23_x24.py`, `revision.py` | `test_x23_x24.py`, `test_revision.py` |
-| V10 rule and engine | `v10/v10lib/` | `v10/tests/` |
+| V10 rule, engine, stages, report | `v10/v10lib/`; joined to the queue in `v9/v9lib/stages.py` | `v10/tests/` |
 
 Tests run on the CPU; they say nothing about results on H100.
