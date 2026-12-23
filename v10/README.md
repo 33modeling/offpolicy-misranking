@@ -58,6 +58,12 @@ covariance), the half-selector form, the cross-fitted top-k contrast (k = 4), `r
     kappa  = GPU-seconds of this pass / mean training GPU-seconds per update of the run so far
     I = 25 (check interval), c_kn = 1.694 for k = 4 of n = 40
 
+A run records the value at its own checks from its update records (none before its first update, so the first
+check has no value). An e1 scoring task loads its state as a fork and holds no update records, so the report
+completes the value for the e1 checks: the recorded pass GPU-seconds, `mean_mbar` and Cached term, divided by the
+mean training GPU-seconds per update of the run that made the state, up to that state (that run's ledger; for the
+update-25 state the update records inside the prefix checkpoint). A check it cannot complete is named in E6.
+
 ## The rule
 
     S_n = D_1 + ... + D_n        V_n = sqrt(D_1^2 + ... + D_n^2)

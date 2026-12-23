@@ -119,6 +119,63 @@ def run_cost(cohort, run_id, prefix=25):
             "unmeasured_events": len(missing)}
 
 
+def training_seconds_from_ledger(root, run_id, upto):
+    """Mean training GPU-seconds per update of a run over its updates before the state of update `upto` (ledger
+    events of the surviving lineage; a training event with checkpoint u is update u + 1). None when the run has no
+    such event or one of them has no measured value."""
+    from switching.runner import run_events
+    per = {}
+    for e in run_events(Path(root) / "runs" / run_id):
+        if e.get("attribution") == "exclusive_stage" or e.get("source_phase") != "training":
+            continue
+        u, g = e.get("completed_update"), e.get("gpu_seconds")
+        if u is None or u >= upto:
+            continue
+        if g is None:
+            return None
+        per[u] = per.get(u, 0.0) + float(g)
+    return mean(list(per.values())) if per else None
+
+
+def training_seconds_from_state(path):
+    """The same mean from the update records a saved state carries (the prefix checkpoint has no ledger here)."""
+    from switching import snapshots
+    xs = [r.get("training_gpu_seconds") for r in snapshots.load_engine_state(path).get("history") or []]
+    xs = [float(x) for x in xs if isinstance(x, (int, float))]
+    return mean(xs) if xs else None
+
+
+_BUDGET = {}
+
+
+def budget_value(s, seed, update, summary, c_kn):
+    """D - lambda of one e1 check (rule `secondary.budget_aware`), or None. A scoring task loads its state as a
+    fork, whose engine holds no update records, so its check carries no kappa; the value is completed here from
+    the recorded pass (GPU-seconds, mean_mbar, Cached term) and the mean training GPU-seconds per update of the run
+    that produced the state, up to that state: the run's ledger, or the records inside the prefix checkpoint."""
+    c = (summary or {}).get("check") or {}
+    if c.get("D_budget_aware") is not None:
+        return c["D_budget_aware"]
+    key = (str(s.root), seed, update)
+    if key not in _BUDGET:
+        _BUDGET[key] = None
+        need = [c.get(k) for k in ("D", "selection_gpu_seconds", "mean_mbar", "gain_cached")]
+        if all(isinstance(x, (int, float)) for x in need):
+            source = summary.get("source") or {}
+            per = None
+            root = run_root(s.cohort, source.get("run_id"))
+            if root is not None:
+                per = safe(lambda: training_seconds_from_ledger(root, source["run_id"], update), None)
+            if per is None and update == s.P:
+                path = (s.loc.get("seeds") or {}).get(str(seed), {}).get("prefix_path")
+                if path:
+                    per = safe(lambda: training_seconds_from_state(path), None)
+            if per is not None and per > 0:
+                lam = rule_mod.budget_lambda(need[1] / per, s.every, need[2], need[3], c_kn)
+                _BUDGET[key] = need[0] - lam
+    return _BUDGET[key]
+
+
 def block_rewards(root, run_id, every, upto):
     """Training-batch reward: mean over each block of `every` updates ending at the key (complete blocks only)."""
     from v9lib.x23_x24 import batch_rewards
@@ -268,6 +325,7 @@ def e1_section(L, res, items):
           "Outcome of a switch update = held-out reward of the existing branch that switched there (fixed_sr_t<update>).",
           "Reverse probe = the same pass on saved states of the Cached run; mirrored rule S_n > V_n."]
     rows_csv = []
+    c_kn = float(rule_mod.load_rule()[0]["c_kn"]["value"])
     for cohort in st.COHORTS:
         its = [i for i in items if i["cohort"] == cohort]
         if not its:
@@ -300,7 +358,7 @@ def e1_section(L, res, items):
                 c = fw[u]["check"]
                 rows_csv.append([cohort, seed, "alignment", u, c["D"], old.get(u), c["rho_hat"], c["r_c_hat"],
                                  c["half_selector"], c["top_k"], c.get("selection_gpu_seconds"), c["inner_product"],
-                                 c["gain_alignment"], c["gain_cached"], c.get("D_budget_aware")])
+                                 c["gain_alignment"], c["gain_cached"], budget_value(s, seed, u, fw[u], c_kn)])
             for u in sorted(rv):
                 c = rv[u]["check"]
                 rows_csv.append([cohort, seed, "cached", u, c["D"], None, c["rho_hat"], c["r_c_hat"],
@@ -359,6 +417,7 @@ def e6_section(L, res):
           "every state of the seed is scored, and the budget-aware D - lambda of the same checks. Mean over seeds, "
           "percent; pending when a branch result is missing.",
           "Fixed times and the rules V8 evaluated itself (SR-GC, plateau) are read from the V8 bank rows."]
+    c_kn = float(rule_mod.load_rule()[0]["c_kn"]["value"])
     for cohort in env.BANK_COHORTS:
         L += ["", f"--- {NAMES[cohort]}"]
         try:
@@ -366,16 +425,23 @@ def e6_section(L, res):
         except Exception as exc:  # noqa: BLE001
             L.append(f"  pending: {exc}")
             continue
-        per_seed = {}
+        per_seed, open_budget = {}, []
         for seed in s.seeds:
             rows = safe(lambda: bank_rows(cohort, seed), {})
             b = safe(lambda: bank(cohort, seed), None)
             d = dict(safe(lambda: mx.monitored_observations(v8c(cohort), b.traj["run_id"]), [])) if b and b.traj else {}
             fw = [(u, st.score_summary(s, seed, "alignment", u)) for u in range(s.P, s.H, s.every)]
             D = check_series(fw, "D")
-            per_seed[seed] = (rows, sorted((u, v) for u, v in d.items() if v is not None), D,
-                              check_series(fw, "D_budget_aware"))
+            B = None
+            if D is not None:
+                B = [(u, budget_value(s, seed, u, r, c_kn)) for u, r in fw]
+                open_budget += [f"s{seed} u{u}" for u, v in B if v is None]
+                B = None if any(v is None for _, v in B) else B
+            per_seed[seed] = (rows, sorted((u, v) for u, v in d.items() if v is not None), D, B)
         out = res.setdefault("e6", {}).setdefault(cohort, {})
+        if open_budget:
+            L.append("  D-lambda open (scored state without the training GPU-seconds per update of its run): "
+                     + ", ".join(open_budget)[:400])
 
         def line(label, pick):
             got = [pick(*per_seed[seed]) for seed in s.seeds]
