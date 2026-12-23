@@ -42,6 +42,9 @@ V8_LIVE_SECONDS = 900       # V8 worker heartbeat age that still counts as "V8 i
 # When nothing is ready or running anywhere and only stopped tasks remain, each stopped task restarts from its
 # checkpoint with a fresh failure count, at most AUTO_RETRIES times (V8 idle-retry grant, ead4399).
 AUTO_RETRIES = int(os.environ.get("V9_AUTO_RETRIES", "3"))
+# 12-23: one node with a broken GPU could start every ready task twice and stop them all. A node whose last
+# BROKEN_AFTER tasks (different ones, nothing finished in between) all failed takes no more work.
+BROKEN_AFTER = 3
 
 
 # ------------------------------------------------------------------ heartbeat
@@ -116,6 +119,59 @@ def live_workers(now=None):
 def others_working():
     me = (socket.gethostname(), os.getpid())
     return [r for r in live_workers() if r.get("state") == "working" and (r.get("host"), r.get("pid")) != me]
+
+
+def other_nodes(stage=None):
+    """Live workers on other hosts (another worker on this host shares its GPUs) that take tasks of `stage`."""
+    return [r for r in live_workers() if r.get("host") != socket.gethostname()
+            and (stage is None or stage in r.get("stages", (stage,)))]
+
+
+class NodeHealth:
+    """The tasks that failed on this node since the last one that finished here: {task id: cohort}."""
+
+    def __init__(self):
+        self.failed = {}
+
+    def failure(self, tid, cohort):
+        self.failed[tid] = cohort
+        self.publish()
+
+    def success(self):
+        self.failed.clear()
+        self.publish()
+
+    def publish(self):
+        if BEAT["beat"] is not None:
+            BEAT["beat"].rec["failed_in_a_row"] = len(self.failed)
+
+    def broken(self):
+        return len(self.failed) >= BROKEN_AFTER
+
+    def doubtful_cohort(self, cohort):
+        """Two tasks in a row failed: a task of another cohort (model and data) is tried before a third one of the
+        same, so an error of one cohort does not stop a good node."""
+        return len(self.failed) >= 2 and cohort in self.failed.values()
+
+    def left_to_others(self, stage, tid):
+        """True when the task last failed on this node, this node has finished nothing since, and another live node
+        can take it: one broken node must not use up both attempts."""
+        if not self.failed:
+            return False
+        errors = failures(tid).get("errors") or [{}]
+        return (errors[-1].get("host") == socket.gethostname() and errors[-1].get("code") == code_version()
+                and bool(other_nodes(stage)))
+
+    def may_restart_stopped(self):
+        """Whether this node may use the automatic restarts of stopped tasks: not while its own tasks fail in a row,
+        except a single failing task when no node in better health is live."""
+        if not self.failed:
+            return True
+        return len(self.failed) == 1 and not healthy_nodes()
+
+
+def healthy_nodes():
+    return [r for r in other_nodes() if not r.get("failed_in_a_row")]
 
 
 def v8_live():
@@ -230,6 +286,11 @@ def retry_failed():
             atomic_write_json(p, f)
             n += 1
     say(f"retry-failed: cleared the failure count of {n} task(s); history kept")
+
+
+def restarts_left(items):
+    return any(it["state"] == "failed" and it.get("task")
+               and len(failures(task_id(it["task"])).get("auto_retries", [])) < AUTO_RETRIES for it in items)
 
 
 def auto_retry(items):
@@ -619,13 +680,34 @@ def work(stages):
     attempted, failed = set(), []
     progressed_once = False
     last_wait, passes, rounds = None, 0, -1
-    while not STOP["flag"]:
+    health = NodeHealth()
+    if BEAT["beat"] is not None:
+        BEAT["beat"].rec["stages"] = list(stages)
+
+    def attempt(stage, it):
+        """Run one task; True when it finished."""
+        tid = task_id(it["task"])
+        attempted.add(tid)
+        rc = launch(stage, it)
+        if rc == 0:
+            health.success()
+            return True
+        if rc == 75 or STOP["flag"]:
+            say(f"{stage}: {tid} busy on another node or interrupted (resumable)")
+            return False
+        record_failure(tid, failure_text(rc))
+        failed.append(f"{stage}:{tid}")
+        health.failure(tid, it["cohort"])
+        say(f"{stage}: task {tid} FAILED rc={rc}{(' (' + CRASH['why'] + ')') if CRASH.get('why') else ''} (attempt kept; rerunning resumes)")
+        return False
+
+    while not STOP["flag"] and not health.broken():
         rounds += 1
         progressed = False
-        seen, late = [], []
+        seen, late, doubtful, others_take = [], [], [], []
         beat(state="choosing", doing="choosing the next task")
         for stage in stages:
-            if STOP["flag"]:
+            if STOP["flag"] or health.broken():
                 break
             if stage == "freeze-tau":
                 try:
@@ -650,50 +732,50 @@ def work(stages):
             late += [(stage, it) for it in ready if it.get("late")]
             ready = [it for it in ready if not it.get("late")]
             for it in ready:
-                if STOP["flag"]:
+                if STOP["flag"] or health.broken():
                     break
-                tid = task_id(it["task"])
-                attempted.add(tid)
-                rc = launch(stage, it)
-                if rc == 0:
+                if health.left_to_others(stage, task_id(it["task"])):
+                    others_take.append(task_id(it["task"]))
+                    continue
+                if health.doubtful_cohort(it["cohort"]):
+                    doubtful.append((stage, it))
+                    continue
+                if attempt(stage, it):
                     progressed = progressed_once = True
                     break
-                if rc == 75 or STOP["flag"]:
-                    say(f"{stage}: {tid} busy on another node or interrupted (resumable)")
-                    continue
-                record_failure(tid, failure_text(rc))
-                failed.append(f"{stage}:{tid}")
-                say(f"{stage}: task {tid} FAILED rc={rc}{(' (' + CRASH['why'] + ')') if CRASH.get('why') else ''} (attempt kept; rerunning resumes)")
             if progressed:
                 break
-        # late tasks (X1 Random) only when no other stage had a ready task this round
-        for stage, it in ([] if progressed or STOP["flag"] else late):
-            if STOP["flag"]:
-                break
-            tid = task_id(it["task"])
-            if tid in attempted:
+        # late tasks (X1 Random) only when no other stage had a ready task this round; tasks of a cohort that just
+        # failed twice in a row after every other one
+        rest = [] if progressed else late + doubtful
+        while rest and not STOP["flag"] and not health.broken():
+            n = next((i for i, (_, it) in enumerate(rest) if not health.doubtful_cohort(it["cohort"])), 0)
+            stage, it = rest.pop(n)
+            if task_id(it["task"]) in attempted:
                 continue
-            attempted.add(tid)
-            rc = launch(stage, it)
-            if rc == 0:
+            if health.left_to_others(stage, task_id(it["task"])):
+                others_take.append(task_id(it["task"]))
+                continue
+            if attempt(stage, it):
                 progressed = progressed_once = True
                 break
-            if rc == 75 or STOP["flag"]:
-                say(f"{stage}: {tid} busy on another node or interrupted (resumable)")
-                continue
-            record_failure(tid, failure_text(rc))
-            failed.append(f"{stage}:{tid}")
-            say(f"{stage}: task {tid} FAILED rc={rc}{(' (' + CRASH['why'] + ')') if CRASH.get('why') else ''} (attempt kept; rerunning resumes)")
+        if health.broken():
+            break
         if progressed or STOP["flag"]:
             last_wait, passes = None, 0
             continue
         why = wait_reason(seen)
+        if why is None and others_take:
+            why = (f"{len(others_take)} task(s) failed on this node and are left to another live node until this one "
+                   f"has finished a task: {', '.join(others_take[:3])}")
         if why is None and passes < MAX_FAILURES and any(it["state"] == "ready" for it in seen):
             passes += 1          # a task that failed once gets its second try now (bounded: no endless loop)
             attempted.clear()
             continue
         if why is None and not others_working() and not any(it["state"] == "ready" for it in seen):
-            granted = auto_retry(seen)
+            granted = auto_retry(seen) if health.may_restart_stopped() else []
+            if not granted and not health.may_restart_stopped() and healthy_nodes() and restarts_left(seen):
+                why = "tasks failed in a row on this node: the restart of stopped tasks is left to another live node"
             if granted:
                 say(f"nothing else is left; {len(granted)} stopped task(s) restart from their checkpoints "
                     f"(automatic restart, at most {AUTO_RETRIES} per task): {', '.join(granted[:6])}")
@@ -708,6 +790,12 @@ def work(stages):
         beat(state="waiting", doing=why)
         nap(WAIT_SECONDS)
         attempted.clear()   # busy or failed-once tasks may be ready again
+    if health.broken() and not STOP["flag"]:
+        text = (f"{len(health.failed)} different tasks failed in a row on {socket.gethostname()}, nothing finished in "
+                f"between: this node takes no more work (broken GPU or environment?). Tasks: {', '.join(health.failed)}")
+        record_stage_failure("node", text)
+        say(f"NODE STOPPED: {text}")
+        say("check this node's GPUs, or start on another node; the same command here tries again")
     if "collect" in stages and not STOP["flag"]:
         try:
             run_collect()
