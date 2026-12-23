@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-12-24T00:38:19+09:00",
+  "recorded_at": "2026-12-24T02:43:31+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
-    "source_commit": "cf95e115159df3da23f82daa8d76b5cddddf1763",
-    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/cf95e115159df3da23f82daa8d76b5cddddf1763",
-    "all_available_commits": 1549,
-    "fix_commit_records": 159,
+    "source_commit": "26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
+    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
+    "all_available_commits": 1553,
+    "fix_commit_records": 160,
     "gemma_named_commits": 52,
     "first_commit": "510ceca0aa2f840ae78a401d3328efa7c82af2c2",
     "first_commit_at": "2026-08-07T05:56:48+09:00",
@@ -15,7 +15,7 @@
     "first_gemma_at": "2026-10-10T19:42:52+09:00",
     "command": "git log --all --reverse --topo-order",
     "branch_snapshot": [
-      "refs/heads/master:cf95e115159df3da23f82daa8d76b5cddddf1763",
+      "refs/heads/master:26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
       "refs/ledger/1:9b4804084cde6639035980009f63c0ec2eb121f2",
       "refs/ledger/2:985e95e92ad644edc967db41bf2b48c7bd9a91fd",
       "refs/ledger/3:0a43515950c1c9880a83ebfee73f1fb4189cbe49",
@@ -23,7 +23,7 @@
       "refs/ledger/5:6b614f15352a4ad007668cb26738f4e8c59b13dd",
       "refs/ledger/6:a318f1a72ecc25c2828a68e6e38443a47e463565",
       "refs/ledger/7:3847d5222534256004916acbf4e6a3c25d0e3252",
-      "refs/remotes/origin/HEAD:cf95e115159df3da23f82daa8d76b5cddddf1763",
+      "refs/remotes/origin/HEAD:26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
       "refs/remotes/origin/audit/codecheck-20260820:5dd447990296042e334679c85e7672477cd7c5d3",
       "refs/remotes/origin/audit/p1-integrity:5dfda89ec3be2cc4d60f8f0371eeaf00790f6644",
       "refs/remotes/origin/docs/mbpp-budget-incident-20260919:fa1c6897b2b26ef002dd165c94f58702b1f9e1ed",
@@ -32,7 +32,7 @@
       "refs/remotes/origin/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
       "refs/remotes/origin/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/remotes/origin/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/remotes/origin/master:cf95e115159df3da23f82daa8d76b5cddddf1763",
+      "refs/remotes/origin/master:26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
       "refs/remotes/origin/sync/2026-12-07-feat-pair-hash-txt:4a0260a0c1ffaaced5d1e82c75cd6bb01a7cafa3",
       "refs/remotes/origin/sync/2026-12-07-master:366860dbe4471e9484154ce4278a6f5412341db4",
       "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523"
@@ -10936,6 +10936,44 @@
           "text": "서로 다른 작업 3개(멈춤은 2개)가 연달아 실패하면 GPU를 검사해 고장이면 작업자를 끝내고, 통과하면 실패한 종류를 쉰다. 쉬기 전에 점유를 놓는다. 실패한 작업은 다른 노드가 먼저 맡는다. 2시간 동안 진행이 없으면 작업자를 다시 시작해 저장된 곳부터 잇는다. 새 시험은 이전 코드에서 12개 중 10개가 실패했고 수정 코드에서 모두 통과했다. GPU 계산은 가짜이며 실제 고장 난 GPU에서는 확인하지 못했다. tailsft-rebuttal과 템플릿은 진행이 없는 작업을 아직 자동으로 끊지 않는다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/sft-diffusion-rl/commit/d63473b"
+        }
+      ]
+    },
+    {
+      "id": "STATUS-051",
+      "title": "할 일이 끝난 큐가 ALL DONE 대신 시작하라고 표시함",
+      "area": "V9·V10 status 화면",
+      "severity": "medium",
+      "first_reported": "2026-12-24",
+      "introduction_commit": "22eca4e",
+      "cause": "V10 e4에서 돌리지 않기로 정해진 항목을 남은 일로 세었다. 워커를 켜도 시작할 일이 없는 때에도 화면은 시작 명령을 보여 주었다.",
+      "impact": "e4가 필요 없음으로 닫히면 ALL DONE이 나올 수 없고, 화면을 보는 에이전트가 끝난 큐를 다시 시작할 수 있다. 실험 결과 값에는 영향 없음. 클러스터에서 실제로 일어났는지는 확인하지 못했다.",
+      "attribution": "Claude가 운영 안내를 쓰다가 찾음. 사용자가 수정을 지시.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/26e4686"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-24",
+          "actor": "사용자",
+          "type": "reported",
+          "status": "open",
+          "text": "화면 코드도 고치고 push해",
+          "evidence_kind": "user_report",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/8892d0a"
+        },
+        {
+          "at": "2026-12-24",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "필요 없음으로 정해진 항목을 모든 개수에서 빼고 --full에 따로 적는다. 남은 작업이 모두 워커가 만들 수 없는 것을 기다리면 시작 명령 대신 시작할 일이 없다고 표시한다. 새 시험 2개는 이전 코드에서 실패하고 수정 코드에서 통과했다. 가짜 데이터 시험이며 클러스터의 실제 화면은 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/26e4686"
         }
       ]
     }

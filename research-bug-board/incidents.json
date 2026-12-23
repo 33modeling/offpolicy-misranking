@@ -10898,5 +10898,43 @@
         "url": "https://github.com/33modeling/sft-diffusion-rl/commit/d63473b"
       }
     ]
+  },
+  {
+    "id": "STATUS-051",
+    "title": "할 일이 끝난 큐가 ALL DONE 대신 시작하라고 표시함",
+    "area": "V9·V10 status 화면",
+    "severity": "medium",
+    "first_reported": "2026-12-24",
+    "introduction_commit": "22eca4e",
+    "cause": "V10 e4에서 돌리지 않기로 정해진 항목을 남은 일로 세었다. 워커를 켜도 시작할 일이 없는 때에도 화면은 시작 명령을 보여 주었다.",
+    "impact": "e4가 필요 없음으로 닫히면 ALL DONE이 나올 수 없고, 화면을 보는 에이전트가 끝난 큐를 다시 시작할 수 있다. 실험 결과 값에는 영향 없음. 클러스터에서 실제로 일어났는지는 확인하지 못했다.",
+    "attribution": "Claude가 운영 안내를 쓰다가 찾음. 사용자가 수정을 지시.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/26e4686"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-24",
+        "actor": "사용자",
+        "type": "reported",
+        "status": "open",
+        "text": "화면 코드도 고치고 push해",
+        "evidence_kind": "user_report",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/8892d0a"
+      },
+      {
+        "at": "2026-12-24",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "필요 없음으로 정해진 항목을 모든 개수에서 빼고 --full에 따로 적는다. 남은 작업이 모두 워커가 만들 수 없는 것을 기다리면 시작 명령 대신 시작할 일이 없다고 표시한다. 새 시험 2개는 이전 코드에서 실패하고 수정 코드에서 통과했다. 가짜 데이터 시험이며 클러스터의 실제 화면은 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/26e4686"
+      }
+    ]
   }
 ]

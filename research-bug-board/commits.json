@@ -16202,6 +16202,46 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "bc99a5ff7cdf57ddcd9459e5579ca05a938fdf61",
+      "at": "2026-12-24T00:38:26+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: OPD-GPU-001 and SDRL-004, a broken GPU taking task after task, fixed in opd-multilingual 5fb7de3 and sft-diffusion-rl d63473b (also tailsft-rebuttal and the project template)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/bc99a5ff7cdf57ddcd9459e5579ca05a938fdf61",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "05f0027b3699ba64bdbcc2918942335bbb44af6e",
+      "at": "2026-12-24T01:10:53+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] One guide: AGENTS.md. What the queue handles by itself (failures, dead node, hang, broken GPU or node) stands in one table (section 5.1), other sections point to it; docs/agent-code-map.md is replaced by the file and test table of section 10",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/05f0027b3699ba64bdbcc2918942335bbb44af6e",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "8892d0a6a583baba0f9771281d50de2f2ff89509",
+      "at": "2026-12-24T02:38:36+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: how to operate V10 (stages e1-e5 of the V9 queue), its waiting reasons, a queue that ends without ALL DONE, V10 records and results report",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/8892d0a6a583baba0f9771281d50de2f2ff89509",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
+      "at": "2026-12-24T02:43:18+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9 status: V10 e4 items whose gate is closed are in no count (ALL DONE can be reached; --full lists them), and the box no longer asks for a start when every task left waits for something no worker makes",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
