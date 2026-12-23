@@ -2,7 +2,7 @@
 
 > **Before editing** · Read this guide and the [project overview](./README.md). Follow any more specific instructions along the path to each target file. Check the working tree for existing edits and identify the relevant tests before making changes.
 >
-> Read the [code map and focused tests](./docs/agent-code-map.md) for the files you are changing.
+> Changing code: section 10 names the file and the test for each part.
 
 - Use `master` for code, experiment runners, tests and current execution guides.
   Do not create or switch to a separate work branch unless the user explicitly
@@ -63,10 +63,6 @@ For an agent that watches `bash scripts/run.sh status` in this checkout and acts
   the evaluation files into tables under `$WORK/v9/paper/` (`results.json`, `*.tex`, `*.csv`, `*.dat`): arm means and paired differences in percentage
   points (pp). A table cell is a number only when every seed it needs is measured; otherwise it is `\pending{...}`. That folder is the result; a
   status count is not a result.
-
-- **Broken node.** A worker ends with `NODE STOPPED` after 3 different tasks failed in a row with nothing finished in between; status shows it under
-  `needs attention` as `NODE STOPPED` with its name (24 h). Report the host: its GPUs need a check. A task that failed on a node is left to another live node until
-  that node has finished a task, so a worker waiting with `left to another live node` is normal.
 
 ## 2. Commands
 
@@ -130,11 +126,11 @@ Read it from the bottom; the last two lines (the box) are the summary.
   `silent >30 min` = hosts whose task wrote no log output for 30 minutes. One line per working node follows (at most 20).
 - **needs attention** appears only when something is wrong. Line: `<cohort> <key> · <node or -> · <kind> · <error>`; equal errors are grouped as `N
   tasks <kind> · <error> · <nodes>`. Key: `s5.on.train` = seed 5, arm, step. Kinds:
-  - `restarts by itself`: failed once (the next free node retries it from its checkpoint) or failed twice (workers restart it when no other V9 work is
-    left, at most 3 automatic restarts per task).
+  - `restarts by itself`: failed once or twice; a worker starts it again (section 5.1).
+  - `NODE STOPPED`: that node's worker ended because its tasks failed in a row (section 5.1); shown for 24 h.
   - `STOPPED`: failed twice and the 3 automatic restarts are used up. Nothing restarts it under this code. Needs the human. The limit is per
     (task, code commit): a worker started from a newer commit counts from 0 again, so a pulled fix is tried without `retry-failed`.
-  - `hung`: a running record with no output for more than 30 minutes; a free node takes the task again and resumes from `latest.pt`. Records silent
+  - `hung`: a running record with no output for more than 30 minutes (section 5.1). Records silent
     for more than 3 hours are dropped from the screen (node gone); the task is then plain WAITING.
   - `never finishes`: an unfinished task that workers started 3 times or more (`$WORK/v9/.state/starts/<task id>.jsonl`, counted since
     2026-12-16): nodes stop before the task ends. A training continues from its last saved update and an evaluation from its saved questions
@@ -183,14 +179,6 @@ You may, without asking:
   finished tasks are skipped, a task is leased so two nodes never run it together, and a stopped task continues from
   what it saved (section 8.1).
 
-The restartable cases (the worker handles all of them; your part is only to make sure a worker is running):
-1. A worker or node stopped by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C): no failure is counted; the next `bash scripts/run.sh` resumes the task from
-   its last saved update (training), from the prompts it had finished inside a long update (scoring and SR-cache
-   blocks) or from the questions it had finished (evaluation, benchmark). Section 8.1 lists what is saved and where.
-2. A task failed once (`restarts by itself`): the next free worker retries it.
-3. A task failed twice (`restarts by itself`): a worker restarts it when nothing else is ready or running anywhere, at most 3 times per task.
-4. `hung` / `silent`: a free worker takes the task again.
-
 Never:
 - Run `bash scripts/run.sh retry-failed` on your own. It is for `STOPPED` tasks after a human fixed the cause.
 - Delete, move, rename or edit anything below `$WORK` (runs, checkpoints, evaluations, `.state/`, leases, `frozen/`, `locator.json`, `paper/`), or
@@ -201,7 +189,19 @@ Never:
 - Set `V9_AUTO_RETRIES`, `V9_WAIT_SECONDS`, `V9_ALLOW_FAKE`, `V9_ROOT` or `V8_ROOT` to get a different behaviour.
 - State a number (reward, count, time, error) that you did not read from the status screen or a file in this session. Do not estimate, round up to
   "done", or fill a `\pending` cell.
-- Act on a failure that is not one of the four restartable cases. Stop and report it.
+- Act on a failure that section 5.1 does not list. Stop and report it.
+
+### 5.1 What the workers handle by themselves
+
+Your part is only to make sure a worker is running.
+
+| What happens | What the workers do |
+|---|---|
+| a worker or node stops by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C) | no failure is counted; the next `bash scripts/run.sh` continues the task from what it saved (section 8.1) |
+| a task fails once | the next try goes to another live node until this one has finished a task (`left to another live node` in the log is normal); with no other live node this one tries again |
+| a task fails twice | it is started again when nothing else is ready or running anywhere, at most 3 times per task; then it is `STOPPED` |
+| `hung` or `silent` task | a free worker takes it again and continues from what it saved |
+| a node looks broken: 3 different tasks failed in a row on it and none finished in between | its worker ends with `NODE STOPPED`; other nodes go on |
 
 ## 6. When the status shows X, do Y
 
@@ -215,6 +215,7 @@ Never:
 | `hung` or `silent >30 min` on another node | Nothing; a free worker takes it. Report the node name. |
 | `hung` on this node and no worker process of this host is live | Check section 5, then start `bash scripts/run.sh` here. |
 | `no node is working` and LEFT > 0 | Check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
+| `NODE STOPPED` | Report the host: its GPUs need a check. Start nothing there. |
 | `STOPPED` | Do not retry. Report the task, the error and the log path. The human fixes the cause and runs `retry-failed`. |
 | `✗` line (`planning error`, `screen counts disagree`, `summary does not add up`) | Report the exact line. Change nothing. |
 | Row `other code version (git pull)` | Report which nodes; they run a different commit than this checkout. |
@@ -374,3 +375,18 @@ covers:   <first box line as printed>
 pending:  <table: cells still pending, or "none">
 errors:   <lines of a failed collect or export, or "none">
 ```
+
+## 10. Changing the code (not for the operator on a node; section 5 forbids edits there)
+
+| Part | Files | Tests in `v9/tests/` |
+|---|---|---|
+| commands | `scripts/run.sh`, `v9/run.sh` | `test_status_view.py` |
+| queue, broken node, restarts | `v9/v9lib/orchestrate.py`, `stages.py` | `test_broken_node.py`, `test_worker_wait.py` |
+| status screen | `v9/v9lib/status_view.py`, `unfinished.py` | `test_status_view.py`, `test_unfinished.py` |
+| save and continue | `v9/v9lib/eval_resume.py`, `step_resume.py` | `test_eval_resume.py`, `test_step_resume.py`, `test_x15_resume.py` |
+| measurements, benchmarks, Llama | `v9/v9lib/measure.py`, `bench.py`, `llama.py` | `test_measure.py`, `test_bench.py`, `test_llama.py` |
+| result tables, export, short report | `v9/v9lib/collect.py`, `v9/export.sh`, `v9/export_text.sh`, `scripts/short_report.py` | `test_collect_files.py`, `test_tables_txt.py`, `test_export_sh.py`, `test_short_report.py` |
+| stages x23 to x28 | `v9/v9lib/x23_x24.py`, `revision.py` | `test_x23_x24.py`, `test_revision.py` |
+| V10 rule and engine | `v10/v10lib/` | `v10/tests/` |
+
+Tests run on the CPU; they say nothing about results on H100.
