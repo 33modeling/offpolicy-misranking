@@ -16182,6 +16182,26 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "a827911901c49a5f208daa1ca97c78a7a4b0f6d0",
+      "at": "2026-12-23T23:12:23+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: V9-006 one broken node could stop every ready task, fixed in 9bba1a6",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/a827911901c49a5f208daa1ca97c78a7a4b0f6d0",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "cf95e115159df3da23f82daa8d76b5cddddf1763",
+      "at": "2026-12-24T00:38:14+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] report also writes a short copy (<name>-short.txt, 60 KB at most) to paste into Overleaf: lines of the full report copied unchanged, tests, status box, failures and the newest study first, with the number of lines left out per part; rule in AGENTS.md. The full report file is unchanged",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/cf95e115159df3da23f82daa8d76b5cddddf1763",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
