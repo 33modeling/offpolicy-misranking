@@ -15,17 +15,20 @@ import time
 
 def execute_score(task, ctx):
     from switching import snapshots
-    from switching.common import atomic_write_json, utc_now
+    from switching.common import atomic_write_json, read_json, utc_now
     from switching.ledger import Ledger
     from switching.methods import method as method_spec
     from . import rule as rule_mod
     out = Path(ctx.out_root) / task["out_dir"]
     summary = out / "summary.json"
-    if ctx.primary(lambda: summary.exists()):
-        return {"status": "skipped_complete", "path": str(summary)}
     _, sha = rule_mod.load_rule()
     if sha != task["rule_sha256"]:
         raise ValueError("v10 rule file of this checkout is not the one the task was planned with; pull the same commit")
+    saved = ctx.primary(lambda: read_json(summary).get("rule_sha256", "unrecorded") if summary.exists() else None)
+    if saved is not None and saved != sha:
+        raise ValueError(f"{summary} holds a result of another v10 rule file ({saved[:12]}); it is not overwritten")
+    if saved is not None:
+        return {"status": "skipped_complete", "path": str(summary)}
     state = snapshots.load_engine_state(task["snapshot_path"], task["snapshot_sha256"])
     if state["step"] != task["completed_update"]:
         raise ValueError(f"snapshot holds update {state['step']}, task expects {task['completed_update']}")

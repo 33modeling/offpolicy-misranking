@@ -73,7 +73,7 @@ def test_reverse_gate_opens_only_when_the_mirrored_rule_fires(tmp_path):
         for u, d in zip(st.probe_updates(S), values):
             p = tmp_path / "v10" / "e1" / f"s{seed}" / f"cached-u{u:03d}"
             p.mkdir(parents=True, exist_ok=True)
-            (p / "summary.json").write_text(json.dumps({"check": {"D": d}}))
+            (p / "summary.json").write_text(json.dumps({"check": {"D": d}, "rule_sha256": rule.load_rule()[1]}))
     assert st.probe_updates(S) == [75, 125, 175, 225]
     state, reason, _ = st.reverse_gate(S)
     assert state == "wait" and "8 state(s) not scored" in reason

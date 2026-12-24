@@ -97,7 +97,7 @@ def _train_eval(stage, s, task, key, *, curve=True, **extra):
 
 def seq_run(s, seed, arm, role, parent):
     return tasks.seq_task(s.c, role=role, seed=seed, arm=arm, parent=parent, horizon=s.H, stage=f"v10-{arm}",
-                          interval=s.cl.interval)
+                          interval=s.cl.interval, root=s.root)
 
 
 def _arm_stage(stage, arm, role, curve=True):
@@ -194,6 +194,15 @@ def probe_updates(s):
     return list(range(CACHED_BRANCH + step, s.H, step))
 
 
+def score_dir(s, seed, which, update, sha):
+    """Folder of a scoring pass below the cohort root. A pass made with an older rule file keeps its folder."""
+    plain = f"v10/e1/s{seed}/{which}-u{update:03d}"
+    root = getattr(s, "root", None)
+    p = None if root is None else Path(root) / plain / "summary.json"
+    recorded = read_json(p).get("rule_sha256", "unrecorded") if p is not None and p.is_file() else None
+    return plain + tasks.rule_suffix(sha, recorded)
+
+
 def score_task(s, seed, which, update, snap, source):
     from switching.common import sha256_json
     _, sha = rule_mod.load_rule()
@@ -201,7 +210,7 @@ def score_task(s, seed, which, update, snap, source):
     return {"kind": "v10_score", "task_id": f"v10e1.{s.cohort}.s{seed}.{which}.u{update:03d}.{sha256_json(spec)[:8]}",
             "cohort_id": s.cohort, "training_seed": seed, "completed_update": update, "which": which,
             "snapshot_path": snap["path"], "snapshot_sha256": snap["sha256"], "source": source,
-            "rule_sha256": sha, "out_dir": f"v10/e1/s{seed}/{which}-u{update:03d}",
+            "rule_sha256": sha, "out_dir": score_dir(s, seed, which, update, sha),
             "role": "rebuttal_bank"}
 
 
@@ -223,8 +232,50 @@ def saved_runs(s, seed):
 
 
 def score_summary(s, seed, which, update):
-    p = s.root / "v10" / "e1" / f"s{seed}" / f"{which}-u{update:03d}" / "summary.json"
-    return read_json(p) if p.is_file() else None
+    """The finished scoring pass of a state under the current rule file, else None (12-25: any summary.json counted,
+    so a pass made with an older definition of D went into the e1 table and the e4 gate)."""
+    sha = rule_mod.load_rule()[1]
+    p = Path(s.root) / score_dir(s, seed, which, update, sha) / "summary.json"
+    r = read_json(p) if p.is_file() else None
+    return r if r is not None and r.get("rule_sha256") == sha else None
+
+
+def recorded_checks(root, run_id):
+    """{update: check} a record-only Alignment run (Llama, Gemma) wrote itself under the current rule file."""
+    from .engine import read_checks
+    sha = rule_mod.load_rule()[1]
+    return {r["update"]: r for r in read_checks(Path(root) / "runs" / run_id)
+            if r.get("kind") == "forward" and r.get("rule_sha256") == sha}
+
+
+def older_rule_results():
+    """[(cohort, "run" | "state", name, rule sha256, status)]: V10 results on disk made with a rule file other than
+    the current one. They are kept, enter no table and no gate, and the current rule gets its own run or folder."""
+    from switching import matrix as mx
+    sha, out = rule_mod.load_rule()[1], []
+    for cohort in COHORTS:
+        root = v9c(cohort)
+        for d in sorted((root / "runs").glob(f"{cohort}.v10_e*")):
+            if d.name.split(".")[3] in GEMMA_BASELINES.values():
+                continue                       # Alignment, Cached and Random of Gemma follow no rule
+            recorded = tasks.run_rule(root, d.name)
+            if recorded not in (None, sha):
+                out.append((cohort, "run", d.name, recorded, (mx.manifest(root, d.name) or {}).get("status")))
+        for p in sorted((root / "v10" / "e1").glob("s*/*/summary.json")):
+            recorded = read_json(p).get("rule_sha256", "unrecorded")
+            if recorded != sha:
+                out.append((cohort, "state", f"{p.parent.parent.name}/{p.parent.name}", recorded, "scored"))
+    return out
+
+
+def older_rule_lines():
+    """One line per cohort, kind and rule file, for the status screen."""
+    groups = {}
+    for cohort, kind, name, recorded, _ in older_rule_results():
+        groups.setdefault((cohort, kind, recorded), []).append(name)
+    return [f"{cohort}: {len(names)} {'training run(s)' if kind == 'run' else 'scored state(s)'} of an older rule file "
+            f"({recorded[:12]}), kept on disk, in no table: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}"
+            for (cohort, kind, recorded), names in sorted(groups.items())]
 
 
 def _e1_cohort(s):
@@ -242,15 +293,19 @@ def _e1_cohort(s):
             out.append(item("e1", s.cohort, f"s{seed}", "blocked", f"saved runs unreadable: {exc}", seed=seed))
             continue
         plan = []
-        recorded = traj is not None and (Path(traj[0]) / "runs" / traj[1] / CHECKS_FILE).is_file()
-        if s.cohort in GEMMA_COHORTS or recorded:
-            pass          # the Alignment run records the statistic itself: nothing to score
-        elif traj is None:
+        if traj is None:
             out.append(item("e1", s.cohort, f"s{seed}.alignment", "blocked",
                             "skipped so far: no saved Alignment trajectory for this seed", seed=seed))
         else:
-            for u in range(s.P, s.H, s.every):
-                plan.append(("alignment", u, traj))
+            wanted = list(range(s.P, s.H, s.every))
+            if s.cohort in GEMMA_COHORTS or (Path(traj[0]) / "runs" / traj[1] / CHECKS_FILE).is_file():
+                # The Alignment run records the statistic itself. Scored here: only the updates it has passed without
+                # a record (12-25: a Llama run started before V10 and resumed at update 150 holds a check file with
+                # 150.. only, and 25-125 were neither recorded nor scored nor shown as missing).
+                have, kept = recorded_checks(*traj), mx.snapshot_index(*traj)
+                passed = s.H if is_complete(*traj) else max(kept, default=0)
+                wanted = [u for u in wanted if u < passed and u not in have]
+            plan += [("alignment", u, traj) for u in wanted]
         if cached is None:
             out.append(item("e1", s.cohort, f"s{seed}.cached", "blocked",
                             "skipped so far: no saved Cached run for this seed", seed=seed))

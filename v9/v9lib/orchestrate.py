@@ -63,7 +63,7 @@ class Beat:
         self.thread = None
 
     def set(self, **fields):
-        for k in ("task_id", "stage", "cohort", "key", "task_started"):
+        for k in ("task_id", "stage", "cohort", "key", "task_started", "after_wait"):
             self.rec.pop(k, None)
         self.rec.update(fields)
         self.write()
@@ -117,8 +117,14 @@ def live_workers(now=None):
 
 
 def others_working():
+    """Live workers (not this one) from which new work can still come: running a task, or choosing the next one right
+    after it (12-25: only `working` counted, so a node that looked while a peer was between two tasks ended or spent
+    the automatic restarts, minutes before the peer's result opened new tasks). A worker that chooses after a wait
+    (`after_wait`) finished nothing since it last found nothing; counting it would keep two idle workers waiting
+    for each other for ever."""
     me = (socket.gethostname(), os.getpid())
-    return [r for r in live_workers() if r.get("state") == "working" and (r.get("host"), r.get("pid")) != me]
+    return [r for r in live_workers() if (r.get("host"), r.get("pid")) != me
+            and (r.get("state") == "working" or (r.get("state") == "choosing" and not r.get("after_wait")))]
 
 
 def other_nodes(stage=None):
@@ -240,32 +246,65 @@ def code_version():
     return CODE["commit"]
 
 
+def failure_record(task_id):
+    """The stored record, with `by_code` = {commit: {"count", "auto_retries"}}. The top-level `code`, `count` and
+    `auto_retries` are those of the last writer: the whole record in files written before 12-25 and by nodes that
+    still run such code, so they always replace the entry of that commit."""
+    p = failure_file(task_id)
+    f = json.loads(p.read_text()) if p.is_file() else {"count": 0, "errors": []}
+    by = f["by_code"] = {c: {"count": int(v.get("count", 0)), "auto_retries": list(v.get("auto_retries", []))}
+                         for c, v in (f.get("by_code") or {}).items()}
+    if f.get("code") or f.get("count") or f.get("auto_retries"):
+        by[f.get("code") or "unrecorded"] = {"count": int(f.get("count", 0)),
+                                             "auto_retries": list(f.get("auto_retries", []))}
+    return f
+
+
+def save_failures(task_id, f, code, mine):
+    from switching.common import atomic_write_json
+    f["by_code"][code] = mine
+    f.update(code=code, count=mine["count"], auto_retries=mine["auto_retries"])
+    atomic_write_json(failure_file(task_id), f)
+
+
+def own_failures(f):
+    """(commit, its {"count", "auto_retries"}) of this worker in a record; without git the last writer's."""
+    code = code_version()
+    if code == "?":
+        code = f.get("code") or "?"
+        return code, f["by_code"].get(code) or f["by_code"].get("unrecorded") or {"count": 0, "auto_retries": []}
+    return code, f["by_code"].get(code) or {"count": 0, "auto_retries": []}
+
+
 def failures(task_id):
     """The failure record of a task as this code version counts it. The limit is per (task, code version): failures
-    and automatic restarts counted under another commit stay in the history (errors, history_count,
-    earlier_auto_retries) and no longer stop the task, so a pulled fix is tried without `retry-failed`
-    (12-21: X15 s6.sr.train stayed stopped after its restarts were used up under older code)."""
-    p = failure_file(task_id)
-    if not p.is_file():
-        return {"count": 0, "errors": []}
-    f = json.loads(p.read_text())
-    code = code_version()
-    if code != "?" and f.get("code") != code and (f.get("count") or f.get("auto_retries")):
-        f["history_count"] = int(f.get("history_count", 0)) + int(f.get("count", 0))
-        f["earlier_auto_retries"] = list(f.get("earlier_auto_retries", [])) + list(f.get("auto_retries", []))
-        f["count"], f["auto_retries"] = 0, []
+    and automatic restarts counted under another commit stay in the record (errors, history_count,
+    earlier_auto_retries) and do not stop the task, so a pulled fix is tried without `retry-failed`
+    (12-21: X15 s6.sr.train stayed stopped after its restarts were used up under older code). Each commit has its own
+    count (12-25: nodes on two commits reset each other's count in turn, and a task that always fails never
+    stopped)."""
+    f = failure_record(task_id)
+    code, mine = own_failures(f)
+    others = [v for c, v in f["by_code"].items() if v is not mine]
+    if any(v["count"] or v["auto_retries"] for v in others):
+        f["history_count"] = int(f.get("history_count", 0)) + sum(v["count"] for v in others)
+        f["earlier_auto_retries"] = (list(f.get("earlier_auto_retries", []))
+                                     + [g for v in others for g in v["auto_retries"]])
+    f["count"] = mine["count"]
+    if mine["auto_retries"] or "auto_retries" in f:
+        f["auto_retries"] = list(mine["auto_retries"])
     return f
 
 
 def record_failure(task_id, error):
-    from switching.common import atomic_write_json, utc_now
-    f = failures(task_id)
+    from switching.common import utc_now
+    f = failure_record(task_id)
+    code, mine = own_failures(f)
     # a cleared record keeps its history_count and auto_retries (else the restart limit would never be reached)
-    f["count"] = int(f.get("count", 0)) + 1
-    f["code"] = code_version()
-    f.setdefault("errors", []).append({"at": utc_now(), "host": socket.gethostname(), "code": f["code"],
+    mine = {"count": mine["count"] + 1, "auto_retries": mine["auto_retries"]}
+    f.setdefault("errors", []).append({"at": utc_now(), "host": socket.gethostname(), "code": code,
                                        "error": str(error)[:1500]})
-    atomic_write_json(failure_file(task_id), f)
+    save_failures(task_id, f, code, mine)
 
 
 def record_stage_failure(stage, error):
@@ -279,9 +318,12 @@ def retry_failed():
     d = env.v9_root() / ".state" / "failures"
     n = 0
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
-        f = json.loads(p.read_text())
-        if f.get("count"):
-            f["history_count"] = f.get("history_count", 0) + f["count"]
+        f = failure_record(p.name[:-len(".json")])
+        total = sum(v["count"] for v in f["by_code"].values())      # under every commit
+        if total:
+            f["history_count"] = f.get("history_count", 0) + total
+            for v in f["by_code"].values():
+                v["count"] = 0
             f["count"], f["cleared_at"] = 0, utc_now()
             atomic_write_json(p, f)
             n += 1
@@ -296,7 +338,7 @@ def restarts_left(items):
 def auto_retry(items):
     """Give each stopped task (failed MAX_FAILURES times) one more fresh failure budget, at most AUTO_RETRIES times
     per task. Only called when nothing is ready or running anywhere. Returns the task ids granted."""
-    from switching.common import atomic_write_json, utc_now
+    from switching.common import utc_now
     if AUTO_RETRIES <= 0:
         return []
     granted = []
@@ -304,14 +346,15 @@ def auto_retry(items):
         if it["state"] != "failed" or not it.get("task"):
             continue
         tid = task_id(it["task"])
-        f = failures(tid)
-        grants = f.setdefault("auto_retries", [])
-        if len(grants) >= AUTO_RETRIES or f.get("count", 0) < MAX_FAILURES:
+        f = failure_record(tid)
+        code, mine = own_failures(f)
+        grants = mine["auto_retries"]
+        if len(grants) >= AUTO_RETRIES or mine["count"] < MAX_FAILURES:
             continue
-        grants.append({"at": utc_now(), "host": socket.gethostname(), "count_before": f["count"]})
-        f["history_count"] = f.get("history_count", 0) + f["count"]
-        f["count"], f["cleared_at"] = 0, utc_now()
-        atomic_write_json(failure_file(tid), f)
+        grants.append({"at": utc_now(), "host": socket.gethostname(), "count_before": mine["count"]})
+        f["history_count"] = f.get("history_count", 0) + mine["count"]
+        f["cleared_at"] = utc_now()
+        save_failures(tid, f, code, {"count": 0, "auto_retries": grants})
         granted.append(tid)
     return granted
 
@@ -424,6 +467,7 @@ def _run_child(stage, cohort, tid, tfile):
         proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         STOP["child"] = proc
         crashes, saved, error, native, dumped = [], None, None, [], []
+        exits, summary_rank = [], None
         heard = {"at": time.time()}
         threading.Thread(target=watch_silence, args=(proc, heard, tid), daemon=True).start()
         for line in proc.stdout:
@@ -431,7 +475,7 @@ def _run_child(stage, cohort, tid, tfile):
             sys.stdout.write(line)
             fh.write(line)
             m = ERROR_LINE.match(line.strip())
-            if m:
+            if m and not (error and "ChildFailedError" in line):   # torchrun's own error comes after the rank's
                 error = m.group(1)[:300]
             if len(native) < 3 and NATIVE_LINE.search(line):
                 native.append(line.strip()[:300])
@@ -441,6 +485,12 @@ def _run_child(stage, cohort, tid, tfile):
             m = RANK_SIGNAL.search(line)
             if m:
                 crashes.append(m.group(2))
+            m = SUMMARY_RANK.search(line)
+            if m:
+                summary_rank = int(m.group(1))
+            m = RANK_EXIT.search(line)
+            if m:
+                exits.append((summary_rank, int(m.group(1))))
             m = SAVED_UPDATE.search(line)
             if m:
                 saved = int(m.group(1))
@@ -453,7 +503,7 @@ def _run_child(stage, cohort, tid, tfile):
         except ValueError:
             pass
     exit_file.unlink(missing_ok=True)
-    rc, CRASH["why"] = classify_exit(rc, child_code, crashes, STOP["flag"])
+    rc, CRASH["why"] = classify_exit(rc, child_code, crashes, STOP["flag"], exits)
     CRASH["error"] = error if rc != 0 else None
     CRASH["native"] = " / ".join(native) if rc != 0 and native else None
     if CRASH["why"]:
@@ -490,6 +540,10 @@ def crash_place(directory, token):
 
 # torchrun's failure summary: "traceback : Signal 11 (SIGSEGV) received by PID 620590"
 RANK_SIGNAL = re.compile(r"Signal (\d+) \((SIG[A-Z0-9]+)\) received by PID")
+# its exit codes: "  rank      : 2 (local_rank: 2)" then "  exitcode  : 1 (pid: 620592)"
+SUMMARY_RANK = re.compile(r"^\s*rank\s*:\s*(\d+) \(local_rank")
+RANK_EXIT = re.compile(r"^\s*exitcode\s*:\s*(-?\d+) \(pid")
+RESUMABLE = 75
 STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")
 CRASH = {"why": None, "error": None, "native": None}
 # 12-21: what a native abort says before it dies (C++ terminate, NCCL or CUDA error, watchdog); the first lines are
@@ -502,12 +556,14 @@ NATIVE_LINE = re.compile(r"terminate called|what\(\):|NCCL (?:error|WARN)|ncclIn
 ERROR_LINE = re.compile(r"^(?:\[rank\d+\]:?\s*)?([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt)\b.*)$")
 
 
-def classify_exit(rc, child_code, crashes, stopping):
+def classify_exit(rc, child_code, crashes, stopping, exits=()):
     """(rc, reason). A rank that died by its own signal (SIGSEGV, SIGABRT, SIGKILL from the OOM killer, ...)
     is a failure even when rank 0 then wrote 75: torchrun stops the other ranks with SIGTERM after the first
     crash, and rank 0 reports that SIGTERM as a resumable interruption. Without this the task never counts a
     failure and a node can crash on it again and again. A stop this worker asked for, or a SIGTERM/SIGINT/
-    SIGHUP from outside (pod shutdown), stays resumable (75)."""
+    SIGHUP from outside (pod shutdown), stays resumable (75). `exits` = (rank, exit code) of torchrun's failure
+    summary: a rank that ended with a Python error (exit code 1; 12-25: a CUDA out of memory on rank 2) is a failure
+    in the same way; rank 0 then wrote 75 only because torchrun stopped it."""
     own = [c for c in crashes if c not in STOP_SIGNALS]
     if rc == 0:
         return 0, None
@@ -517,8 +573,13 @@ def classify_exit(rc, child_code, crashes, stopping):
         return 128 + int(num) if num is not None else 1, (
             f"a GPU process crashed with {sig}; torchrun then stopped the other ranks (resumes from its last "
             f"saved update on the next attempt)")
-    if child_code == 75:
-        return 75, None
+    errors = [(rank, code) for rank, code in exits if code > 0 and code != RESUMABLE]
+    if child_code == RESUMABLE and errors and not stopping:
+        rank, code = errors[0]
+        return code, (f"rank {'?' if rank is None else rank} ended with exit code {code} (an error of that rank); "
+                      f"torchrun then stopped the other ranks (resumes from its last saved update on the next attempt)")
+    if child_code == RESUMABLE:
+        return RESUMABLE, None
     return rc, None
 
 
@@ -636,6 +697,17 @@ def run_v10_report():
         say(f"collect: switch-v10 section not written: {type(exc).__name__}: {exc}")
 
 
+def run_code_rescore():
+    """Count of saved MBPP answers that change under code verifier v4 (paper/code_rescore.txt)."""
+    try:
+        from . import rescore_code
+        path = rescore_code.run(stop=lambda: STOP["flag"])
+        if path is not None:
+            say(f"collect: wrote {path} (saved code answers under verifier v4)")
+    except Exception as exc:  # noqa: BLE001 - the result files do not depend on it
+        say(f"collect: saved code answers not re-scored: {type(exc).__name__}: {exc}")
+
+
 def run_collect():
     from . import collect
     try:
@@ -647,6 +719,7 @@ def run_collect():
         return False
     finally:
         run_v10_report()
+        run_code_rescore()
 
 
 # ------------------------------------------------------------------ worker loop
@@ -661,7 +734,8 @@ def wait_reason(items):
         return None
     others = others_working()
     if others:
-        return (f"{len(blocked)} task(s) cannot start yet; {len(others)} other node(s) run V9 tasks: "
+        busy = "run" if all(o.get("state") == "working" for o in others) else "run or choose"
+        return (f"{len(blocked)} task(s) cannot start yet; {len(others)} other node(s) {busy} V9 tasks: "
                 + ", ".join(sorted({o['host'] for o in others})[:3]))
     v8 = [it for it in blocked if "V8" in (it.get("reason") or "")]
     live = v8_live()
@@ -679,7 +753,7 @@ def nap(seconds):
 def work(stages):
     attempted, failed = set(), []
     progressed_once = False
-    last_wait, passes, rounds = None, 0, -1
+    last_wait, passes, rounds, after_wait = None, 0, -1, False
     health = NodeHealth()
     if BEAT["beat"] is not None:
         BEAT["beat"].rec["stages"] = list(stages)
@@ -705,7 +779,7 @@ def work(stages):
         rounds += 1
         progressed = False
         seen, late, doubtful, others_take = [], [], [], []
-        beat(state="choosing", doing="choosing the next task")
+        beat(state="choosing", doing="choosing the next task", **({"after_wait": True} if after_wait else {}))
         for stage in stages:
             if STOP["flag"] or health.broken():
                 break
@@ -762,7 +836,7 @@ def work(stages):
         if health.broken():
             break
         if progressed or STOP["flag"]:
-            last_wait, passes = None, 0
+            last_wait, passes, after_wait = None, 0, False
             continue
         why = wait_reason(seen)
         if why is None and others_take:
@@ -789,6 +863,7 @@ def work(stages):
             last_wait = why
         beat(state="waiting", doing=why)
         nap(WAIT_SECONDS)
+        after_wait = True
         attempted.clear()   # busy or failed-once tasks may be ready again
     if health.broken() and not STOP["flag"]:
         text = (f"{len(health.failed)} different tasks failed in a row on {socket.gethostname()}, nothing finished in "

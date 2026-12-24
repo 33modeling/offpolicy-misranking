@@ -75,7 +75,10 @@ run is what a `bank_sr_t<update>` branch is: Cached every update with the same d
 scoring pass (`test_engine_toy.py` compares the two runs update by update and the final weights).
 
 Everything above is in `v10/frozen/rule.json`. The file is read at run time; its SHA-256 is in the method block of
-every V10 task, hence in the run id, the config hash and `manifest.json`. A node with another rule file refuses the
+every V10 task and in `manifest.json`, `summary.json` and every check record. The config hash does not cover it, so a
+result of another rule file is recognised by that recorded value: it stays on disk under its name, is listed in the
+report (`Results of an older rule file`) and in `status --full`, and enters no table or gate; the current rule file gets
+its own run id or `e1` folder (suffix `-r<sha256, first 8>`). A node with another rule file refuses the
 task. `v10lib/rule.py` implements it with the standard library only.
 
 Arms (same rule file):

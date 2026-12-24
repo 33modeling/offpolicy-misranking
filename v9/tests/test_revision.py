@@ -91,7 +91,8 @@ def test_x12_plans_no_task_for_an_empty_suite_and_keeps_the_other_task_ids(tmp_p
         assert na["state"] == "done" and na["not_applicable"] and na["task"] is None and na["value"] is None
         for suite in ("aime24", "aime25", "amc23"):
             t = its[(cohort, suite)]
-            assert t["state"] == "ready" and t["task"]["task_id"] == f"x12.{suite}.cccccccccccc.abcdef"
+            v = "" if cohort == "olmo_math" else ".v2"       # chat cohorts: measured again (test_fixes_20261225.py)
+            assert t["state"] == "ready" and t["task"]["task_id"] == f"x12.{suite}.cccccccccccc.abcdef{v}"
     assert its[("olmo_mbpp", "humaneval")]["task"]["task_id"] == "x12.humaneval.cccccccccccc.abcdef"
     assert all(i["stage"] == "x12" for i in its.values())
     # the table says so instead of a pending cell

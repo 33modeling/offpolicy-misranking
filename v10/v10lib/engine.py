@@ -339,6 +339,10 @@ def make_seq_engine_class(base_make, *, run_dir_for=None, rule_path=None):
                     if saved is None and self.seq_implicit:
                         saved = {"arm": self.seq["arm"], "rule_sha256": self.seq["rule_sha256"], "checks": [],
                                  "forward": [], "probes": [], "extra": dict(self.seq_extra)}
+                    if saved and self.seq_implicit and saved["rule_sha256"] != self.seq["rule_sha256"]:
+                        # a record-only baseline: the rule file decides nothing in it. The records keep their own
+                        # rule_sha256 (readers take those of the current file); the accumulated sum starts again.
+                        saved = {**saved, "rule_sha256": self.seq["rule_sha256"], "forward": []}
                     if not saved or (saved["arm"], saved["rule_sha256"]) != (self.seq["arm"],
                                                                              self.seq["rule_sha256"]):
                         raise ValueError("resume requires a checkpoint of the same v10 arm and rule file")

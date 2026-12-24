@@ -189,6 +189,23 @@ def test_alignment_baseline_records_without_changing_the_run(env):
     assert {r["decision"] for r in rows} == {"record_only"} and rows[0]["arm"] == "alignment"
 
 
+def test_alignment_baseline_resumes_after_a_rule_file_change(env, monkeypatch):
+    """12-25: a record-only run saved under the previous rule file could not be resumed at all. Its records keep the
+    rule they were made with, the trajectory is that of an uninterrupted run."""
+    cfg = {**env["cfg"], "cohort_id": "gemma_toy"}
+    task = mx.train_task(cfg, role="t2", seed=env["seed"], method_id="on_continued", parent=env["prefix"],
+                         horizon=env["H"], stage="test")
+    real = rule.load_rule
+    monkeypatch.setattr(rule, "load_rule", lambda path=None: (real(path)[0], "0" * 64))
+    assert toyrun.run(env, task, stop_after=110) == "interrupted"
+    monkeypatch.setattr(rule, "load_rule", real)
+    assert toyrun.run(env, task) == "completed_horizon"
+    assert trajectory(env, task) == trajectory(env, env["alignment"])
+    rows = checks(env, task)
+    assert [r["update"] for r in rows] == list(range(25, 275, 25))
+    assert [r["rule_sha256"] == "0" * 64 for r in rows] == [True] * 4 + [False] * 6
+
+
 def test_two_way_arm_probes_returns_and_resumes(env, monkeypatch):
     #        25    50(sw)  probe100 probe150(return)  175   200   225(sw)
     values = [-1.0, -1.0, 2.0, 3.0, -4.0, -4.0, -4.0, 5.0, 5.0, 5.0]

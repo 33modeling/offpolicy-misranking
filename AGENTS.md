@@ -150,6 +150,7 @@ Read it from the bottom; the last two lines (the box) are the summary.
   - `NODE STOPPED`: that node's worker ended because its tasks failed in a row (section 5.1); shown for 24 h.
   - `STOPPED`: failed twice and the 3 automatic restarts are used up. Nothing restarts it under this code. Needs the human. The limit is per
     (task, code commit): a worker started from a newer commit counts from 0 again, so a pulled fix is tried without `retry-failed`.
+    Each commit has its own count (`by_code` in the failure record), so nodes on two commits do not reset each other's.
   - `hung`: a running record with no output for more than 30 minutes (section 5.1). Records silent
     for more than 3 hours are dropped from the screen (node gone); the task is then plain WAITING.
   - `never finishes`: an unfinished task that workers started 3 times or more (`$WORK/v9/.state/starts/<task id>.jsonl`, counted since
@@ -176,12 +177,13 @@ Read it from the bottom; the last two lines (the box) are the summary.
 | `.state/done-times/`, `.state/progress/<task id>/` | Wall time of finished tasks; crash dumps `native-fault-rank-*.log`. |
 | `<cohort>/.multi-node/stacks/<task id>-rank<r>.txt` | Python stacks of a rank. The worker asks for them (SIGUSR1) when a task printed nothing for 2 hours (`V9_SILENT_DUMP_SECONDS`) and at a collective timeout; the task goes on. |
 | `<cohort>/leases/<task id>.lock`, `<cohort>/matrix/<stage>/<task id>.json` | Lease (file lock) and task definition. |
-| `<cohort>/runs/<run id>/`, `<cohort>/evaluations/*.json`, `<cohort>/bench/results/` | Run records and checkpoints, evaluation results, benchmark results. |
+| `<cohort>/runs/<run id>/`, `<cohort>/evaluations/*.json`, `<cohort>/bench/results/` | Run records and checkpoints, evaluation results, benchmark results. Qwen and Llama hold two sets since 2026-12-25: spec `x12-public-bench-v2` (chat format of training, the one in the tables) and the earlier `v1` files (kept, in no table). |
 | `<cohort>/evaluations/partial/<snapshot>__<spec>/rank<r>of<w>.jsonl` (`bench-<task id>/` for a benchmark) | Finished questions of an evaluation that has not ended: one line per question. Removed by the task when its result is written. |
 | `<cohort>/partial-updates/<run id>/rank<r>of<w>.jsonl` | Finished prompts of a long scoring or SR-cache block inside one training update. |
 | `.state/starts/<task id>.jsonl` | One line per start of a task (time, host). The source of `never finishes` and `continues`. |
 | `<cohort>/runs/<run id>/seq_checks.jsonl` | V10: one line per check of a `seq` run: `update`, `D`, `S`, `V`, `decision`. |
-| `<cohort>/v10/e1/s<seed>/<alignment or cached>-u<update>/summary.json` | V10: result of one `e1` scoring pass. |
+| `<cohort>/v10/e1/s<seed>/<alignment or cached>-u<update>/summary.json` | V10: result of one `e1` scoring pass. A name ending in `-r<8 hex digits>` (also of a run) belongs to that rule file; the one without it was made with an older rule file, is kept and is in no table. |
+| `<cohort>/rescore/parent-checked-values-v4/`, `paper/code_rescore.txt` | Count of saved MBPP answers that code verifier v4 would score differently (`collect` writes it, at most 5 minutes per call). No reward or table uses v4. |
 | `frozen/tau.json`, `<cohort>/frozen/*.json`, `<cohort>/locator.json` | Frozen choices (write-once) and the copied V8 locator. |
 | `paper/` | Result tables written by `collect`. `$WORK/v9-export/` holds the export files. |
 
@@ -434,7 +436,8 @@ errors:   <lines of a failed collect or export, or "none">
 | queue, broken node, restarts | `v9/v9lib/orchestrate.py`, `stages.py` | `test_broken_node.py`, `test_worker_wait.py` |
 | status screen | `v9/v9lib/status_view.py`, `unfinished.py` | `test_status_view.py`, `test_unfinished.py` |
 | save and continue | `v9/v9lib/eval_resume.py`, `step_resume.py` | `test_eval_resume.py`, `test_step_resume.py`, `test_x15_resume.py` |
-| measurements, benchmarks, Llama | `v9/v9lib/measure.py`, `bench.py`, `llama.py` | `test_measure.py`, `test_bench.py`, `test_llama.py` |
+| measurements, benchmarks, Llama | `v9/v9lib/measure.py`, `bench.py`, `llama.py` | `test_measure.py`, `test_bench.py`, `test_llama.py`, `test_fixes_20261225.py` |
+| code verifier v4, count on saved answers | `v9/v9lib/code_verifier.py`, `rescore_code.py` (`srgc_rebuttal/` itself must not change: its digest identifies the saved runs) | `test_fixes_20261225.py` |
 | result tables, export, short report | `v9/v9lib/collect.py`, `v9/export.sh`, `v9/export_text.sh`, `scripts/short_report.py` | `test_collect_files.py`, `test_tables_txt.py`, `test_export_sh.py`, `test_short_report.py` |
 | stages x23 to x28 | `v9/v9lib/x23_x24.py`, `revision.py` | `test_x23_x24.py`, `test_revision.py` |
 | V10 rule, engine, stages, report | `v10/v10lib/`; joined to the queue in `v9/v9lib/stages.py` | `v10/tests/` |

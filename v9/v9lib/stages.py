@@ -1059,8 +1059,8 @@ def _bench_items(stage, suites_for, cohorts=None):
                     loc = ensure_locator(cohort)
                 seed_rec = loc["seeds"][str(seed)]
                 n = bench.SUITES[suite]["responses"]
-                spec = {"spec": bench.BENCH_SPEC, "suite": suite, "responses": n, "seed_purpose": f"x12-{suite}",
-                        "source": {k: bench.SUITES[suite][k] for k in ("repo", "revision", "file")}}
+                spec = bench.bench_spec(cohort, suite)
+                version = ".v2" if spec["spec"] == bench.CHAT_SPEC else ""   # also names the partial-question folder
                 bundles = sorted({r["input_bundle"] for r in loc["seeds"].values() if r.get("input_bundle")})
                 if not seed_rec.get("fake"):
                     # a suite with no question outside the cohort's bundles (MATH-500 on the MATH cohorts) is not a
@@ -1070,7 +1070,7 @@ def _bench_items(stage, suites_for, cohorts=None):
                         out.append(item(stage, cohort, key, "done", na, value=None, seed=seed, arm=arm, suite=suite,
                                         not_applicable=True))
                         continue
-                task = {"kind": "bench", "task_id": f"{stage}.{suite}.{snap['sha256'][:12]}.{snap['run_id'].split('.')[-1][:6]}",
+                task = {"kind": "bench", "task_id": f"{stage}.{suite}.{snap['sha256'][:12]}.{snap['run_id'].split('.')[-1][:6]}{version}",
                         "cohort_id": cohort, "run_id": snap["run_id"], "training_seed": snap["training_seed"],
                         "completed_update": snap["update"], "snapshot_path": snap["path"],
                         "snapshot_sha256": snap["sha256"], "suite": suite, "responses": n,

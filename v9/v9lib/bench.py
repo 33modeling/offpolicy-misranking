@@ -25,6 +25,13 @@ validation prompts), so the contamination filter removes every MATH-500 question
 then failed with a division by zero (65 tasks). An empty suite is now "not applicable" (no task, no result, the
 table cell says so). Stage x25 measures the same snapshots on `mathrest`: 500 MATH test problems outside MATH-500
 (v9/bench_data/build_mathrest.py), 4 responses per question.
+
+2026-12-25. Qwen3.5 and Llama-3.1 train on prompts wrapped in their tokenizer's chat template (scripts/srgc_qwen35.py
+and srgc_research/dispatch/llama31/adapter.py make_bundle); this module gave them the bare text. Their benchmarks are
+measured again with the wrapper under the spec x12-public-bench-v2: another spec hash, so another result file, another
+suite file (<suite>.v2.json) and another task id (the partial-question folder is named by it). The v1 results stay on
+disk and no table reads them. The rendering is checked against prompts of the training bundle before a question is
+generated. OLMo-3 trains on the bare text: its spec, task ids, suite files and results are unchanged.
 """
 
 from __future__ import annotations
@@ -36,6 +43,10 @@ import re
 from pathlib import Path
 
 BENCH_SPEC = "x12-public-bench-v1"
+CHAT_SPEC = "x12-public-bench-v2"
+# cohort prefix -> (prompt_format recorded in the training bundle, arguments of apply_chat_template)
+CHAT_FORMATS = {"qwen_": ("qwen35_tokenizer_chat_thinking_off", {"enable_thinking": False}),
+                "llama_": ("llama31_tokenizer_chat", {})}
 SUITES = {
     "math500": {"kind": "math", "repo": "HuggingFaceH4/MATH-500", "revision": "6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be",
                 "file": "test.jsonl", "question": "problem", "answer": "answer", "responses": 4},
@@ -66,6 +77,37 @@ def cohort_kind(cohort):
 
 def suites_for(cohort):
     return KIND_SUITES[cohort_kind(cohort)]
+
+
+def chat_format(cohort):
+    """(prompt format, template arguments) of a cohort that trains on chat prompts, None for the bare-text cohorts."""
+    return next((v for k, v in CHAT_FORMATS.items() if str(cohort).startswith(k)), None)
+
+
+def bench_spec(cohort, suite):
+    """The measurement definition whose hash names the result file."""
+    s, chat = SUITES[suite], chat_format(cohort)
+    spec = {"spec": BENCH_SPEC, "suite": suite, "responses": s["responses"], "seed_purpose": f"x12-{suite}",
+            "source": {k: s[k] for k in ("repo", "revision", "file")}}
+    return spec if chat is None else {**spec, "spec": CHAT_SPEC, "prompt_format": chat[0]}
+
+
+def chat_renderer(cohort, tokenizer):
+    """prompt text -> the text the cohort trains on (None for the bare-text cohorts)."""
+    chat = chat_format(cohort)
+    if chat is None:
+        return None
+    return lambda text: tokenizer.apply_chat_template([{"role": "user", "content": text}], tokenize=False,
+                                                      add_generation_prompt=True, **chat[1])
+
+
+def check_training_format(render, kind, bundle, n=8):
+    """Refuse a wrapper that does not reproduce the prompts of the training bundle."""
+    from srgc_rebuttal.build_inputs import CODE_PROMPT, MATH_PROMPT
+    template = MATH_PROMPT if kind == "math" else CODE_PROMPT
+    for rid, r in list(bundle["records"].items())[:n]:
+        if render(template.format(question=r["question"])) != r["prompt"]:
+            raise ValueError(f"benchmark prompt format differs from the training prompt of {rid}")
 
 
 def sha256_json(obj):
@@ -155,8 +197,9 @@ def suite_rows(suite):
                           "source_sha256": manifest["source_sha256"], "jsonl_sha256": manifest["jsonl_sha256"]}
 
 
-def build_suite(suite, *, verifier, bundle_questions):
-    """Records of one suite for one cohort: template, contamination filter, gold self-check with the verifier."""
+def build_suite(suite, *, verifier, bundle_questions, render=None, spec=BENCH_SPEC, prompt_format=None):
+    """Records of one suite for one cohort: template (then `render`, the chat wrapper of the cohort's training
+    prompts), contamination filter, gold self-check with the verifier."""
     from srgc_rebuttal.build_inputs import CODE_PROMPT, MATH_PROMPT, normalized
     s = SUITES[suite]
     template = MATH_PROMPT if s["kind"] == "math" else CODE_PROMPT
@@ -167,7 +210,8 @@ def build_suite(suite, *, verifier, bundle_questions):
         if normalized(q) in seen:
             dropped["in_training_bundle"] = dropped.get("in_training_bundle", 0) + 1
             continue
-        rec = {"question": q, "prompt": template.format(question=q), "answer": gold}
+        prompt = template.format(question=q)
+        rec = {"question": q, "prompt": prompt if render is None else render(prompt), "answer": gold}
         try:
             ok = float(verifier(rec, check)) == 1.0
         except Exception:  # noqa: BLE001 - an ungradable gold is left out and counted
@@ -178,7 +222,8 @@ def build_suite(suite, *, verifier, bundle_questions):
         rid = f"{suite}-{k:04d}"
         records[rid] = rec
         ids.append(rid)
-    return {"suite": suite, "spec": BENCH_SPEC, "kind": s["kind"], "responses": s["responses"], "source": source,
+    return {"suite": suite, "spec": spec, **({"prompt_format": prompt_format} if prompt_format else {}),
+            "kind": s["kind"], "responses": s["responses"], "source": source,
             "dropped": dropped, "n_questions": len(ids), "question_ids": ids, "question_ids_hash": sha256_json(ids),
             "records": records}
 
@@ -206,6 +251,10 @@ def not_applicable(out_root, suite, bundle_paths=None, *, load=None):
     """Reason text when the suite has no question left for this cohort, else None: from the suite file a task
     already wrote, else (when the bundles are readable here) from the bundle overlap itself."""
     counts = suite_counts(out_root, suite)
+    if counts is None and chat_format(Path(out_root).name):
+        # which questions are left does not depend on the wrapper: an empty v1 suite stays empty
+        old = _read_counts(Path(out_root) / "bench" / "suites" / f"{suite}.json")
+        counts = old if old and old["kept"] == 0 else None
     n = None if counts is None else counts["kept"]
     if n == 0 and set(counts["dropped"]) - {"in_training_bundle"}:
         return f"not applicable: no question of this suite is left for this cohort (dropped: {counts['dropped']})"
@@ -222,7 +271,10 @@ def not_applicable(out_root, suite, bundle_paths=None, *, load=None):
 
 def suite_counts(out_root, suite):
     """{"kept": questions measured, "dropped": {reason: count}} from the cohort's suite file, None before it exists."""
-    path = suite_path(out_root, suite)
+    return _read_counts(suite_path(out_root, suite))
+
+
+def _read_counts(path):
     try:
         stamp = (str(path), path.stat().st_mtime_ns)
     except OSError:
@@ -254,6 +306,14 @@ def result_path(out_root, task):
         f"{task['snapshot_sha256'][:16]}__{task['suite']}__{task['bench_spec_hash'][:12]}.json")
 
 
+def old_results(out_root, suite):
+    """Number of results of a chat cohort measured with the bare text (v1): kept on disk, read by no table."""
+    if chat_format(Path(out_root).name) is None:
+        return 0
+    spec = sha256_json(bench_spec("", suite))[:12]
+    return len(list((Path(out_root) / "bench" / "results").glob(f"*__{suite}__{spec}.json")))
+
+
 def _attach(backend, records):
     """Make the suite questions known to the backend; returns an undo function."""
     if hasattr(backend, "records"):
@@ -272,7 +332,8 @@ def _attach(backend, records):
 
 
 def suite_path(out_root, suite):
-    return Path(out_root) / "bench" / "suites" / f"{suite}.json"
+    version = ".v2" if chat_format(Path(out_root).name) else ""
+    return Path(out_root) / "bench" / "suites" / f"{suite}{version}.json"
 
 
 def ensure_suite(task, ctx):
@@ -287,10 +348,16 @@ def ensure_suite(task, ctx):
         if task.get("fake"):
             suite = fake_suite(task["suite"], ctx.data)
         else:
-            questions = set()
+            questions, cohort = set(), task["cohort_id"]
+            render = None if chat_format(cohort) is None else chat_renderer(cohort, ctx.backend.tokenizer)
             for b in task["bundles"]:
-                questions.update(str(r.get("question", "")) for r in load_bundle(b)["records"].values())
-            suite = build_suite(task["suite"], verifier=ctx.backend.verifier, bundle_questions=questions)
+                loaded = load_bundle(b)
+                questions.update(str(r.get("question", "")) for r in loaded["records"].values())
+                if render is not None:
+                    check_training_format(render, SUITES[task["suite"]]["kind"], loaded)
+            spec = task["bench_spec"]
+            suite = build_suite(task["suite"], verifier=ctx.backend.verifier, bundle_questions=questions,
+                                render=render, spec=spec["spec"], prompt_format=spec.get("prompt_format"))
         if not path.exists():  # another node may have written it meanwhile; the first file stays
             atomic_write_json(path, suite)
         return True
@@ -312,6 +379,9 @@ def execute_bench(task, ctx):
         # every question was removed (training bundle overlap or gold self-check): nothing to measure and no
         # result file; the planner reads the suite file and reports the item as not applicable
         return {"status": "not_applicable", "suite": task["suite"], "dropped": suite["dropped"]}
+    wanted = task.get("bench_spec") or {}
+    if not suite.get("fake") and suite.get("prompt_format") != wanted.get("prompt_format"):
+        raise ValueError("benchmark suite file was built with another prompt format than the task asks for")
     if sha256_json(ids) != suite["question_ids_hash"] or suite["responses"] != task["responses"]:
         raise ValueError("benchmark suite file is inconsistent with its question list or the task")
     state = snapshots.load_engine_state(task["snapshot_path"], task["snapshot_sha256"])
@@ -345,7 +415,8 @@ def execute_bench(task, ctx):
         raise ValueError("benchmark evaluation returned a different question set")
     correct = dict(values) if source == "integer_counts" else integer_counts(values, n)
     record = {"run_id": task["run_id"], "checkpoint_hash": task["snapshot_sha256"],
-              "completed_update": task["completed_update"], "suite": task["suite"], "bench_spec": BENCH_SPEC,
+              "completed_update": task["completed_update"], "suite": task["suite"], "bench_spec": wanted.get("spec", BENCH_SPEC),
+              **({"prompt_format": wanted["prompt_format"]} if wanted.get("prompt_format") else {}),
               "bench_spec_hash": task["bench_spec_hash"], "source": suite["source"], "n_questions": len(correct),
               "question_ids_hash": suite["question_ids_hash"], "dropped": suite["dropped"],
               "responses_per_question": n, "reward_fraction": sum(correct.values()) / (len(correct) * n),

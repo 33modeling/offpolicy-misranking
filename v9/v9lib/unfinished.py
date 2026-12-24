@@ -180,6 +180,9 @@ def describe(i, out):
         out(f"failures: count {f.get('count', 0)} under code {f.get('code', 'unrecorded')}, earlier "
             f"{f.get('history_count', 0)}, automatic restarts {len(f.get('auto_retries', []))}"
             f"+{len(f.get('earlier_auto_retries', []))}")
+        for code, v in sorted((f.get("by_code") or {}).items()):
+            if code != f.get("code") and (v.get("count") or v.get("auto_retries")):
+                out(f"  under code {code}: count {v.get('count', 0)}, automatic restarts {len(v.get('auto_retries', []))}")
         for e in (f.get("errors") or [])[-3:]:
             out(_clip(f"  {e.get('at')} {e.get('host')}: {e.get('error')}"))
     files = _files(env.v9_root() / ".state" / "progress" / tid)

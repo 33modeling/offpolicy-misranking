@@ -812,6 +812,11 @@ def suite_count_lines(out, cohorts):
     lines = []
     for cohort in cohorts:
         for suite in out.get(cohort, {}):
+            old = bench.old_results(v9c(cohort), suite)
+            if old:
+                out[cohort][suite]["old_format_results_not_used"] = old
+                lines.append(f"% {cohort} {suite}: {old} earlier result(s) measured without the chat format of training "
+                             f"({bench.BENCH_SPEC}) are kept on disk and not in this table")
             try:
                 counts = bench.suite_counts(v9c(cohort), suite)
             except Exception:  # noqa: BLE001

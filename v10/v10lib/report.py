@@ -336,17 +336,24 @@ def e1_section(L, res, items):
             L.append("  open: " + " | ".join(why)[:600])
         done = [i for i in its if i["state"] == "done"]
         L.append(f"  states scored: {len(done)} of {len([i for i in its if i.get('update') is not None])}")
+        own_line = len(L)
         try:
             s = st.Setting(cohort)
         except Exception:  # noqa: BLE001
             continue
         rec = res.setdefault("e1", {}).setdefault(cohort, {})
-        chosen, pairs = [], []
+        chosen, pairs, own_checks = [], [], 0
         for seed in s.seeds:
             fw = {i["update"]: st.score_summary(s, seed, "alignment", i["update"]) for i in done
                   if i.get("seed") == seed and i.get("which") == "alignment"}
             rv = {i["update"]: st.score_summary(s, seed, "cached", i["update"]) for i in done
                   if i.get("seed") == seed and i.get("which") == "cached"}
+            if cohort not in env.BANK_COHORTS:      # checks the Alignment run recorded while it was trained
+                traj = safe(lambda: st.saved_runs(s, seed)[0], None)
+                own = safe(lambda: st.recorded_checks(*traj), {}) if traj else {}
+                own_checks += len(own)
+                for u, row in own.items():
+                    fw.setdefault(u, {"check": row, "source": {"kind": "alignment_run", "run_id": traj[1]}})
             old = {}
             brows = {}
             if cohort in env.BANK_COHORTS:
@@ -385,6 +392,8 @@ def e1_section(L, res, items):
                 at, _ = rule_mod.replay(ds, direction=+1)
                 L.append(f"  seed {seed} reverse probe: D " + " ".join(f"{u}:{d:+.2e}" for u, d in ds)
                          + f"; mirrored rule fires at: {at}")
+        if own_checks:
+            L.insert(own_line, f"  checks recorded by the Alignment runs themselves: {own_checks}")
         if pairs:
             rec["agreement"] = agreement(pairs)
             a = rec["agreement"]
@@ -516,6 +525,13 @@ def write_report():
             L.append(f"  {NAMES.get(cohort, cohort):<18} {fmt_pair(p)}")
             res.setdefault(stage, {}).setdefault(cohort, {})["minus_seq"] = p
     safe(lambda: e6_section(L, res), lambda exc: L.append(f"E6 not written: {type(exc).__name__}: {exc}"))
+    older = safe(st.older_rule_results, [])
+    if older:
+        res["older_rule_results"] = [dict(zip(("cohort", "kind", "name", "rule_sha256", "status"), r)) for r in older]
+        L += ["", "=" * 100, "Results of an older rule file (kept on disk; in no table, gate or count above)", "=" * 100,
+              f"The current rule file is {sha}. These were made with another definition; the current rule has its own "
+              "run or scoring pass."]
+        L += [f"  {cohort} {kind} {name}: rule {recorded}, {status}" for cohort, kind, name, recorded, status in older]
     L += ["", "=" * 100, "E7  Cost", "=" * 100,
           "GPU-hours after the shared 25-update prefix, from each run's own ledger (scoring passes, training, cache "
           "rebuild); the per-arm lines are in the E2-E5 sections above. The half-split adds no backward pass; its "

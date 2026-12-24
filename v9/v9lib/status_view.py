@@ -801,6 +801,12 @@ def render(plan, task_id, out=print, gpus=None, full=False):
         counted[s] = (total, shown)
     col = (by_stage.get("collect") or [None])[0]
     if col is not None:
+        try:
+            from v10lib.stages import older_rule_lines
+            for text in older_rule_lines():
+                wrap(f"V10 {text}", "   ", "       ", lambda t: out(paint(t, "warn")))
+        except Exception as exc:  # noqa: BLE001 - a display line only
+            out(f"   V10 results of older rule files not listed: {type(exc).__name__}: {exc}")
         wrap(f"result files · {col['state']} · {col['reason'] or ''} · {env.v9_root() / 'paper'}", "   ", "       ", out)
 
     # 3. every task that is not finished, by what happens next
