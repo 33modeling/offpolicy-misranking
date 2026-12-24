@@ -10,6 +10,36 @@ The [complete experiment record (Korean)](docs/EXPERIMENTS_COMPLETE_GUIDE_KO.md)
 describes every experiment family, comparison, processing stage, completion
 criterion and result interpretation, including the MBPP off-policy follow-up.
 
+<!-- code-structure:begin -->
+## Code structure
+
+![offpolicy-misranking · Code structure](./docs/code-structure.svg)
+
+[Full-size SVG](./docs/code-structure.svg) · [Source tree `d4e01c4cbe`](https://github.com/33modeling/offpolicy-misranking/tree/d4e01c4cbe2da21adf393159259f09cf6c43276a)
+
+<details>
+<summary>Source paths and references</summary>
+
+- [`./`](https://github.com/33modeling/offpolicy-misranking/tree/d4e01c4cbe2da21adf393159259f09cf6c43276a)
+  - contains → [`v10/`](https://github.com/33modeling/offpolicy-misranking/tree/d4e01c4cbe2da21adf393159259f09cf6c43276a/v10)
+  - contains → [`srgc_research/`](https://github.com/33modeling/offpolicy-misranking/tree/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_research)
+  - contains → [`scripts/`](https://github.com/33modeling/offpolicy-misranking/tree/d4e01c4cbe2da21adf393159259f09cf6c43276a/scripts)
+- [`v10/v10lib/engine.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/v10/v10lib/engine.py)
+  - [L30](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/v10/v10lib/engine.py#L30) imports → [`v10/v10lib/rule.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/v10/v10lib/rule.py)
+- [`v10/v10lib/tasks.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/v10/v10lib/tasks.py)
+  - [L5](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/v10/v10lib/tasks.py#L5) imports → [`v10/v10lib/rule.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/v10/v10lib/rule.py)
+- [`srgc_research/cli.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_research/cli.py)
+  - [L11](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_research/cli.py#L11) imports → [`srgc_rebuttal/runtime.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_rebuttal/runtime.py)
+  - [L13](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_research/cli.py#L13) imports → [`srgc_research/design.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_research/design.py)
+  - [L14](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_research/cli.py#L14) imports → [`srgc_research/storage.py`](https://github.com/33modeling/offpolicy-misranking/blob/d4e01c4cbe2da21adf393159259f09cf6c43276a/srgc_research/storage.py)
+
+[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [AGENTS.md](./AGENTS.md)
+
+The map shows selected references at this revision. Follow the linked lines for execution order and branches.
+
+</details>
+<!-- code-structure:end -->
+
 ## SR-GC Rebuttal Experiments
 
 Start with the [experiment command index](docs/REBUTTAL_COMMANDS_KO.md),
