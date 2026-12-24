@@ -10936,5 +10936,271 @@
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/26e4686"
       }
     ]
+  },
+  {
+    "id": "V9-007",
+    "title": "Qwen·Llama 공개 벤치마크를 학습 때와 다른 입력 형식으로 평가함",
+    "area": "V9 X12·X25 평가",
+    "severity": "high",
+    "first_reported": "2026-12-25",
+    "introduction_commit": null,
+    "cause": "벤치마크 문항에 과제 문장만 넣고, Qwen·Llama 학습 입력에 쓰는 chat template을 적용하지 않았다.",
+    "impact": "Qwen·Llama의 AIME 2024·2025, AMC23, HumanEval, X25 점수가 학습한 입력 형식의 점수가 아니다. OLMo는 맨 문장으로 학습해 영향이 없다.",
+    "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "reported",
+        "status": "open",
+        "text": "Qwen·Llama 공개 벤치마크를 학습 때와 다른 입력 형식으로 평가함",
+        "evidence_kind": "code_review",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      },
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "Qwen·Llama만 새 판(x12-public-bench-v2)으로 다시 평가한다. 옛 결과는 남기고 표에는 넣지 않는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ]
+  },
+  {
+    "id": "V9-008",
+    "title": "프롬프트가 시킨 형식의 맞는 코드가 0점을 받음",
+    "area": "MBPP 채점기",
+    "severity": "high",
+    "first_reported": "2026-12-25",
+    "introduction_commit": null,
+    "cause": "프롬프트는 ``` 다음 줄에 python을 쓰라고 하는데 채점기 v3은 python이 ```와 같은 줄에 있을 때만 떼어 낸다. python 줄이 코드로 실행되어 NameError가 난다.",
+    "impact": "v3을 쓰는 MBPP 학습 보상·평가·HumanEval. 바뀌는 답의 수는 클러스터에 저장된 응답으로만 셀 수 있다. 학습 rollout과 평가는 글을 저장하지 않아 셀 수 없다.",
+    "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "reported",
+        "status": "open",
+        "text": "프롬프트가 시킨 형식의 맞는 코드가 0점을 받음",
+        "evidence_kind": "code_review",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      },
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "채점기 v4를 따로 추가했다. 기본은 v3 그대로다. collect가 저장된 초기 응답을 v4로 다시 채점해 바뀌는 수를 별도 파일에 쓴다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ]
+  },
+  {
+    "id": "V9-009",
+    "title": "0번이 아닌 rank의 파이썬 오류가 실패로 세어지지 않음",
+    "area": "V9 실패 처리",
+    "severity": "high",
+    "first_reported": "2026-12-25",
+    "introduction_commit": null,
+    "cause": "torchrun이 나머지 rank를 멈추면 rank 0이 75를 남기는데, 작업자는 신호로 죽은 rank만 실패로 가려냈다.",
+    "impact": "같은 오류가 나는 작업이 STOPPED 없이 계속 다시 시작되고 화면에 오류가 나오지 않을 수 있다.",
+    "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "reported",
+        "status": "open",
+        "text": "0번이 아닌 rank의 파이썬 오류가 실패로 세어지지 않음",
+        "evidence_kind": "code_review",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      },
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "torchrun 요약의 rank별 종료 코드를 읽어 실패로 세고 그 rank의 오류를 기록한다. 바깥에서 온 중단은 그대로 이어하기다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ]
+  },
+  {
+    "id": "V9-010",
+    "title": "다른 노드가 작업 사이에 있을 때 기다리던 노드가 끝나거나 재시작 횟수를 씀",
+    "area": "V9 작업 배정",
+    "severity": "high",
+    "first_reported": "2026-12-25",
+    "introduction_commit": null,
+    "cause": "일하는 노드를 셀 때 working 상태만 세고 다음 작업을 고르는 choosing 상태는 세지 않았다.",
+    "impact": "곧 열릴 작업이 있는데 노드가 종료되어 GPU 4장이 놀 수 있다.",
+    "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "reported",
+        "status": "open",
+        "text": "다른 노드가 작업 사이에 있을 때 기다리던 노드가 끝나거나 재시작 횟수를 씀",
+        "evidence_kind": "code_review",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      },
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "choosing도 일하는 것으로 센다. 기다렸다가 다시 고르는 노드는 빼서 노는 노드끼리 서로 기다리지 않는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ]
+  },
+  {
+    "id": "V9-011",
+    "title": "커밋이 다른 두 노드가 서로의 실패 횟수를 지움",
+    "area": "V9 실패 처리",
+    "severity": "high",
+    "first_reported": "2026-12-25",
+    "introduction_commit": null,
+    "cause": "실패 기록에 커밋 하나의 횟수만 있어, 다른 커밋의 노드가 0부터 다시 쓰면 앞 커밋의 횟수가 사라졌다.",
+    "impact": "항상 실패하는 작업이 한도에 닿지 않아 GPU 시간을 계속 쓸 수 있다.",
+    "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "reported",
+        "status": "open",
+        "text": "커밋이 다른 두 노드가 서로의 실패 횟수를 지움",
+        "evidence_kind": "code_review",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      },
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "횟수를 커밋별로 저장한다. 옛 기록 파일과 옛 코드 노드가 쓴 파일도 읽는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ]
+  },
+  {
+    "id": "V10-001",
+    "title": "옛 규칙 파일로 만든 V10 결과가 현재 규칙의 결과로 쓰일 수 있음",
+    "area": "V10 E1~E5",
+    "severity": "high",
+    "first_reported": "2026-12-25",
+    "introduction_commit": null,
+    "cause": "method_hash가 v10 블록을 읽지 않아 run_id가 같고, E1은 summary.json이 있기만 하면 완료로 봤다. 규칙 파일은 12-22에 한 번 바뀌었다.",
+    "impact": "12-22 02:11~12:07 코드로 끝난 결과가 있으면 옛 정의의 D가 E1 표와 E4 관문, E2 표에 들어간다. 실제로 있는지는 클러스터의 rule_sha256으로만 알 수 있다.",
+    "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "reported",
+        "status": "open",
+        "text": "옛 규칙 파일로 만든 V10 결과가 현재 규칙의 결과로 쓰일 수 있음",
+        "evidence_kind": "code_review",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      },
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "기록된 rule_sha256이 다르면 옛 결과로 표시하고 표·관문에서 뺀다. 지우지 않는다. 현재 규칙의 결과는 새 이름으로 만들고, 지금 규칙으로 도는 run의 이름은 그대로다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ]
+  },
+  {
+    "id": "V10-002",
+    "title": "Alignment 실행이 기록하지 못한 E1 측정이 빠져도 표시되지 않음",
+    "area": "V10 E1",
+    "severity": "high",
+    "first_reported": "2026-12-25",
+    "introduction_commit": null,
+    "cause": "검사 파일이 있기만 하면 모든 update가 기록됐다고 봤고, 보고서는 실행이 남긴 검사값을 읽지 않았다.",
+    "impact": "V10 전에 시작해 이어 돌린 Llama Alignment 실행의 앞쪽 update가 측정되지 않는다. 기록된 값도 v10_checks.csv에 없었다.",
+    "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "reported",
+        "status": "open",
+        "text": "Alignment 실행이 기록하지 못한 E1 측정이 빠져도 표시되지 않음",
+        "evidence_kind": "code_review",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      },
+      {
+        "at": "2026-12-25",
+        "actor": "Claude",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "빠진 update만 채점 작업으로 만들고, 보고서가 실행이 남긴 값도 읽는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+      }
+    ]
   }
 ]

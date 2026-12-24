@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-12-24T02:43:31+09:00",
+  "recorded_at": "2026-12-25T01:56:17+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
-    "source_commit": "26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
-    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
-    "all_available_commits": 1553,
-    "fix_commit_records": 160,
+    "source_commit": "0f31a636a284b53ac48496e6869cf0c466aec9cc",
+    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a636a284b53ac48496e6869cf0c466aec9cc",
+    "all_available_commits": 1556,
+    "fix_commit_records": 161,
     "gemma_named_commits": 52,
     "first_commit": "510ceca0aa2f840ae78a401d3328efa7c82af2c2",
     "first_commit_at": "2026-08-07T05:56:48+09:00",
@@ -15,15 +15,69 @@
     "first_gemma_at": "2026-10-10T19:42:52+09:00",
     "command": "git log --all --reverse --topo-order",
     "branch_snapshot": [
-      "refs/heads/master:26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
-      "refs/ledger/1:9b4804084cde6639035980009f63c0ec2eb121f2",
-      "refs/ledger/2:985e95e92ad644edc967db41bf2b48c7bd9a91fd",
-      "refs/ledger/3:0a43515950c1c9880a83ebfee73f1fb4189cbe49",
-      "refs/ledger/4:37233b03c0c39460ac4d5984622a1b0dde3686f5",
-      "refs/ledger/5:6b614f15352a4ad007668cb26738f4e8c59b13dd",
-      "refs/ledger/6:a318f1a72ecc25c2828a68e6e38443a47e463565",
-      "refs/ledger/7:3847d5222534256004916acbf4e6a3c25d0e3252",
-      "refs/remotes/origin/HEAD:26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
+      "refs/archive/board-precommit-a318f1a:a318f1a72ecc25c2828a68e6e38443a47e463565",
+      "refs/archive/board-stash-985e95e:985e95e92ad644edc967db41bf2b48c7bd9a91fd",
+      "refs/archive/board-stash-index-9b48040:9b4804084cde6639035980009f63c0ec2eb121f2",
+      "refs/archive/paper-board-0a43515950c1:0a43515950c1c9880a83ebfee73f1fb4189cbe49",
+      "refs/archive/paper-board-37233b03c0c3:37233b03c0c39460ac4d5984622a1b0dde3686f5",
+      "refs/archive/paper-board-6b614f15352a:6b614f15352a4ad007668cb26738f4e8c59b13dd",
+      "refs/archive/research-evidence-3847d52:3847d5222534256004916acbf4e6a3c25d0e3252",
+      "refs/heads/audit/codecheck-20260820:5dd447990296042e334679c85e7672477cd7c5d3",
+      "refs/heads/audit/p1-integrity:5dfda89ec3be2cc4d60f8f0371eeaf00790f6644",
+      "refs/heads/bugboard:aa2c212cd3393b5fe99098ab4458e2e3c37111cf",
+      "refs/heads/bugboard-audit:61a7b68fc2c31bb5b09772852abc860f5ec168e2",
+      "refs/heads/bugboard-status2:612312f955ddd7cefe220e90a85696139108c8a5",
+      "refs/heads/bugboard-status3:d8d4b024a693301ed78d924375b68fdd81d7dd35",
+      "refs/heads/bugboard-status4:c188006868a335ed7d46599445f0eb151a2a677a",
+      "refs/heads/bugboard-status5:ef03f0a52aac9d4516866737e07a2c2e4c01d631",
+      "refs/heads/bugboard-status6:f69dd649ac9ab483e43883c9a484d277b7f897a6",
+      "refs/heads/bugboard-status7:ef0cac0c64c2a4e97324634e523472b107c77bec",
+      "refs/heads/bugboard-status8:f766389400d6f831bf6761768c61c495da08d3b5",
+      "refs/heads/bugboard2:b7432d1cbb1f6cdd2cd044f23cd8ffaf25a57560",
+      "refs/heads/bugboard3:b101cd9069dcc6ce920f42a1242174b83b9e6010",
+      "refs/heads/docs/mbpp-budget-incident-20260919:fa1c6897b2b26ef002dd165c94f58702b1f9e1ed",
+      "refs/heads/docs/mbpp-verify-20260921:1045bc6b37ee4d9dc2759bc528796dec58a9afad",
+      "refs/heads/experiments/srgc-cost-replication:937b9490170b71c2d8931d68d9b934d120cd8da3",
+      "refs/heads/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
+      "refs/heads/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
+      "refs/heads/hang-fix-20261108:f1bb211e57dd6ba9f0972a96107d4d180e6934e4",
+      "refs/heads/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
+      "refs/heads/master:53920f9defe7c30051e2e61cd27f6e80052203e0",
+      "refs/heads/status-fix-1113:a39dc1174b345ee4434fda59f4331199caf62fe2",
+      "refs/heads/v8-coord-fixes-20261108:377c256e55f80c64b484d82ef812064ed9e7c8a3",
+      "refs/heads/v8-modes:6821c9c09292662008eb4f933c74bae7490358ed",
+      "refs/heads/v8-nodes:3adf26925b2b1c1bf572cf0e68f75b26bbae3ddc",
+      "refs/heads/v8-perm:0719ee96d5a109e131c2626943d474a6b2e7a0b7",
+      "refs/heads/v8-runtime-fixes-20261108:19a0161b14877e204aae01f8513c551e60b52d44",
+      "refs/heads/v8-science-fixes-20261108:f13cd3d1392440d58e96e4f77b4147ad0aa62205",
+      "refs/heads/v8-statefix:a085f266bf68849d1e24b0b96048680e77ef6563",
+      "refs/heads/v8-status:a3675bbd4b6f678b3ef8fbacde56aaf072d0aafa",
+      "refs/heads/v8-status-bottom:94a76aa9483e323066159197d040bb6b0d5b257e",
+      "refs/heads/v8-status-clean:2f6994f544c150e58e2e3d7f43e6e67c16ae442e",
+      "refs/heads/v8-status-cohorts:8635a5dab4b6a77620a2628799718781317d4687",
+      "refs/heads/v8-status-counts:212a09963ac6d926b9fb20d95c6f19d28d5c87f7",
+      "refs/heads/v8-status-exteval:42dc3c3f32ef4fe150e6dfdd464ce89afb6dee43",
+      "refs/heads/v8-status-grid:e902db8a5e5a317c9aa5c26fdd9294f3a1f50c03",
+      "refs/heads/v8-status-layout:616a1e3a5ba03620144c98f7370165e0107c4a63",
+      "refs/heads/v8-status-lease:f418288156a4633f243691417f1e453be9bf8c0c",
+      "refs/heads/v8-status-live:a870f596b03848fadfe79764978b08006316c9e2",
+      "refs/heads/v8-status-node-view:21b58c03963e32a327ade081419acb508d0fcf5a",
+      "refs/heads/v8-status-nodes2:1e47050b470a5eef8a9ca86fac577e06d3bb5abc",
+      "refs/heads/v8-status-order:74c5a3f2ecda5fcb995258ec51e90dfed0a3ba2f",
+      "refs/heads/v8-status-planned:f69c67227ccdab354ad1e61fe148d77a56bce10e",
+      "refs/heads/v8-status-progress:7fa90b7f51fc50939a8cc53b9c115abe22bda381",
+      "refs/heads/v8-status-robust:0648f8a767acdbc8eddf152de22b54195c50814f",
+      "refs/heads/v8-status-robust2:719b086cd633c1e509c7406d548a2a7216638777",
+      "refs/heads/v8-status-sort:9ddc003b613459a8c0df462513743dd2400212d7",
+      "refs/heads/v8-status-srgc:d8aa1ed1b99e16dbfb099d49a8f29c4b4add82ac",
+      "refs/heads/v8-status-why:8a1e2b0d5d60a9ff92946730fbea53f62367dd52",
+      "refs/heads/v8-status2:21b071d2f2478b1f72a2c237368395cc2ebd179a",
+      "refs/heads/v8-status3:bebbd08eef8377eb1fe9723c087031c0e5612ed8",
+      "refs/heads/v8-statusword:3a80d1cfd07a322441f140079b6611c594863c50",
+      "refs/heads/v8fix-entry-1118:6042524f453749801864cb0bfa6b738c26a825d5",
+      "refs/heads/v8fix-merge-1118:9327865e9fe78f946e4f7138879ec103c66e7dc7",
+      "refs/heads/v8fix-nodes-1118:54984e9e122292d8a2a225731539672765f0a29b",
+      "refs/heads/v8fix-sup-1118:b715987ab3333d94512845b9957d9a7424eecf5d",
       "refs/remotes/origin/audit/codecheck-20260820:5dd447990296042e334679c85e7672477cd7c5d3",
       "refs/remotes/origin/audit/p1-integrity:5dfda89ec3be2cc4d60f8f0371eeaf00790f6644",
       "refs/remotes/origin/docs/mbpp-budget-incident-20260919:fa1c6897b2b26ef002dd165c94f58702b1f9e1ed",
@@ -32,7 +86,7 @@
       "refs/remotes/origin/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
       "refs/remotes/origin/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/remotes/origin/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/remotes/origin/master:26e468666a9af74b02ade5cdc30f60fb5bf1df2d",
+      "refs/remotes/origin/master:a2d79dc2ac4cac825e5724914b2920953ef26056",
       "refs/remotes/origin/sync/2026-12-07-feat-pair-hash-txt:4a0260a0c1ffaaced5d1e82c75cd6bb01a7cafa3",
       "refs/remotes/origin/sync/2026-12-07-master:366860dbe4471e9484154ce4278a6f5412341db4",
       "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523"
@@ -10974,6 +11028,272 @@
           "text": "필요 없음으로 정해진 항목을 모든 개수에서 빼고 --full에 따로 적는다. 남은 작업이 모두 워커가 만들 수 없는 것을 기다리면 시작 명령 대신 시작할 일이 없다고 표시한다. 새 시험 2개는 이전 코드에서 실패하고 수정 코드에서 통과했다. 가짜 데이터 시험이며 클러스터의 실제 화면은 확인하지 못했다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/offpolicy-misranking/commit/26e4686"
+        }
+      ]
+    },
+    {
+      "id": "V9-007",
+      "title": "Qwen·Llama 공개 벤치마크를 학습 때와 다른 입력 형식으로 평가함",
+      "area": "V9 X12·X25 평가",
+      "severity": "high",
+      "first_reported": "2026-12-25",
+      "introduction_commit": null,
+      "cause": "벤치마크 문항에 과제 문장만 넣고, Qwen·Llama 학습 입력에 쓰는 chat template을 적용하지 않았다.",
+      "impact": "Qwen·Llama의 AIME 2024·2025, AMC23, HumanEval, X25 점수가 학습한 입력 형식의 점수가 아니다. OLMo는 맨 문장으로 학습해 영향이 없다.",
+      "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "Qwen·Llama 공개 벤치마크를 학습 때와 다른 입력 형식으로 평가함",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        },
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "Qwen·Llama만 새 판(x12-public-bench-v2)으로 다시 평가한다. 옛 결과는 남기고 표에는 넣지 않는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ]
+    },
+    {
+      "id": "V9-008",
+      "title": "프롬프트가 시킨 형식의 맞는 코드가 0점을 받음",
+      "area": "MBPP 채점기",
+      "severity": "high",
+      "first_reported": "2026-12-25",
+      "introduction_commit": null,
+      "cause": "프롬프트는 ``` 다음 줄에 python을 쓰라고 하는데 채점기 v3은 python이 ```와 같은 줄에 있을 때만 떼어 낸다. python 줄이 코드로 실행되어 NameError가 난다.",
+      "impact": "v3을 쓰는 MBPP 학습 보상·평가·HumanEval. 바뀌는 답의 수는 클러스터에 저장된 응답으로만 셀 수 있다. 학습 rollout과 평가는 글을 저장하지 않아 셀 수 없다.",
+      "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "프롬프트가 시킨 형식의 맞는 코드가 0점을 받음",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        },
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "채점기 v4를 따로 추가했다. 기본은 v3 그대로다. collect가 저장된 초기 응답을 v4로 다시 채점해 바뀌는 수를 별도 파일에 쓴다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ]
+    },
+    {
+      "id": "V9-009",
+      "title": "0번이 아닌 rank의 파이썬 오류가 실패로 세어지지 않음",
+      "area": "V9 실패 처리",
+      "severity": "high",
+      "first_reported": "2026-12-25",
+      "introduction_commit": null,
+      "cause": "torchrun이 나머지 rank를 멈추면 rank 0이 75를 남기는데, 작업자는 신호로 죽은 rank만 실패로 가려냈다.",
+      "impact": "같은 오류가 나는 작업이 STOPPED 없이 계속 다시 시작되고 화면에 오류가 나오지 않을 수 있다.",
+      "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "0번이 아닌 rank의 파이썬 오류가 실패로 세어지지 않음",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        },
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "torchrun 요약의 rank별 종료 코드를 읽어 실패로 세고 그 rank의 오류를 기록한다. 바깥에서 온 중단은 그대로 이어하기다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ]
+    },
+    {
+      "id": "V9-010",
+      "title": "다른 노드가 작업 사이에 있을 때 기다리던 노드가 끝나거나 재시작 횟수를 씀",
+      "area": "V9 작업 배정",
+      "severity": "high",
+      "first_reported": "2026-12-25",
+      "introduction_commit": null,
+      "cause": "일하는 노드를 셀 때 working 상태만 세고 다음 작업을 고르는 choosing 상태는 세지 않았다.",
+      "impact": "곧 열릴 작업이 있는데 노드가 종료되어 GPU 4장이 놀 수 있다.",
+      "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "다른 노드가 작업 사이에 있을 때 기다리던 노드가 끝나거나 재시작 횟수를 씀",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        },
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "choosing도 일하는 것으로 센다. 기다렸다가 다시 고르는 노드는 빼서 노는 노드끼리 서로 기다리지 않는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ]
+    },
+    {
+      "id": "V9-011",
+      "title": "커밋이 다른 두 노드가 서로의 실패 횟수를 지움",
+      "area": "V9 실패 처리",
+      "severity": "high",
+      "first_reported": "2026-12-25",
+      "introduction_commit": null,
+      "cause": "실패 기록에 커밋 하나의 횟수만 있어, 다른 커밋의 노드가 0부터 다시 쓰면 앞 커밋의 횟수가 사라졌다.",
+      "impact": "항상 실패하는 작업이 한도에 닿지 않아 GPU 시간을 계속 쓸 수 있다.",
+      "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "커밋이 다른 두 노드가 서로의 실패 횟수를 지움",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        },
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "횟수를 커밋별로 저장한다. 옛 기록 파일과 옛 코드 노드가 쓴 파일도 읽는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ]
+    },
+    {
+      "id": "V10-001",
+      "title": "옛 규칙 파일로 만든 V10 결과가 현재 규칙의 결과로 쓰일 수 있음",
+      "area": "V10 E1~E5",
+      "severity": "high",
+      "first_reported": "2026-12-25",
+      "introduction_commit": null,
+      "cause": "method_hash가 v10 블록을 읽지 않아 run_id가 같고, E1은 summary.json이 있기만 하면 완료로 봤다. 규칙 파일은 12-22에 한 번 바뀌었다.",
+      "impact": "12-22 02:11~12:07 코드로 끝난 결과가 있으면 옛 정의의 D가 E1 표와 E4 관문, E2 표에 들어간다. 실제로 있는지는 클러스터의 rule_sha256으로만 알 수 있다.",
+      "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "옛 규칙 파일로 만든 V10 결과가 현재 규칙의 결과로 쓰일 수 있음",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        },
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "기록된 rule_sha256이 다르면 옛 결과로 표시하고 표·관문에서 뺀다. 지우지 않는다. 현재 규칙의 결과는 새 이름으로 만들고, 지금 규칙으로 도는 run의 이름은 그대로다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ]
+    },
+    {
+      "id": "V10-002",
+      "title": "Alignment 실행이 기록하지 못한 E1 측정이 빠져도 표시되지 않음",
+      "area": "V10 E1",
+      "severity": "high",
+      "first_reported": "2026-12-25",
+      "introduction_commit": null,
+      "cause": "검사 파일이 있기만 하면 모든 update가 기록됐다고 봤고, 보고서는 실행이 남긴 검사값을 읽지 않았다.",
+      "impact": "V10 전에 시작해 이어 돌린 Llama Alignment 실행의 앞쪽 update가 측정되지 않는다. 기록된 값도 v10_checks.csv에 없었다.",
+      "attribution": "Claude 코드 점검에서 발견. 사용자가 12-25에 수정을 승인.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "Alignment 실행이 기록하지 못한 E1 측정이 빠져도 표시되지 않음",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        },
+        {
+          "at": "2026-12-25",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "빠진 update만 채점 작업으로 만들고, 보고서가 실행이 남긴 값도 읽는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
         }
       ]
     }

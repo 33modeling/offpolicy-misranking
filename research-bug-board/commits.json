@@ -16242,6 +16242,36 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "d4e01c4cbe2da21adf393159259f09cf6c43276a",
+      "at": "2026-12-24T02:43:47+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: STATUS-051, status asked for a start on a finished queue (26e4686)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/d4e01c4cbe2da21adf393159259f09cf6c43276a",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "a2d79dc2ac4cac825e5724914b2920953ef26056",
+      "at": "2026-12-25T01:28:22+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] docs: map offpolicy-misranking code structure in the README",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/a2d79dc2ac4cac825e5724914b2920953ef26056",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "0f31a636a284b53ac48496e6869cf0c466aec9cc",
+      "at": "2026-12-25T01:56:11+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Seven fixes: benchmark chat format, code verifier v4, V10 rule versions, E1 gaps, three queue faults",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a636a284b53ac48496e6869cf0c466aec9cc",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
