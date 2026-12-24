@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="label" width="1000" height="942" viewBox="0 0 1000 942" font-family="DejaVu Sans Mono, Noto Sans CJK KR, monospace"><title id="label">offpolicy-misranking · Maintenance review</title><rect width="100%" height="100%" rx="12" fill="#f4f8fa"/>
+<text x="28" y="40" fill="#152f45" font-size="23" font-weight="650">offpolicy-misranking</text>
+<text x="797" y="39" fill="#425e70" font-size="17" font-weight="450">Git / 13a3ba4e91</text>
+<path d="M28 60L972 60" stroke="#b8ccd5" stroke-width="1.8"/>
+<text x="28" y="94" fill="#05635d" font-size="16" font-weight="650">01</text>
+<text x="75" y="94" fill="#152f45" font-size="19" font-weight="650">Where data enters, changes and leaves</text>
+<rect x="28" y="111" width="226" height="96" rx="6" fill="#deeeef"/>
+<text x="40" y="136" fill="#05635d" font-size="15" font-weight="650">Input</text>
+<text x="40" y="164" fill="#152f45" font-size="17" font-weight="650">read_text</text>
+<text x="40" y="190" fill="#425e70" font-size="15" font-weight="450">engine.py · L42</text>
+<rect x="267" y="111" width="226" height="96" rx="6" fill="#e2ebf4"/>
+<text x="279" y="136" fill="#05635d" font-size="15" font-weight="650">Process</text>
+<text x="279" y="164" fill="#152f45" font-size="17" font-weight="650">json.loads</text>
+<text x="279" y="190" fill="#425e70" font-size="15" font-weight="450">engine.py · L44</text>
+<rect x="506" y="111" width="226" height="96" rx="6" fill="#deeeef"/>
+<text x="518" y="136" fill="#05635d" font-size="15" font-weight="650">Storage</text>
+<text x="518" y="164" fill="#152f45" font-size="17" font-weight="650">localStorage</text>
+<text x="518" y="190" fill="#425e70" font-size="15" font-weight="450">app.js · L113</text>
+<rect x="745" y="111" width="226" height="96" rx="6" fill="#e2ebf4"/>
+<text x="757" y="136" fill="#05635d" font-size="15" font-weight="650">Output</text>
+<text x="757" y="164" fill="#152f45" font-size="17" font-weight="650">print</text>
+<text x="757" y="190" fill="#425e70" font-size="15" font-weight="450">cli.py · L64</text>
+<text x="28" y="244" fill="#05635d" font-size="16" font-weight="650">02</text>
+<text x="75" y="244" fill="#152f45" font-size="19" font-weight="650">Selected source order   /   cli.py  ·  main</text>
+<path d="M164 267L164 465" stroke="#05635d" stroke-width="1.8"/>
+<text x="43" y="288" fill="#425e70" font-size="16" font-weight="450">L219</text>
+<path d="M165 282L244 282" stroke="#05635d" stroke-width="1.8"/>
+<path d="M244 282l-9 -5v10Z" fill="#05635d"/>
+<text x="186" y="277" fill="#05635d" font-size="12" font-weight="450">call</text>
+<text x="266" y="288" fill="#152f45" font-size="17" font-weight="650">ArgumentParser()</text>
+<text x="43" y="321" fill="#425e70" font-size="16" font-weight="450">L220</text>
+<path d="M165 315L244 315" stroke="#05635d" stroke-width="1.8"/>
+<path d="M244 315l-9 -5v10Z" fill="#05635d"/>
+<text x="186" y="310" fill="#05635d" font-size="12" font-weight="450">call</text>
+<text x="266" y="321" fill="#152f45" font-size="17" font-weight="650">add_argument()</text>
+<text x="43" y="354" fill="#425e70" font-size="16" font-weight="450">L224</text>
+<path d="M165 348L244 348" stroke="#05635d" stroke-width="1.8"/>
+<path d="M244 348l-9 -5v10Z" fill="#05635d"/>
+<text x="186" y="343" fill="#05635d" font-size="12" font-weight="450">call</text>
+<text x="266" y="354" fill="#152f45" font-size="17" font-weight="650">parse_args()</text>
+<text x="43" y="387" fill="#425e70" font-size="16" font-weight="450">L231</text>
+<path d="M165 381L244 381" stroke="#05635d" stroke-width="1.8"/>
+<path d="M244 381l-9 -5v10Z" fill="#05635d"/>
+<text x="186" y="376" fill="#05635d" font-size="12" font-weight="450">call</text>
+<text x="266" y="387" fill="#152f45" font-size="17" font-weight="650">loads()</text>
+<text x="43" y="420" fill="#425e70" font-size="16" font-weight="450">L231</text>
+<path d="M165 414L244 414" stroke="#05635d" stroke-width="1.8"/>
+<path d="M244 414l-9 -5v10Z" fill="#05635d"/>
+<text x="186" y="409" fill="#05635d" font-size="12" font-weight="450">call</text>
+<text x="266" y="420" fill="#152f45" font-size="17" font-weight="650">read_text()</text>
+<text x="43" y="453" fill="#425e70" font-size="16" font-weight="450">L232</text>
+<path d="M165 447L244 447" stroke="#05635d" stroke-width="1.8"/>
+<path d="M244 447l-9 -5v10Z" fill="#05635d"/>
+<text x="186" y="442" fill="#05635d" font-size="12" font-weight="450">call</text>
+<text x="266" y="453" fill="#152f45" font-size="17" font-weight="650">values()</text>
+<path d="M28 483L972 483" stroke="#b8ccd5" stroke-width="1.8"/>
+<text x="28" y="517" fill="#05635d" font-size="16" font-weight="650">03</text>
+<text x="75" y="517" fill="#152f45" font-size="19" font-weight="650">Changed file and direct dependents</text>
+<rect x="28" y="566" width="361" height="50" rx="6" fill="#152f45"/>
+<text x="42" y="597" fill="white" font-size="17" font-weight="650">srgc_rebuttal/plan.py</text>
+<path d="M389 591L414 591" stroke="#05635d" stroke-width="1.8"/>
+<path d="M414 591L414 555" stroke="#05635d" stroke-width="1.8"/>
+<path d="M414 555L535 555" stroke="#05635d" stroke-width="1.8"/>
+<path d="M535 555l-9 -5v10Z" fill="#05635d"/>
+<text x="552" y="560" fill="#152f45" font-size="16" font-weight="450">scripts/run_srgc_qwen35.py</text>
+<path d="M389 591L414 591" stroke="#05635d" stroke-width="1.8"/>
+<path d="M414 591L414 591" stroke="#05635d" stroke-width="1.8"/>
+<path d="M414 591L535 591" stroke="#05635d" stroke-width="1.8"/>
+<path d="M535 591l-9 -5v10Z" fill="#05635d"/>
+<text x="552" y="596" fill="#152f45" font-size="16" font-weight="450">scripts/run_srgc_rebuttal.py</text>
+<path d="M389 591L414 591" stroke="#05635d" stroke-width="1.8"/>
+<path d="M414 591L414 627" stroke="#05635d" stroke-width="1.8"/>
+<path d="M414 627L535 627" stroke="#05635d" stroke-width="1.8"/>
+<path d="M535 627l-9 -5v10Z" fill="#05635d"/>
+<text x="552" y="632" fill="#152f45" font-size="16" font-weight="450">scripts/srgc_extra_plan.py</text>
+<text x="428" y="544" fill="#05635d" font-size="14" font-weight="450">affects</text>
+<text x="28" y="688" fill="#05635d" font-size="16" font-weight="650">07</text>
+<text x="75" y="688" fill="#152f45" font-size="19" font-weight="650">Selected build and run declarations</text>
+<text x="52" y="719" fill="#425e70" font-size="16" font-weight="450">requirements-dev.txt · L1</text>
+<text x="575" y="719" fill="#05635d" font-size="16" font-weight="650">requirements-dev.txt</text>
+<text x="52" y="749" fill="#425e70" font-size="16" font-weight="450">requirements-gate.txt · L1</text>
+<text x="575" y="749" fill="#05635d" font-size="16" font-weight="650">requirements-gate.txt</text>
+<text x="52" y="779" fill="#425e70" font-size="16" font-weight="450">requirements-switch-plots.txt · L1</text>
+<text x="575" y="779" fill="#05635d" font-size="16" font-weight="650">requirements-switch-plots.txt</text>
+<path d="M28 817L972 817" stroke="#b8ccd5" stroke-width="1.8"/>
+<text x="32" y="849" fill="#425e70" font-size="16" font-weight="450">Test files</text>
+<text x="32" y="883" fill="#152f45" font-size="24" font-weight="650">560</text>
+<text x="270" y="849" fill="#425e70" font-size="16" font-weight="450">Cycles</text>
+<text x="270" y="883" fill="#a44019" font-size="24" font-weight="650">2</text>
+<text x="508" y="849" fill="#425e70" font-size="16" font-weight="450">Exact copies</text>
+<text x="508" y="883" fill="#152f45" font-size="24" font-weight="650">0</text>
+<text x="746" y="849" fill="#425e70" font-size="16" font-weight="450">Over 80 lines</text>
+<text x="746" y="883" fill="#a44019" font-size="24" font-weight="650">86</text>
+<text x="30" y="918" fill="#425e70" font-size="16" font-weight="450">Static sample · Branches, nesting and async execution can change call order.</text>
+</svg>

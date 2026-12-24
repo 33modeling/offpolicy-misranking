@@ -4,7 +4,7 @@
 <rect width="940" height="742" rx="12" fill="#f5f8fa"/>
 <path d="M24 69H916" stroke="#b8cbd4"/>
 <text x="25" y="42" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="23" font-weight="700" text-anchor="start" fill="#0f2e41">offpolicy-misranking</text>
-<text x="915" y="41" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="500" text-anchor="end" fill="#3c5869">Git  /  d4e01c4cbe</text>
+<text x="915" y="41" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="500" text-anchor="end" fill="#3c5869">Git  /  13a3ba4e91</text>
 <rect x="24" y="150" width="342" height="56" rx="7" fill="#0d5357" stroke="#0d5357"/>
 <text x="38" y="173" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">offpolicy-misranking</text>
 <text x="38" y="195" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">Repository root</text>
@@ -69,14 +69,14 @@
 <path d="M397 586H516" stroke="#386581" stroke-width="1.8"/><path d="M514 581l10 5-10 5Z" fill="#386581"/>
 <text x="457" y="577" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#386581">imports</text>
 <rect x="526" y="558" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="581" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">design.py</text>
-<text x="540" y="603" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">srgc_research/</text>
+<text x="540" y="581" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">srgc_extra_plan.py</text>
+<text x="540" y="603" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">scripts/</text>
 <text x="904" y="582" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">PY</text>
 <path d="M397 652H516" stroke="#386581" stroke-width="1.8"/><path d="M514 647l10 5-10 5Z" fill="#386581"/>
 <text x="457" y="643" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#386581">imports</text>
 <rect x="526" y="624" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="647" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">storage.py</text>
-<text x="540" y="669" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">srgc_research/</text>
+<text x="540" y="647" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">srgc_pair_inputs.py</text>
+<text x="540" y="669" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">scripts/</text>
 <text x="904" y="648" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">PY</text>
 <path d="M24 694H916" stroke="#b8cbd4"/>
 <text x="24" y="723" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#3e5968">Selected paths  ·  Each arrow names the relationship it shows.</text>
