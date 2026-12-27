@@ -175,6 +175,9 @@ def describe(i, out):
     elif kind in ("evaluate", "bench"):
         n, total = eval_resume.saved(root, task)
         out(f"saved questions: {n}" + (f" of {total}" if total else ""))
+    elif str(kind).startswith("v11_"):
+        from v11lib.measure import saved as measured
+        out("saved prompts: {} of {}".format(*measured(root, task)))
     f = failure_record(tid)
     if f:
         out(f"failures: count {f.get('count', 0)} under code {f.get('code', 'unrecorded')}, earlier "

@@ -126,6 +126,14 @@ def restarted(tasks):
                         f"{n}{share} questions saved; started {len(rows)} times in {hours:.0f} h, every start goes on "
                         f"from the saved questions"))
             continue
+        if str(task.get("kind")).startswith("v11_"):
+            from v11lib.measure import saved as measured
+            n, total = measured(env.v9_root() / i["cohort"], task)
+            if n:
+                out.append((task_name(i), last.get("host"), "continues",
+                            f"{n} of {total} prompts saved; started {len(rows)} times in {hours:.0f} h, every start goes on "
+                            f"from the saved prompts"))
+                continue
         if task.get("kind") == "train":   # a long training is started often because nodes stop: stuck only when
             # the last RESTART_NOTICE starts saved no update
             upd, moved = train_saved(env.v9_root() / i["cohort"], task, rows[-RESTART_NOTICE]["at"])
@@ -404,6 +412,20 @@ STAGE_TITLES = {
     "e3": "E3 V10 seq, fresh seeds 10-14",
     "e5": "E5 V10 seq with one cache rebuild",
     "e4": "E4 V10 two-way arm (gated)",
+    "f1": "F1 Fixed-50, Two-neg, T3 and N3 on the confirmation sets",
+    "f2": "F2 split and resolution of D (scoring only)",
+    "f3": "F3 one- and 25-update branches from saved states",
+    "f4": "F4 D and success rates after the switch (scoring only)",
+    "f5": "F5 return, cache refresh, other cached destination",
+    "f6": "F6 budget-aware rule",
+    "f7": "F7 equal GPU time, up to 400 updates",
+    "f8": "F8 25-update hold and rescoring interval",
+    "f9": "F9 start at the initial model, low-cost baselines",
+    "f10": "F10 external benchmarks for seq",
+    "f11": "F11 MATH-500 as the test set, new pool",
+    "f12": "F12 RLOO instead of GRPO",
+    "f13": "F13 changed prompt mix",
+    "f14": "F14 fresh seeds 15-19",
     "collect": "result files",
 }
 COHORT_NAMES = {"olmo_math": "OLMo MATH", "olmo_mbpp": "OLMo MBPP", "qwen_math": "Qwen MATH",

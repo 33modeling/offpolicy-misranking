@@ -1027,12 +1027,13 @@ def x25_items():
     return _bench_items("x25", lambda cohort: bench.X25_SUITES[bench.cohort_kind(cohort)], cohorts=env.X25_COHORTS)
 
 
-def _bench_items(stage, suites_for, cohorts=None):
+def _bench_items(stage, suites_for, cohorts=None, sources=None):
+    """`sources`: {stage: arms} whose update-275 states are measured (default env.X12_ARMS)."""
     from . import bench
     from .common import bundle
     from switching.common import sha256_json
     out = []
-    for src_stage, arms in env.X12_ARMS.items():
+    for src_stage, arms in (sources or env.X12_ARMS).items():
         try:
             items = PLANNERS[src_stage]()
         except Exception as exc:  # noqa: BLE001
@@ -1402,3 +1403,14 @@ def _v10(name):
 
 # switch-v10 (v10/v10lib/stages.py): e1 scoring on saved states, e2 seq, e3 fresh seeds, e5 seq_refresh, e4 seq2
 PLANNERS.update({name: _v10(name) for name in env.V10_STAGES})
+
+
+def _v11(name):
+    def planner():
+        from v11lib import stages as v11_stages
+        return v11_stages.PLANNERS[name]()
+    return planner
+
+
+# switch-v11 (v11/v11lib/stages.py): the experiments of the 2026-12-27 plan that no earlier stage holds
+PLANNERS.update({name: _v11(name) for name in env.V11_STAGES})

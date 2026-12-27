@@ -10,6 +10,9 @@ The [complete experiment record (Korean)](docs/EXPERIMENTS_COMPLETE_GUIDE_KO.md)
 describes every experiment family, comparison, processing stage, completion
 criterion and result interpretation, including the MBPP off-policy follow-up.
 
+The current prompt-selection experiments run in one queue, `bash scripts/run.sh`: [V10](v10/README.md) (the switch
+rule) and [V11](v11/README.md) (the experiments of the 2026-12-27 plan).
+
 <!-- code-structure:begin -->
 ## Code structure
 

@@ -98,9 +98,12 @@ REVISION_STAGES = ("x25", "x26", "x27", "x28")
 # switch-v10 (v10/README.md): the sequential switch rule. Planners, engine and report are in v10/v10lib; the stages
 # run in this queue right after x1 (x1 holds the baselines they are compared with), in this order.
 V10_DIR = REPO / "v10"
+V11_DIR = REPO / "v11"
 V10_STAGES = ("e1", "e2", "e3", "e5", "e4")
+# switch-v11 (v11/README.md): the experiments of the 2026-12-27 plan that no earlier stage holds, after every V9 and V10 stage.
+V11_STAGES = ("f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14")
 STAGES = ("freeze-tau", "x1", *V10_STAGES, "x2", "x5", "x3", "x4", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
-          "x17", "x21", "x19", "x20", *X23_X24_STAGES, *REVISION_STAGES, "collect")
+          "x17", "x21", "x19", "x20", *X23_X24_STAGES, *REVISION_STAGES, *V11_STAGES, "collect")
 
 
 def work():
@@ -140,7 +143,7 @@ def activate():
     """Make `switching` (V8 runner) and `srgc_rebuttal` (frozen trainer) importable."""
     root = code_root()
     os.environ.setdefault("V8_CODE_ROOT", str(root))
-    for p in (str(V10_DIR), str(V9_DIR), str(V8_RUNNER), str(root / "scripts"), str(root), str(root / "src")):
+    for p in (str(V11_DIR), str(V10_DIR), str(V9_DIR), str(V8_RUNNER), str(root / "scripts"), str(root), str(root / "src")):
         if p not in sys.path:
             sys.path.insert(0, p)
     return root

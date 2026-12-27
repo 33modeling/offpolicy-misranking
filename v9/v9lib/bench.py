@@ -61,6 +61,9 @@ SUITES = {
               "responses": 16},
     "humaneval": {"kind": "code", "repo": "openai/openai_humaneval", "revision": "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544",
                   "file": "openai_humaneval/test-00000-of-00001.parquet", "responses": 8},
+    # switch-v11 f10 only: the same questions and shown tests as humaneval, graded with the added tests as well
+    "humanevalplus": {"kind": "code", "repo": "evalplus/humanevalplus_release", "revision": "v0.1.10",
+                      "file": "HumanEvalPlus.jsonl.gz", "responses": 8},
     # X25 only (not in KIND_SUITES: the X12 task list and its result files stay as they were)
     "mathrest": {"kind": "math", "repo": "EleutherAI/hendrycks_math", "revision": "21a5633873b6a120296cce3e2df9d5550074f4a3",
                  "file": "<subject>/test-00000-of-00001.parquet", "question": "problem", "answer": "answer",
@@ -192,6 +195,11 @@ def suite_rows(suite):
             q = (f"Write a Python function for the task below.\n\n```python\n{r['prompt']}```\n\n"
                  f"Your code should satisfy these tests:\n{tests}\n\n"
                  "Return the complete function in a ```python code block.")
+            if suite == "humanevalplus":
+                if not r["plus_tests"]:
+                    dropped["no_added_tests"] = dropped.get("no_added_tests", 0) + 1
+                    continue
+                tests = "\n".join([tests, *r["plus_tests"]])
             out.append((k, q, tests, f"```python\n{r['prompt']}{r['canonical_solution']}\n```"))
     return out, dropped, {"repo": s["repo"], "revision": s["revision"], "file": s["file"], "n_source_rows": len(rows),
                           "source_sha256": manifest["source_sha256"], "jsonl_sha256": manifest["jsonl_sha256"]}

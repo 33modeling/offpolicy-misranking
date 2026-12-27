@@ -60,7 +60,7 @@ def main(args, task, seed_loc):
 
     def run():
         root = Path(args.root) / args.cohort
-        data = load_bundle(seed_loc["input_bundle"])
+        data = load_bundle(task.get("input_bundle") or seed_loc["input_bundle"])
         ctx, beta = build_ctx(root, task["training_seed"], seed_loc, data)
         if task.get("plan_overrides"):  # X15: same overrides as the real child (prompts per update, candidates)
             import dataclasses
@@ -88,6 +88,9 @@ def main(args, task, seed_loc):
         if task["kind"] == "v10_score":
             from v10lib.score import execute_score
             return execute_score(task, ctx)
+        if task["kind"].startswith("v11_"):
+            from v11lib.measure import execute
+            return execute(task, ctx)
         if task["kind"] == "evaluate":
             return runner.execute_eval(task, ctx)
         if task["kind"] == "measure":

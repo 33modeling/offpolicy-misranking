@@ -45,6 +45,20 @@
   "source_file": "openai_humaneval/test-00000-of-00001.parquet",
   "source_sha256": "2f2871a15fbc95b6c683043359f4ed8e144c5a1c4f24f25f66bc51f598dfcfb6"
  },
+ "humanevalplus": {
+  "columns": [
+   "canonical_solution",
+   "entry_point",
+   "plus_tests",
+   "prompt",
+   "task_id",
+   "test"
+  ],
+  "jsonl_sha256": "0c7bf3fe1732d59789536bb034006a29244cc8bac060e18428a6b57d9ffefdf7",
+  "rows": 164,
+  "source_file": "https://github.com/evalplus/humanevalplus_release/releases/download/v0.1.10/HumanEvalPlus.jsonl.gz",
+  "source_sha256": "272720b90ac375502c8ed23cd791c2a93dfb22a911641a494da74a426c09f101"
+ },
  "math500": {
   "columns": [
    "problem",

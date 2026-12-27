@@ -24,9 +24,16 @@ def wanted(task):
     whose Alignment baseline records the statistic."""
     if task.get("kind") not in KINDS:
         return False
+    if v11_block(task):
+        return True
     if task.get("kind") == "v10_score" or (task.get("method") or {}).get("v10"):
         return True
     return implicit(task)
+
+
+def v11_block(task):
+    """The switch-v11 part of a training or scoring task (v11/v11lib/engine.py), None for every other task."""
+    return (task.get("method") or {}).get("v11") or task.get("v11")
 
 
 def implicit(task):
@@ -42,6 +49,9 @@ def _engine_factory(cohort_root, task):
     import switching.engine as engine_mod
     base = getattr(engine_mod.make_engine_class, "_v10_base", engine_mod.make_engine_class)
     make = make_seq_engine_class(base, run_dir_for=lambda run_id: Path(cohort_root) / "runs" / run_id)
+    if v11_block(task):
+        from v11lib.engine import make_v11_engine_class
+        make = make_v11_engine_class(make)
 
     def factory(srgc):
         cls = make(srgc)

@@ -84,6 +84,14 @@ For an agent that watches `bash scripts/run.sh status` in this checkout and acts
   taken only when no other stage has a ready task; `--full` counts them among the `Random task(s)` that wait.
 - **Design and definitions**: `v10/README.md`.
 
+### 1.2 V11: the experiments of the 2026-12-27 plan (stages `f1` to `f14` of the same queue)
+
+- **Operation.** As for V10: no command, worker or screen of its own. The worker takes `f1` to `f14` after `x28`.
+- **What runs.** New arms next to `seq` (`T3`, `N3`, `B3`, `REV`, `REF`, ...), measurements on saved states (`f2`, `f4`), short branches (`f3`), equal
+  GPU time up to update 400 (`f7`), other baselines, test sets, optimizer and prompt mixes (`f8` to `f13`). Names, stage table and planned
+  GPU-hours: `v11/README.md`; read it before you report a V11 number.
+- `f14` (fresh seeds) stays closed until a human opens it in `v11/frozen/spec.json`.
+
 ## 2. Commands
 
 Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/group-volume}/<user>/offpolicy-misranking` (the default user is written in
@@ -98,7 +106,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
 | `bash scripts/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
 
-`bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `e1` ... `e5`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
+`bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `e1` ... `e5`, `f1` ... `f14`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
 lists the words.
 
 ## 3. The status screen
@@ -132,7 +140,7 @@ counts: one = one experiment run
 Read it from the bottom; the last two lines (the box) are the summary.
 
 - **Title**: repo, the git commit of this checkout, time in KST (Korea time). `--full` adds the `$WORK/v9` path.
-- **counts**: one count = one task of stages x1-x28 and e1-e5 (one training, evaluation or measurement run).
+- **counts**: one count = one task of stages x1-x28, e1-e5 and f1-f14 (one training, evaluation or measurement run).
 - **Box line 1.** `LEFT` = total - DONE. `RUNNING` = tasks a live worker holds now. `DONE` = finished. `FAILED` = tasks that failed at least once and
   are not finished: both those that restart by themselves and those that are stopped. `WAITING` = LEFT - RUNNING - FAILED: can start now, or blocked
   on an earlier step or on a V8 result. Always LEFT = RUNNING + FAILED + WAITING.
@@ -183,6 +191,7 @@ Read it from the bottom; the last two lines (the box) are the summary.
 | `.state/starts/<task id>.jsonl` | One line per start of a task (time, host). The source of `never finishes` and `continues`. |
 | `<cohort>/runs/<run id>/seq_checks.jsonl` | V10: one line per check of a `seq` run: `update`, `D`, `S`, `V`, `decision`. |
 | `<cohort>/v10/e1/s<seed>/<alignment or cached>-u<update>/summary.json` | V10: result of one `e1` scoring pass. A name ending in `-r<8 hex digits>` (also of a run) belongs to that rule file; the one without it was made with an older rule file, is kept and is in no table. |
+| `<cohort>/v11/<measurement>/...` | V11: `summary.json` of a finished measurement; `rows.jsonl` or `parts/` while it runs. |
 | `<cohort>/rescore/parent-checked-values-v4/`, `paper/code_rescore.txt` | Count of saved MBPP answers that code verifier v4 would score differently (`collect` writes it, at most 5 minutes per call). No reward or table uses v4. |
 | `frozen/tau.json`, `<cohort>/frozen/*.json`, `<cohort>/locator.json` | Frozen choices (write-once) and the copied V8 locator. |
 | `paper/` | Result tables written by `collect`. `$WORK/v9-export/` holds the export files. |
@@ -207,7 +216,7 @@ Never:
 - Run `bash scripts/run.sh retry-failed` on your own. It is for `STOPPED` tasks after a human fixed the cause.
 - Delete, move, rename or edit anything below `$WORK` (runs, checkpoints, evaluations, `.state/`, leases, `frozen/`, `locator.json`, `paper/`), or
   anything below `$WORK/v8`. Never create or edit a state, failure, done-time or evaluation file to make a task look done, failed or retried.
-- Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), `v10/frozen/rule.json`, or the code in `v9/`, `v10/`, `v8/`, `srgc_rebuttal/`,
+- Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), `v10/frozen/rule.json`, `v11/frozen/spec.json`, or the code in `v9/`, `v10/`, `v11/`, `v8/`, `srgc_rebuttal/`,
   `scripts/` to change an outcome or to get past an error. No commits, no branch switches, no `git pull` unless the human asked.
 - Kill a worker or a GPU process, or start anything on GPUs that another process holds.
 - Set `V9_AUTO_RETRIES`, `V9_WAIT_SECONDS`, `V9_ALLOW_FAKE`, `V9_ROOT` or `V8_ROOT` to get a different behaviour.
@@ -251,9 +260,9 @@ Your part is only to make sure a worker is running.
 | `ALL DONE` | Run `bash scripts/run.sh report` and report the file path it prints. |
 | The worker you started exits with code 1 | Read its last `[v9]` lines (`failures this run: [...]`) and report them. |
 
-### 6.1 V10 waiting reasons, and a queue where nothing can start
+### 6.1 V10 and V11 waiting reasons, and a queue where nothing can start
 
-`--full` prints these V10 reasons. None of them is a failure, and no restart changes them:
+`--full` prints these reasons. None of them is a failure, and no restart changes them:
 
 | Reason text | Meaning | Do |
 |---|---|---|
@@ -261,6 +270,8 @@ Your part is only to make sure a worker is running.
 | `waiting for the e1 reverse probe ...` (e4) | `e1` is not finished for this cohort | Nothing. |
 | `waiting for the prefix of this seed` (e3) | the shared start checkpoint is being trained | Nothing. |
 | `skipped so far: ...` (e1) | a saved run or state is not there yet | Nothing while other stages run. Still there at the end: report it. |
+| `not needed: ...` (f4, f5, f13, f14) | the condition of a V11 branch never occurred in this seed, or the stage is closed | Nothing. |
+| `the refresh threshold waits for ...`, `the budget waits for T19 ...`, `the cost ratio needs ...`, `...: tuning runs are not finished` (f5, f6, f7, f9, f12) | a value that is written once waits for the runs it is computed from | Nothing while those runs are in the queue. |
 | `Gemma plan not found: ...`, `Gemma plan rejected ...`, `Gemma runtime not runnable: ...` | the Gemma inputs are missing or do not fit this code | Report the exact text. Do not build, move or edit files; the other cohorts go on. |
 
 `no node is working · start: nothing can start now, N tasks wait (why: status --full)`: every task left waits for something no V9 worker makes
@@ -297,6 +308,7 @@ how the next case of this kind is caught on the first day.
 | long block inside one update: SR-cache rebuild (X16, V10 `seq_refresh`; Qwen about 4.5 h), On selection scoring (also V10 `seq`; Qwen about 1.4 h) | every finished prompt, about once an hour and at once on SIGTERM/SIGINT | `partial-updates/<run id>/rank<r>of<w>.jsonl` | nothing on a stop signal; up to one hour on a hard kill |
 | evaluation (the final evaluation of every run, X19 curves, X20 re-scoring) and benchmark (X12, X25) | every finished question, same rhythm | `evaluations/partial/<snapshot>__<spec>/`, `evaluations/partial/bench-<task id>/` | the same |
 | V10 `e1` scoring pass | nothing; the task takes minutes and starts again | - | the pass that was running |
+| V11 measurement of success rates (f4, f11) / of gradients (f2) | every finished chunk of 20 prompts / every finished prompt | `rows.jsonl` / `parts/` of the task | the chunk or prompt that was running |
 | measurement (X5, X17) | every finished chunk of 40 candidates | `rows.jsonl` of the task | the chunk that was running |
 
 How it looks in the worker log (`$WORK/v9/logs/worker-<host>-*.log`):
@@ -402,6 +414,9 @@ How (CPU only, a few minutes, starts nothing on GPUs, safe to repeat; never two 
    OLMo and Qwen are development settings; the confirmation is `E3` plus Llama and Gemma: name which one a number is. Training-batch reward and
    held-out reward are separate lines: never send one as the other. `E6` replays rules on stored values; send it only when asked, under the word
    `replayed offline`. `switch-v10 section not written` in the collect log: copy that line.
+5. V11: from the part `FILE paper/v11_report.txt`, the block `DECISION` first (verdict, A, B, missing cells), then the blocks whose stages have
+   finished. `verdict: withheld` means that a cell is missing: send it as printed. Only `DECISION` carries a verdict; DEV lines are
+   development settings, never confirmation.
 
 Rules for the results you send:
 - Copy numbers, test lines and verdict words exactly as the file prints them, with the file path next to them. Never
@@ -440,6 +455,7 @@ errors:   <lines of a failed collect or export, or "none">
 | code verifier v4, count on saved answers | `v9/v9lib/code_verifier.py`, `rescore_code.py` (`srgc_rebuttal/` itself must not change: its digest identifies the saved runs) | `test_fixes_20261225.py` |
 | result tables, export, short report | `v9/v9lib/collect.py`, `v9/export.sh`, `v9/export_text.sh`, `scripts/short_report.py` | `test_collect_files.py`, `test_tables_txt.py`, `test_export_sh.py`, `test_short_report.py` |
 | stages x23 to x28 | `v9/v9lib/x23_x24.py`, `revision.py` | `test_x23_x24.py`, `test_revision.py` |
+| V11 stages, arms, decision, report | `v11/v11lib/` (file table in `v11/README.md`); joined to the queue in `v9/v9lib/stages.py` | `v11/tests/` |
 | V10 rule, engine, stages, report | `v10/v10lib/`; joined to the queue in `v9/v9lib/stages.py` | `v10/tests/` |
 
 Tests run on the CPU; they say nothing about results on H100.

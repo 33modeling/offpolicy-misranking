@@ -8,6 +8,7 @@ Task kinds:
   evaluate  V8 execute_eval  (immutable final-split evaluation of one retained snapshot)
   measure   v9lib.measure.execute_measure (X5; scoring and log-probs only, no optimizer step)
   bench     v9lib.bench.execute_bench (X12; public-benchmark evaluation of one retained snapshot)
+  v11_rates, v11_grams  v11lib.measure.execute (switch-v11; fresh success rates, per-response gradients)
   v10_score v10lib.score.execute_score (switch-v10 e1; one Alignment scoring pass on a saved state)
 A training whose method carries a `v10` block (arms seq, seq_refresh, seq2) and the plain Alignment runs of the
 Llama and Gemma cohorts run under v10lib (half sums inside the scoring pass, SeqEngine); see v10/README.md.
@@ -47,6 +48,9 @@ def dispatch_factory(original_train, beta=None):
         if task.get("kind") == "v10_score":
             from v10lib.score import execute_score
             return execute_score(task, ctx)
+        if str(task.get("kind")).startswith("v11_"):
+            from v11lib.measure import execute
+            return execute(task, ctx)
         return original_train(task, ctx)
     return dispatch
 
@@ -190,6 +194,9 @@ def main():
     if os.environ.get("RANK", "0") == "0":
         print(f"V9 child: V8 entry fixes {', '.join(fixes)}", flush=True)
     import cluster_child  # v8/experiments/cluster_child.py (unchanged)
+    if task.get("input_bundle"):   # switch-v11 f11: the same cohort on another prompt split
+        load_bundle = cluster_child.load_bundle
+        cluster_child.load_bundle = lambda _path: load_bundle(task["input_bundle"])
     from v9lib import eval_resume
     if eval_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
         print("V9 child: evaluation saves its finished questions about once an hour and continues from them after a kill", flush=True)

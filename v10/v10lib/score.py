@@ -35,6 +35,8 @@ def execute_score(task, ctx):
     c = ctx.config
     method = {**method_spec("on_continued", interval=c.selection_interval), "monitor": False,
               "v10": {"arm": "measure", "rule_sha256": sha, "decide": False}}
+    if task.get("v11"):        # switch-v11: the candidate draw of a run with a changed prompt mix
+        method["v11"] = task["v11"]
     engine = ctx.engine_class(ctx.backend, ctx.data["candidate_ids"], ctx.data["ranking_validation_ids"],
                               ctx.data["cached_rewards"], method=method, config=c, cache_context=ctx.cache_context,
                               run_id=None, primary=ctx.primary)

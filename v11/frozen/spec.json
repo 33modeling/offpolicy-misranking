@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "switch-v11",
+  "plan": "prompt-selection-rlvr-plan.md (2026-12-27), items E00 to E16",
+  "arms": {
+    "t3": {"rule": "T", "note": "D of eq. 3; two consecutive negative checks, or negative, nonnegative, negative with a negative sum"},
+    "n3": {"rule": "N", "note": "D of eq. 3; two consecutive negative checks only"},
+    "b3": {"rule": "B", "note": "S and V on D - lambda, lambda from a cost ratio fixed before the run"}
+  },
+  "kappa": {
+    "definition": "GPU-hours of one Alignment pass / GPU-hours of one Cached update, from runs finished before the B3 run starts",
+    "reference_gpu_hours_seeds_5_9": {
+      "olmo_math": {"A": 31.72, "C": 16.36, "R": 16.66, "F50": 17.82, "pass": 1.52},
+      "olmo_mbpp": {"A": 32.90, "C": 17.03, "R": 17.06, "F50": 18.62, "pass": 1.57},
+      "qwen_math": {"A": 139.39, "C": 89.49, "R": 79.40, "F50": 94.72, "pass": 4.91},
+      "qwen_mbpp": {"A": 145.57, "C": 79.96, "R": 85.11, "F50": 86.20, "pass": 5.79},
+      "llama_math": {"A": 50.97, "C": 26.88, "R": 32.52, "F50": 29.61, "pass": 2.07},
+      "llama_mbpp": {"A": 25.66, "C": 12.66, "R": 13.29, "F50": 14.30, "pass": 1.20}
+    },
+    "updates": 250,
+    "scales_replayed": [0.5, 1.0, 2.0]
+  },
+  "fixed_time": 50,
+  "budget": {
+    "definition": "mean continuation cost of T19 at update 275 over the seeds of one cohort and seed set; written once, before any reward of the set is read",
+    "multiples": [0.75, 1.0, 1.25],
+    "cap": 400,
+    "manuscript_dev_gpu_hours": {"olmo_math": 21.39, "olmo_mbpp": 27.71, "qwen_math": 111.96, "qwen_mbpp": 133.26}
+  },
+  "split": {"updates": [25, 125, 250], "assignments": 20, "candidate_responses": 32, "validation_responses": 16},
+  "wide": {"seeds": [5, 6], "updates": [25, 125], "candidates": 80, "dims": [1024, 4096, 16384],
+           "n": [20, 40, 80], "responses": [4, 8, 16], "validation": [20, 50, 100], "exact_prompts": 8},
+  "branch": {"updates": [25, 75, 125, 175, 225], "steps": [1, 25], "eval_responses": 32},
+  "return": {"rule": "two consecutive D > 0 after the switch, checked every 25 updates; one return to Alignment, kept to the end", "every": 25},
+  "refresh": {"trigger": "mean over the distinct prompts of the last 25 updates of |current 8-response rate - initial rate|",
+              "percentile": 75, "consecutive": 2, "every": 25, "uniform_sample": 50, "fixed_after": 50},
+  "hold": {"rescoring_intervals": [5, 50], "start": 50, "horizon": 150, "seeds": [5, 6]},
+  "cheap": {"tune_seeds": [5, 6], "tune_cohort": "olmo_math", "cohorts": ["olmo_math", "olmo_mbpp"],
+            "observed": {"rate": [0.5, 1.0]}, "mixture": {"epsilon": [0.25, 0.5]}, "periodic": {"period": [50, 100]}},
+  "rloo": {"cohorts": ["olmo_math", "olmo_mbpp"], "rates": [["lr3e6", 3e-6], ["lr1e5", 1e-5], ["lr3e5", 3e-5]], "tune_seeds": [5, 6]},
+  "standard_math": {"cohort": "olmo_math", "seeds": [5, 6, 7, 8, 9], "split_seed": 0},
+  "stress": {"cohorts": ["olmo_math", "olmo_mbpp"], "seeds": [5, 6, 7],
+             "windows": {"hard": [[125, 200, 0.9]], "easy": [[125, 200, 0.1]]},
+             "definition": "in a window [lo, hi) this share of the 40 candidates comes from the half of the pool with the lower initial success rate; outside the windows the draw is unchanged"},
+  "fresh": {"seeds": [15, 16, 17, 18, 19], "open": false,
+            "note": "open only for a redesigned rule or after the sample-size calculation; the results stay in a table of their own"},
+  "simulation": {"checks": 10, "paths": 10000, "effects": [-1.0, -0.5, 0.0, 0.5, 1.0],
+                 "laws": ["normal", "heavy_tail", "skewed", "autocorrelated", "variance_change", "sign_flip"], "seed": 20261227},
+  "bootstrap": {"draws": 10000, "seed": 20261227}
+}
