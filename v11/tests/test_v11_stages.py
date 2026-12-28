@@ -78,3 +78,30 @@ def test_spec_keeps_the_registered_values():
     assert s["fresh"]["open"] is False and s["bootstrap"]["draws"] == 10000 and s["simulation"]["paths"] == 10000
     assert s["budget"]["multiples"] == [0.75, 1.0, 1.25] and s["budget"]["cap"] == 400
     assert outputs.manifest([]).startswith("commit: ")
+
+
+def test_equal_time_extension_keeps_the_mode_of_the_run(monkeypatch):
+    """After update 275 a policy goes on in its last mode; REV and REF on an S3 run that never switched are Alignment."""
+    from types import SimpleNamespace as NS
+    g = NS(root="r", s=NS(H=275, every=25, c={}, cl=NS(interval=25)))
+    monkeypatch.setattr(runs, "cost", lambda p, u: float(u))
+    monkeypatch.setattr(stages, "_snap", lambda *a: {"sha256": "s"})
+    from switching import matrix as mx
+    monkeypatch.setattr(mx, "manifest", lambda *a: {"task": {"method": {"initial_selector": "on_policy"}}})
+    monkeypatch.setattr(tasks, "train", lambda cfg, *, base, block, **k: {"base": base, "block": block})
+    seg = [("r", "run", 25, 275, None, False)]
+
+    def mode(name, switch, note=None):
+        t = stages.extension(g, 5, name, runs.Policy(seg, switch=switch, note=note), 400.0)
+        return t["base"], t["block"]
+    never = "S3 never switched in this seed"
+    for name in ("A", "T19", "S3", "T3", "N3", "B3"):
+        assert mode(name, None) == ("on_continued", None), name
+    for name in ("REV", "REF"):
+        assert mode(name, None, never) == ("on_continued", None), name
+        assert mode(name, 100, "the trigger never fired") == ("bank_sr_t275", None), name
+    assert mode("REV", 100, "fork at 150") == ("on_continued", None)
+    assert mode("REF", 100, "fork at 150") == ("bank_sr_t275", {"keep_cache": True})
+    for name in ("C", "F50", "S3", "T19"):
+        assert mode(name, 50) == ("bank_sr_t275", None), name
+    assert mode("C", None) == ("bank_sr_t275", None) and mode("R", None) == ("uniform_early", None)

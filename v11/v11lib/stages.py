@@ -339,7 +339,6 @@ def budget(g):
 
 def extension(g, seed, name, p, B):
     """Task that continues a policy from update 275 in its last mode until B is spent or update 400."""
-    from switching import matrix as mx
     H, top = g.s.H, max(spec.load()["budget"]["multiples"]) * B
     used, before = runs.cost(p, H), runs.cost(p, H - g.s.every)
     if used is None or before is None:
@@ -348,9 +347,9 @@ def extension(g, seed, name, p, B):
     if used + per_update > top:
         return None
     root, rid = p.run_at(H)
-    last = mx.manifest(root, rid)["task"]["method"]
-    aligned = name == "A" or (name in ("T19", "S3", "T3", "N3", "B3") and p.switch is None) or last.get("initial_selector", "on_policy") == "on_policy" \
-        and name in ("REV",) and p.note and p.note.startswith("fork at")
+    returned = bool(name == "REV" and p.note and p.note.startswith("fork at"))
+    # an online rule that never switched, and REV / REF on such an S3 run, are still Alignment at update 275
+    aligned = name == "A" or returned or (name in ("T19", "S3", "T3", "N3", "B3", "REV", "REF") and p.switch is None)
     snap = _snap(g, root, rid, H, f"the run of {name}")
     if name == "R":
         base, extra = "uniform_early", {}
