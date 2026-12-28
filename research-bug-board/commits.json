@@ -14674,6 +14674,36 @@
       "gemma": false
     },
     {
+      "hash": "43838845bde34f773606721e6e0b760fe0c9e05e",
+      "at": "2026-12-27T08:20:20+09:00",
+      "author": "33modeling",
+      "title": "index on master: 53920f9 휴대폰·터치 화면 누름 영역 44px (버튼·펼침 제목·메뉴 링크)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/43838845bde34f773606721e6e0b760fe0c9e05e",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "f0f4c30a9e7b21f5d5af8c33e266329c41056c5e",
+      "at": "2026-12-27T08:20:20+09:00",
+      "author": "33modeling",
+      "title": "untracked files on master: 53920f9 휴대폰·터치 화면 누름 영역 44px (버튼·펼침 제목·메뉴 링크)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/f0f4c30a9e7b21f5d5af8c33e266329c41056c5e",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "d096eba0c1db214119936192826645966f021ea0",
+      "at": "2026-12-27T08:20:20+09:00",
+      "author": "33modeling",
+      "title": "On master: Preserve verified local copies before GitHub sync 2026-12-27",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/d096eba0c1db214119936192826645966f021ea0",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
       "hash": "27371f0de0ee328ca2509f4db8fb4e13cf2e46fd",
       "at": "2026-11-11T00:33:56+09:00",
       "author": "33modeling",
@@ -16269,6 +16299,66 @@
       "author": "33modeling",
       "title": "[Skip CI] [skip review] Seven fixes: benchmark chat format, code verifier v4, V10 rule versions, E1 gaps, three queue faults",
       "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a636a284b53ac48496e6869cf0c466aec9cc",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "13a3ba4e91a65cd288b7cd2460976eb14276d769",
+      "at": "2026-12-25T01:56:23+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Bug board: V9-007 to V9-011, V10-001, V10-002, fixed in 0f31a63",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/13a3ba4e91a65cd288b7cd2460976eb14276d769",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "939a726b03c8ccea110a8331daeb29accb677254",
+      "at": "2026-12-25T03:11:04+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] docs: link offpolicy-misranking data flow, change impact, tests and maintenance evidence",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/939a726b03c8ccea110a8331daeb29accb677254",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "0be6dfbe2f6fb1276fa8966c8551a9b5cc04e710",
+      "at": "2026-12-27T11:20:00+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v11: the experiments of the 2026-12-27 plan in the same queue (stages f1 to f14)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/0be6dfbe2f6fb1276fa8966c8551a9b5cc04e710",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "95724a9c3485d4a97db4571eb5b908aa6c707f00",
+      "at": "2026-12-29T00:13:58+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v11 f7: continue the return and refresh policies in Alignment when the main rule never switched",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/95724a9c3485d4a97db4571eb5b908aa6c707f00",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "e08d160fcb501bbe8d0c6358e1ff643e8d94ee58",
+      "at": "2026-12-29T00:16:11+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Record done and left experiments with every push (PROGRESS.md) and every status (LIVE.md)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/e08d160fcb501bbe8d0c6358e1ff643e8d94ee58",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
+      "at": "2026-12-29T00:50:34+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V11: f15 (update 525 with checks going on, OLMo MATH and MBPP) and f16 (main rule at learning rates 3e-5 and 3e-6), report sections E17 and E18",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
       "attribution": [],
       "is_fix": false,
       "gemma": false

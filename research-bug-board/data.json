@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-12-25T01:56:17+09:00",
+  "recorded_at": "2026-12-29T00:50:34+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
-    "source_commit": "0f31a636a284b53ac48496e6869cf0c466aec9cc",
-    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a636a284b53ac48496e6869cf0c466aec9cc",
-    "all_available_commits": 1556,
-    "fix_commit_records": 161,
+    "source_commit": "466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
+    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
+    "all_available_commits": 1565,
+    "fix_commit_records": 162,
     "gemma_named_commits": 52,
     "first_commit": "510ceca0aa2f840ae78a401d3328efa7c82af2c2",
     "first_commit_at": "2026-08-07T05:56:48+09:00",
@@ -42,7 +42,7 @@
       "refs/heads/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/heads/hang-fix-20261108:f1bb211e57dd6ba9f0972a96107d4d180e6934e4",
       "refs/heads/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/heads/master:53920f9defe7c30051e2e61cd27f6e80052203e0",
+      "refs/heads/master:466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
       "refs/heads/status-fix-1113:a39dc1174b345ee4434fda59f4331199caf62fe2",
       "refs/heads/v8-coord-fixes-20261108:377c256e55f80c64b484d82ef812064ed9e7c8a3",
       "refs/heads/v8-modes:6821c9c09292662008eb4f933c74bae7490358ed",
@@ -86,10 +86,11 @@
       "refs/remotes/origin/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
       "refs/remotes/origin/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/remotes/origin/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/remotes/origin/master:a2d79dc2ac4cac825e5724914b2920953ef26056",
+      "refs/remotes/origin/master:e08d160fcb501bbe8d0c6358e1ff643e8d94ee58",
       "refs/remotes/origin/sync/2026-12-07-feat-pair-hash-txt:4a0260a0c1ffaaced5d1e82c75cd6bb01a7cafa3",
       "refs/remotes/origin/sync/2026-12-07-master:366860dbe4471e9484154ce4278a6f5412341db4",
-      "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523"
+      "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523",
+      "refs/stash:d096eba0c1db214119936192826645966f021ea0"
     ]
   },
   "incidents": [
@@ -11294,6 +11295,272 @@
           "text": "빠진 update만 채점 작업으로 만들고, 보고서가 실행이 남긴 값도 읽는다. 옛 코드에서 실패하고 새 코드에서 통과하는 CPU 시험을 넣었다. H100에서는 확인하지 못했다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/offpolicy-misranking/commit/0f31a63"
+        }
+      ]
+    },
+    {
+      "id": "V11-001",
+      "title": "전환하지 않은 S3 실행을 F7에서 Cached로 이어 돌림",
+      "area": "V11 F7",
+      "severity": "high",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "REV·REF 연장 작업이 모체 실행의 전환 여부를 보지 않고 항상 Cached로 시작했다.",
+      "impact": "S3가 한 번도 전환하지 않은 시드에서 같은 GPU 시간 비교(F7)의 REV·REF가 다른 정책이 된다. F7 결과가 도착하기 전에 발견했다.",
+      "attribution": "사용자가 세 논문 코드의 버그 점검과 수정을 지시(12-28). Claude 코드 점검에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/95724a9"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "전환하지 않은 S3 실행을 F7에서 Cached로 이어 돌림",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/95724a9"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "전환하지 않은 실행은 Alignment로 이어 돌린다. 모드가 유지되는지 보는 시험을 넣었다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/95724a9"
+        }
+      ]
+    },
+    {
+      "id": "SDRL-005",
+      "title": "이어 돌린 생성 작업의 GPU 시간이 마지막 구간만 기록됨",
+      "area": "SFT-Diffusion 비용 기록",
+      "severity": "medium",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "생성 시간이 작업을 다시 시작할 때마다 0부터 재졌다.",
+      "impact": "노드가 꺼진 뒤 이어 돌린 작업의 측정 GPU 시간이 실제보다 작다. 표본과 정답률은 바뀌지 않는다.",
+      "attribution": "사용자가 세 논문 코드의 버그 점검과 수정을 지시(12-28). Claude 코드 점검에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/sft-diffusion-rl/commit/c95fb96"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "이어 돌린 생성 작업의 GPU 시간이 마지막 구간만 기록됨",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/sft-diffusion-rl/commit/c95fb96"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "저장할 때마다 행 수와 초를 기록해 더한다. 옛 행의 시간은 되살릴 수 없어 몇 개를 잰 값인지 함께 적는다. CPU 시험으로 확인했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/sft-diffusion-rl/commit/c95fb96"
+        }
+      ]
+    },
+    {
+      "id": "OPD-V18-001",
+      "title": "코드나 GPU 이름이 바뀌면 v18 시드의 남은 작업이 모두 실패",
+      "area": "OPD v18",
+      "severity": "high",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "저장된 실행 정보에 코드 커밋, torch 판, GPU 이름까지 같아야 이어지게 했다.",
+      "impact": "git pull 뒤나 다른 GPU에서는 그 시드가 다시 시작해도 계속 실패한다.",
+      "attribution": "사용자가 세 논문 코드의 버그 점검과 수정을 지시(12-28). Claude 코드 점검에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "코드나 GPU 이름이 바뀌면 v18 시드의 남은 작업이 모두 실패",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "실험을 정하는 항목만 비교하고, 환경은 environment.json에 따로 남긴다. CPU 시험으로 확인했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ]
+    },
+    {
+      "id": "OPD-V18-002",
+      "title": "v18 평가가 12개씩만 묶여 느림",
+      "area": "OPD v18",
+      "severity": "low",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "평가가 실행 설정의 묶음 크기를 읽지 않고 12로 고정돼 있었다.",
+      "impact": "평가 시간이 불필요하게 길다. 표본마다 난수가 정해져 있어 값은 바뀌지 않는다.",
+      "attribution": "사용자가 세 논문 코드의 버그 점검과 수정을 지시(12-28). Claude 코드 점검에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "v18 평가가 12개씩만 묶여 느림",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "설정의 묶음 크기(H100에서 128)를 쓴다. CPU 시험으로 확인했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ]
+    },
+    {
+      "id": "OPD-STATUS-001",
+      "title": "전체 화면에 v18·v21·v22 작업이 빈칸으로 나오고 개수가 맞지 않음",
+      "area": "OPD status",
+      "severity": "medium",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "화면이 새 설계의 작업 이름을 학습 대상 표에 맞춰 읽었다.",
+      "impact": "status --full이 4만 줄을 넘고 '화면 숫자가 맞지 않음'을 출력한다. 실험은 영향이 없다.",
+      "attribution": "사용자가 세 논문 코드의 버그 점검과 수정을 지시(12-28). Claude 코드 점검에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "전체 화면에 v18·v21·v22 작업이 빈칸으로 나오고 개수가 맞지 않음",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "새 설계는 묶음마다 한 줄로 센다. 기본 대기열 전체를 그려 보는 시험을 넣었다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ]
+    },
+    {
+      "id": "OPD-V22-001",
+      "title": "여러 언어를 배우는 v22 교사의 언어별 응답 수가 다름",
+      "area": "OPD v22",
+      "severity": "high",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "응답 예산을 언어 합계로만 세어, 묶음 크기가 다른 언어가 예산을 나눠 갖지 못했다.",
+      "impact": "언어별 응답 수가 등록한 값과 달라진다. 작은 시험에서 4·4·4여야 할 값이 4·6·2였다.",
+      "attribution": "사용자가 세 논문 코드의 버그 점검과 수정을 지시(12-28). Claude 코드 점검에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "여러 언어를 배우는 v22 교사의 언어별 응답 수가 다름",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "언어마다 예산을 따로 센다. 응답 수가 같은지 기록 검사와 시험이 확인한다. H100에서는 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ]
+    },
+    {
+      "id": "OPD-V21-001",
+      "title": "이어 돌린 평가의 시간이 실제보다 짧게 보고됨",
+      "area": "OPD v21 보고서",
+      "severity": "low",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "평가 시간이 마지막 시작부터만 재졌고, 보고서가 이를 구분하지 않았다.",
+      "impact": "이어 돌린 평가가 있는 실행의 비용 표가 작다. 정확도는 바뀌지 않는다.",
+      "attribution": "사용자가 세 논문 코드의 버그 점검과 수정을 지시(12-28). Claude 코드 점검에서 발견.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "reported",
+          "status": "open",
+          "text": "이어 돌린 평가의 시간이 실제보다 짧게 보고됨",
+          "evidence_kind": "code_review",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "Claude",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "이어 돌린 평가를 표시하고, 보고서는 그 시간을 측정하지 않은 값으로 둔다. CPU 시험으로 확인했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
         }
       ]
     }

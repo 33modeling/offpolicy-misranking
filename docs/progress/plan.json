@@ -299,5 +299,19 @@
   "group": "F14",
   "total": null,
   "exp_total": null
+ },
+ {
+  "id": "f15",
+  "label": "V11: 업데이트 525까지, 검사 계속(OLMo)",
+  "group": "F15",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f16",
+  "label": "V11: 다른 학습률에서 주 규칙(OLMo MATH)",
+  "group": "F16",
+  "total": null,
+  "exp_total": null
  }
 ]

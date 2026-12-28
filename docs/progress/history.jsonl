@@ -1,1 +1,2 @@
 {"at": "2026-12-29 00:11 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "현황 기록 추가: push마다 PROGRESS.md, 클러스터 status마다 LIVE.md"}
+{"at": "2026-12-29 00:50 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "f15(업데이트 525까지)와 f16(다른 학습률에서 주 규칙)을 대기열 끝에 추가. 버그 현황판에 7건 기록."}
