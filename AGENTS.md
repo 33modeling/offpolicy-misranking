@@ -27,6 +27,27 @@
 - The status screen must show a number that moves whenever work is done, and must name a task that is started again
   without finishing (`never finishes`, V9-004). A new stage or task kind is not finished until both hold for it.
 
+# Progress Record: how many experiments are done and how many are left
+
+User rule (2026-12-28): every push records the state of the experiments, so that an agent can answer "how far are we".
+
+**Answering the human** ("현황", "몇 개 남았어"):
+- On a cluster node: run `bash scripts/run.sh status`, then read `$WORK/v9/progress/LIVE.md` (rewritten by every `status` and `report`:
+  done, left, running and failed counts per stage, stopped tasks, difference to 1, 6 and 24 hours earlier).
+  `history.jsonl` in the same folder keeps the older counts.
+- Without the cluster: read `PROGRESS.md`. Give the time of the report its done counts come from.
+- Say, in this order: total, done, left, failed; which stages are running or left; what is stopped and what it needs;
+  what changed since the last record; the time of the numbers. Counts are those of `status`; the total can grow when an earlier stage finishes, because later tasks depend on its result. `?` means not known: never write 0 for it.
+
+**Every push** (the hook `.githooks/pre-push` refuses a push without it):
+1. A new cluster report arrived: `python3 scripts/progress.py import <report.txt>` (full file or short copy).
+2. `python3 scripts/progress.py update --note "<what this push changes>"`, as the last step before the commit. Commit
+   `PROGRESS.md` and `docs/progress/` together with the change. Do not edit these files by hand, except `todo` in
+   `docs/progress/cluster.json` (what a human has to do next; an import clears it).
+3. In a new clone turn the hook on once: `python3 scripts/progress.py hook`. Never push with `--no-verify`.
+4. A new stage needs one line in `GROUPS` of `scripts/progress_plan.py`. `scripts/progress.py` is the same file in opd-multilingual,
+   offpolicy-misranking and tailsft-rebuttal: change all three together. Test: `test_progress.py`.
+
 # Operator Guide: V9 and V10 Experiments (current generation, one queue)
 
 For an agent that watches `bash scripts/run.sh status` in this checkout and acts on it. Read this section instead of the code. Older generations: V8 is
@@ -453,6 +474,7 @@ errors:   <lines of a failed collect or export, or "none">
 | save and continue | `v9/v9lib/eval_resume.py`, `step_resume.py` | `test_eval_resume.py`, `test_step_resume.py`, `test_x15_resume.py` |
 | measurements, benchmarks, Llama | `v9/v9lib/measure.py`, `bench.py`, `llama.py` | `test_measure.py`, `test_bench.py`, `test_llama.py`, `test_fixes_20261225.py` |
 | code verifier v4, count on saved answers | `v9/v9lib/code_verifier.py`, `rescore_code.py` (`srgc_rebuttal/` itself must not change: its digest identifies the saved runs) | `test_fixes_20261225.py` |
+| progress record | `scripts/progress.py`, `scripts/progress_plan.py`, `v9/v9lib/status_view.py` (`write_progress`) | `test_progress.py` |
 | result tables, export, short report | `v9/v9lib/collect.py`, `v9/export.sh`, `v9/export_text.sh`, `scripts/short_report.py` | `test_collect_files.py`, `test_tables_txt.py`, `test_export_sh.py`, `test_short_report.py` |
 | stages x23 to x28 | `v9/v9lib/x23_x24.py`, `revision.py` | `test_x23_x24.py`, `test_revision.py` |
 | V11 stages, arms, decision, report | `v11/v11lib/` (file table in `v11/README.md`); joined to the queue in `v9/v9lib/stages.py` | `v11/tests/` |

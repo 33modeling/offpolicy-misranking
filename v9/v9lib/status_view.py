@@ -975,6 +975,28 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     parts = bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted if full else {})
     for line in _box().screen(details=details if full else (), **top, **parts):
         final(line)
+    write_progress(by_stage, stages, parts["attention"], now)
+
+
+def write_progress(by_stage, stages, attention, now):
+    """Counts of this moment into $WORK/v9/progress/ (LIVE.md for the agent, lines.txt for the report file). An aid
+    only: no error here reaches the screen or the queue."""
+    try:
+        if not env.v9_root().is_dir():
+            return False
+        _box()   # puts scripts/ on the path
+        import progress
+        what = dict(progress.adapter().GROUPS)
+        rows = []
+        for s in stages:
+            states = [i["state"] for i in by_stage[s]]
+            rows.append(dict(id=s, label=what.get(s.upper(), s), group=s.upper(), total=len(states),
+                             done=states.count("done"), running=states.count("running"),
+                             failed=states.count("failed"), exp_total=None, exp_done=None))
+        return progress.record_live(env.v9_root() / "progress", code=code_commit(), stages=rows, now=now,
+                                    attention=[f"{name}: {kind}: {why}" for name, _, kind, why in attention])
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _cache_event_reads():

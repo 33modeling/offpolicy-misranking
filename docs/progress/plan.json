@@ -1,0 +1,303 @@
+[
+ {
+  "id": "x1",
+  "label": "Staged·SR·Alignment 비교(업데이트 275)",
+  "group": "X1",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "e1",
+  "label": "V10: 저장된 상태에서 통계량 측정",
+  "group": "E1",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "e2",
+  "label": "V10: seq 규칙, 시드 5-9, 8개 묶음",
+  "group": "E2",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "e3",
+  "label": "V10: seq 규칙, 새 시드 10-14",
+  "group": "E3",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "e5",
+  "label": "V10: seq와 캐시 1회 재작성",
+  "group": "E5",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "e4",
+  "label": "V10: 양방향 전환(조건 충족 시)",
+  "group": "E4",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x2",
+  "label": "같은 계산량 비교",
+  "group": "X2",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x5",
+  "label": "측정",
+  "group": "X5",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x3",
+  "label": "업데이트 400까지",
+  "group": "X3",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x4",
+  "label": "새 시드 10-14",
+  "group": "X4",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x8",
+  "label": "갱신 주기 대조",
+  "group": "X8",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x9",
+  "label": "온라인 SR 기준선",
+  "group": "X9",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x10",
+  "label": "예산에 따른 전환 시점",
+  "group": "X10",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x11",
+  "label": "동적 샘플링 기준선",
+  "group": "X11",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x12",
+  "label": "공개 벤치마크",
+  "group": "X12",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x13",
+  "label": "Random 뒤 SR(초기 단계 대조)",
+  "group": "X13",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x14",
+  "label": "SR 뒤 Alignment(순서 반대)",
+  "group": "X14",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x15",
+  "label": "업데이트당 프롬프트 16개",
+  "group": "X15",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x16",
+  "label": "전환 때 SR 캐시 재작성",
+  "group": "X16",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x17",
+  "label": "변화량 측정, 시드 6-9",
+  "group": "X17",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x21",
+  "label": "Random 고정 뒤 SR(같은 배치 반복 대조)",
+  "group": "X21",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x19",
+  "label": "25 업데이트마다 평가 곡선",
+  "group": "X19",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x20",
+  "label": "업데이트 275 상태를 응답 32개로 재채점",
+  "group": "X20",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x23",
+  "label": "새 시드 10-14(OLMo MBPP, Qwen MBPP·MATH)",
+  "group": "X23",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x24",
+  "label": "학습률을 바꾼 비교(OLMo MATH)",
+  "group": "X24",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x25",
+  "label": "학습 풀 밖의 MATH 벤치마크",
+  "group": "X25",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x26",
+  "label": "같은 계산량: Staged 연장, 캐시 비용 포함",
+  "group": "X26",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x27",
+  "label": "초기 모델부터의 단계 대조",
+  "group": "X27",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "x28",
+  "label": "DAPO(rollout 재사용)와 MoPPS",
+  "group": "X28",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f1",
+  "label": "V11: 확인용 묶음에서 T19·T3·N3·F50",
+  "group": "F1",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f2",
+  "label": "V11: 통계량 D의 분할과 해상도",
+  "group": "F2",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f3",
+  "label": "V11: 저장 상태에서 1·25 업데이트 분기",
+  "group": "F3",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f4",
+  "label": "V11: 전환 뒤의 D와 성공률",
+  "group": "F4",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f5",
+  "label": "V11: 복귀, 캐시 재작성, 다른 캐시 선택기",
+  "group": "F5",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f6",
+  "label": "V11: 비용을 넣은 규칙",
+  "group": "F6",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f7",
+  "label": "V11: 같은 GPU 시간, 업데이트 400까지",
+  "group": "F7",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f8",
+  "label": "V11: 25 업데이트 고정과 재채점 간격",
+  "group": "F8",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f9",
+  "label": "V11: 초기 모델에서 시작, 저비용 기준선",
+  "group": "F9",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f10",
+  "label": "V11: seq의 외부 벤치마크",
+  "group": "F10",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f11",
+  "label": "V11: MATH-500을 시험 세트로, 새 문제 풀",
+  "group": "F11",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f12",
+  "label": "V11: GRPO 대신 RLOO",
+  "group": "F12",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f13",
+  "label": "V11: 프롬프트 난이도 구성 변경",
+  "group": "F13",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f14",
+  "label": "V11: 새 시드 15-19(사람이 열 때까지 닫힘)",
+  "group": "F14",
+  "total": null,
+  "exp_total": null
+ }
+]

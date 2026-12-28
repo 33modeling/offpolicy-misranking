@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a push whose experiment record (PROGRESS.md, docs/progress/) is missing or out of date.
+exec python3 "$(git rev-parse --show-toplevel)/scripts/progress.py" pre-push "$1"

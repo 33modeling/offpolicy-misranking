@@ -31,6 +31,8 @@ CRC=$?
     tail -40 "$LOG"
     echo "===== STATUS ====="
     sh "$HERE/run.sh" status 2>&1
+    echo "===== PROGRESS ====="   # read on the PC by scripts/progress.py import
+    cat "$V9/progress/lines.txt" 2>/dev/null || echo "(no progress record)"
     echo "===== UNFINISHED TASKS (starts, saved update, failure record, last 50 log lines, rank stacks) ====="
     sh "$HERE/run.sh" status --unfinished 2>&1 || echo "[v9-text] the unfinished-task section failed (exit $?)"
     for f in "$V9"/paper/*; do
