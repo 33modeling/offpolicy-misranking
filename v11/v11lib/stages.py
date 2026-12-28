@@ -24,7 +24,9 @@ TITLES = {"f1": "F1 Fixed-50, Two-neg, T3 and N3 on the confirmation sets",
           "f11": "F11 MATH-500 as the test set, new pool",
           "f12": "F12 RLOO instead of GRPO",
           "f13": "F13 changed prompt mix",
-          "f14": "F14 fresh seeds 15-19"}
+          "f14": "F14 fresh seeds 15-19",
+          "f15": "F15 update 525, checks going on (OLMo)",
+          "f16": "F16 main rule at other learning rates (OLMo MATH)"}
 BUDGET_POLICIES = ("A", "C", "R", "F50", "T19", "S3", "T3", "N3", "B3", "REV", "REF")
 
 
@@ -802,5 +804,7 @@ def add_seeds(g, seeds):
         atomic_write_json(path, loc)
     g.s.loc = loc
 
+
+from .added import f15_items, f16_items  # noqa: E402,F401 - registered 2026-12-29 (v11/frozen/added.json)
 
 PLANNERS = {name: globals()[f"{name}_items"] for name in env.V11_STAGES}

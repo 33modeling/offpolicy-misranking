@@ -137,3 +137,28 @@ def test_plain_runs_do_not_change(tmp_path):
     a, b = toyrun.plain(env, "on_continued"), make(env, "again", block={})
     toyrun.run(env, a), toyrun.run(env, b)
     same(env, a, b)
+
+
+def test_longer_training_is_the_uninterrupted_main_rule(tmp_path):
+    """f15: a main-rule run that had not switched at its last update goes on with its sum. The continuation is the run
+    that was planned with the longer horizon from the start, before and after the switch; without the parent's D values
+    it would decide on another sum."""
+    env = toyrun.setup(tmp_path)
+    old = rules.ONLINE["N"]
+    whole = make(env, "whole", block={"rule": "N"}, seq=True, horizon=350)
+    head = make(env, "head", block={"rule": "N"}, seq=True, horizon=150)
+    rules.ONLINE["N"] = lambda ds: len(ds) == 9                 # switch at the ninth check of the whole path: update 225
+    try:
+        toyrun.run(env, whole), toyrun.run(env, head)
+        rest = make(env, "rest", block={"rule": "N", "keep_sum": True}, seq=True, horizon=350,
+                    parent=mx.parent_from_snapshot(env["root"], head["run_id"], 150))
+        assert toyrun.run(env, rest, stop_after=190) == "interrupted"
+        toyrun.run(env, rest)
+    finally:
+        rules.ONLINE["N"] = old
+    same(env, whole, rest)
+    a, b = ([(r["update"], r["n"], r["S"], r["decision"]) for r in read_checks(env["root"] / "runs" / t["run_id"])] for t in (whole, rest))
+    assert b == [r for r in a if r[0] >= 150] and b[-1][0] == 225 and b[-1][3] == "switch"
+    with pytest.raises(Exception, match="keep_sum"):
+        toyrun.run(env, make(env, "late", block={"keep_sum": True}, seq=True, horizon=375,
+                             parent=mx.parent_from_snapshot(env["root"], rest["run_id"], 350)))

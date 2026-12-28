@@ -1,8 +1,8 @@
 # switch-v11: the experiments of the 2026-12-27 plan
 
 Same commands, queue, status screen and report as V9 and V10: `bash scripts/run.sh [status|report|retry-failed]`. The
-stages `f1` to `f14` run after `x28`. Results: `$WORK/v9/paper/v11_report.txt`, record files in `$WORK/v9/paper/v11/`.
-Settings that define a run are in `v11/frozen/spec.json`; `v10/frozen/rule.json` and `srgc_rebuttal/` are not changed.
+stages `f1` to `f16` run after `x28`. Results: `$WORK/v9/paper/v11_report.txt`, record files in `$WORK/v9/paper/v11/`.
+Settings that define a run are in `v11/frozen/spec.json` (f1 to f14) and `v11/frozen/added.json` (f15, f16); `v10/frozen/rule.json` and `srgc_rebuttal/` are not changed.
 
 ## Names
 
@@ -39,6 +39,17 @@ GPU-hours are planned values from the manuscript's cost table, without evaluatio
 | f12 | RLOO and GRPO with the same learning-rate search, then A, C, F50, S3 | E14 | 1,300 |
 | f13 | harder or easier candidates between updates 125 and 200: S3, C, REV, REF | E16 | 800 |
 | f14 | seeds 15-19; closed until `fresh.open` is true in the spec | FRESH | not counted |
+| f15 | A, C, F50 and S3 from update 275 to 525 on OLMo MATH and OLMo MBPP, seeds 5-9; S3 keeps checking | E17 | not measured |
+| f16 | S3 at learning rates 3e-5 and 3e-6 on OLMo MATH, seeds 5-9; controls are the X24 runs | E18 | not measured |
+
+f15 and f16 were added on 2026-12-29, before any of their runs. They are exploratory and have no part in the decision.
+
+- **f15.** The theory says that the regret of S3 stays bounded as training gets longer and that of a fixed time does not. f7 stops at
+  update 400 and continues without checks, so it cannot test this. The report gives the deficit to the better of A and C at 275 and at 525.
+  An S3 run that has not switched continues with its accumulated sum (engine key `keep_sum`); it equals an uninterrupted run
+  (`test_longer_training_is_the_uninterrupted_main_rule`).
+- **f16.** The cached rates describe the initial model, and the learning rate sets how fast the policy leaves it. X24 has A, C and fixed
+  times at both rates, but not S3.
 
 CPU only, in the report: E00, E01, E02, E05 (replays), the theorem simulations, the registered decision and sample sizes.
 

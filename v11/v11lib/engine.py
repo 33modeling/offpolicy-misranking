@@ -7,6 +7,7 @@ A task whose method carries `v11` = {"arm", "spec_sha256", ...} runs under this 
   config    fields of the trainer's Config that differ from the cohort (selection_interval, objective)
   stress    [[lo, hi, share], ...]: composition of the 40 candidates in a window of updates
   keep_cache  a fork goes on with the cache its parent had rebuilt (extension of a refreshed run)
+  keep_sum  a fork of a main-rule run that has not switched goes on with the D values of its parent (f15)
   batch     how a Cached update picks its 4 prompts: {"kind": "observed" | "mixture" | "difficulty" | "periodic"}
 
 Everything else (draws, seeds, scoring, training, snapshots, resume) is the code of the runs it is compared with.
@@ -169,6 +170,11 @@ def make_v11_engine_class(seq_make):
                 super().load_state_dict(state, fork_arm=fork_arm)
                 if keep:
                     self.cache_state = dict(state["v8"]["cache_state"])
+                if fork_arm is not None and self.x.get("keep_sum"):
+                    saved = state.get("v10")
+                    if not saved or saved["rule_sha256"] != self.seq["rule_sha256"] or saved["extra"]["switches"]:
+                        raise ValueError("keep_sum continues an Alignment-phase run of the same rule file")
+                    self.seq_forward = list(saved["forward"])
                 if fork_arm is None and self.x:
                     saved = state.get("v11")
                     if not saved or saved["block"] != self.x:

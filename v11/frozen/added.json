@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "name": "switch-v11 additions of 2026-12-29",
+  "note": "Registered before any of their runs. The settings of f1 to f14 stay in spec.json; nothing here changes a run id of those stages. Exploratory: no verdict, no part in the main decision.",
+  "long": {
+    "stage": "f15",
+    "question": "The regret of the main rule is proved not to grow with training length when Cached is the better selector, while a fixed switching time loses in proportion to it. No run tests this beyond update 275: the equal-time extensions stop at 400 and go on without checks.",
+    "cohorts": ["olmo_math", "olmo_mbpp"],
+    "seeds": [5, 6, 7, 8, 9],
+    "policies": ["A", "C", "F50", "S3"],
+    "from": 275,
+    "horizon": 525,
+    "measure": "deficit of a policy = mean reward of the better of A and C minus the mean reward of the policy, at 275 and at 525; growth = deficit at 525 minus deficit at 275",
+    "expected": "the growth of S3 is not larger than the growth of F50 in the setting where F50 is the worse of the two at 275"
+  },
+  "rate": {
+    "stage": "f16",
+    "question": "The cached rates describe the initial model, and the learning rate sets how fast the policy leaves it. X24 changes the rate for A, C and fixed times only; the main rule has been run at 1e-5 only.",
+    "cohort": "olmo_math",
+    "seeds": [5, 6, 7, 8, 9],
+    "rates": [["lrx3", 3e-05], ["lrx03", 3e-06]],
+    "controls": "X24 runs of the same seeds, prefixes and rates: A, C and the fixed times",
+    "measure": "S3 minus A, S3 minus C at update 275, and the update at which S3 switched, at each rate"
+  },
+  "literature": ["2609.34990", "2610.39056", "2611.39369", "2610.13669"]
+}

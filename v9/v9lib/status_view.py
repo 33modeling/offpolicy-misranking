@@ -426,6 +426,8 @@ STAGE_TITLES = {
     "f12": "F12 RLOO instead of GRPO",
     "f13": "F13 changed prompt mix",
     "f14": "F14 fresh seeds 15-19",
+    "f15": "F15 update 525, checks going on (OLMo)",
+    "f16": "F16 main rule at other learning rates (OLMo MATH)",
     "collect": "result files",
 }
 COHORT_NAMES = {"olmo_math": "OLMo MATH", "olmo_mbpp": "OLMo MBPP", "qwen_math": "Qwen MATH",

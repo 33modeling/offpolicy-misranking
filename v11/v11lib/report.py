@@ -15,7 +15,7 @@ def write_report():
     L = ["switch-v11 results (experiments of the plan of 2026-12-27)", f"generated {utc_now()}", f"spec v11/frozen/spec.json sha256 {spec.sha()}",
          "Policies: A Alignment, C Cached, R Random, F50 Cached after update 50, T19 rule of the trainer on eq. 19, S3 the main rule (seq), T3 / N3 the older rules on eq. 3,",
          "B3 budget-aware, REV one return, REF one cache refresh. Sets: DEV (OLMo, Qwen, seeds 5-9), CONF-S (the same, seeds 10-14), CONF-M (Llama, Gemma, seeds 5-9).",
-         "[a, b] is a two-sided 95% paired-t interval over training seeds. DEV, E06, E09 and E11 to E16 are exploratory: they carry no verdict."]
+         "[a, b] is a two-sided 95% paired-t interval over training seeds. DEV, E06, E09 and E11 to E18 are exploratory: they carry no verdict."]
     for name, fn in analysis.SECTIONS:
         try:
             L += fn(res)

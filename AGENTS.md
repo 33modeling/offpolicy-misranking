@@ -105,11 +105,12 @@ For an agent that watches `bash scripts/run.sh status` in this checkout and acts
   taken only when no other stage has a ready task; `--full` counts them among the `Random task(s)` that wait.
 - **Design and definitions**: `v10/README.md`.
 
-### 1.2 V11: the experiments of the 2026-12-27 plan (stages `f1` to `f14` of the same queue)
+### 1.2 V11: the experiments of the 2026-12-27 plan (stages `f1` to `f16` of the same queue)
 
-- **Operation.** As for V10: no command, worker or screen of its own. The worker takes `f1` to `f14` after `x28`.
+- **Operation.** As for V10: no command, worker or screen of its own. The worker takes `f1` to `f16` after `x28`.
 - **What runs.** New arms next to `seq` (`T3`, `N3`, `B3`, `REV`, `REF`, ...), measurements on saved states (`f2`, `f4`), short branches (`f3`), equal
-  GPU time up to update 400 (`f7`), other baselines, test sets, optimizer and prompt mixes (`f8` to `f13`). Names, stage table and planned
+  GPU time up to update 400 (`f7`), other baselines, test sets, optimizer and prompt mixes (`f8` to `f13`),
+  update 525 (`f15`), other learning rates for S3 (`f16`). Names, stage table and planned
   GPU-hours: `v11/README.md`; read it before you report a V11 number.
 - `f14` (fresh seeds) stays closed until a human opens it in `v11/frozen/spec.json`.
 
@@ -127,7 +128,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
 | `bash scripts/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
 
-`bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `e1` ... `e5`, `f1` ... `f14`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
+`bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `e1` ... `e5`, `f1` ... `f16`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
 lists the words.
 
 ## 3. The status screen
@@ -161,7 +162,7 @@ counts: one = one experiment run
 Read it from the bottom; the last two lines (the box) are the summary.
 
 - **Title**: repo, the git commit of this checkout, time in KST (Korea time). `--full` adds the `$WORK/v9` path.
-- **counts**: one count = one task of stages x1-x28, e1-e5 and f1-f14 (one training, evaluation or measurement run).
+- **counts**: one count = one task of stages x1-x28, e1-e5 and f1-f16 (one training, evaluation or measurement run).
 - **Box line 1.** `LEFT` = total - DONE. `RUNNING` = tasks a live worker holds now. `DONE` = finished. `FAILED` = tasks that failed at least once and
   are not finished: both those that restart by themselves and those that are stopped. `WAITING` = LEFT - RUNNING - FAILED: can start now, or blocked
   on an earlier step or on a V8 result. Always LEFT = RUNNING + FAILED + WAITING.
