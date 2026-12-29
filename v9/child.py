@@ -54,7 +54,10 @@ def dispatch_factory(original_train, beta=None):
             from v11lib.measure import execute
             return execute(task, ctx)
         try:
-            return original_train(task, ctx)
+            from v9lib.checkpoints import protected_training
+            from v9lib.operations import progress
+            with protected_training(progress):
+                return original_train(task, ctx)
         except (Interrupted, StopRequested):
             # The trainer can be stopped in a short block or an optimizer update
             # after a long scoring pass returned, outside the pass's stop handler.
@@ -218,7 +221,7 @@ def main():
         cluster_child.load_bundle = lambda _path: load_bundle(task["input_bundle"])
     from v9lib import eval_resume
     if eval_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
-        print("V9 child: evaluation saves its finished questions about once an hour and continues from them after a kill", flush=True)
+        print("V9 child: evaluation saves its finished questions on an adaptive interval and continues from them after a kill", flush=True)
     from v9lib import bounded_verify
     if bounded_verify.install(cluster_child) and os.environ.get("RANK", "0") == "0":
         print(f"V9 child: math verifier runs in a worker process, one call ends within "
@@ -228,7 +231,7 @@ def main():
         print("V10 child: half sums of the candidate gradients are taken inside the scoring pass (v10/README.md)", flush=True)
     from v9lib import step_resume
     if step_resume.install(cluster_child, Path(args.root) / args.cohort, task) and os.environ.get("RANK", "0") == "0":
-        print("V9 child: long scoring and cache blocks save about once an hour and continue after a kill", flush=True)
+        print("V9 child: long scoring and cache blocks save on an adaptive interval and continue after a kill", flush=True)
     if args.cohort.startswith("llama_"):
         from v9lib.llama_child import main as llama_main
         runner.execute_train = dispatch_factory(runner.execute_train)

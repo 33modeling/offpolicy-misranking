@@ -88,6 +88,20 @@ def starts(tid):
 def train_saved(cohort_root, task, since):
     """(last saved update or None, True when an update was saved at or after `since`) of a training run, from the
     per-update records of its attempts (runs/<run id>/attempts/<attempt>/updates.jsonl, one line per update)."""
+    # An updates line precedes checkpoint publication. Only a committed
+    # checkpoint represents durable progress for protected training.
+    if task.get("run_id"):
+        index = cohort_root / "runs" / task["run_id"] / "resume-v9" / "checkpoints.json"
+        if index.exists():
+            try:
+                rec = json.loads(index.read_text())
+                if rec["run_id"] != task["run_id"] or task.get("config_hash", rec["config_hash"]) != rec["config_hash"]:
+                    return None, False
+                row = rec["entries"][0]
+                path = index.parent / (row["sha256"] + ".pt")
+                return (int(row["step"]), path.stat().st_mtime >= since) if path.is_file() else (None, False)
+            except (OSError, ValueError, KeyError, IndexError, TypeError):
+                return None, False
     last, moved = None, False
     try:
         files = list((cohort_root / "runs" / task["run_id"] / "attempts").glob("*/updates.jsonl"))
@@ -994,6 +1008,8 @@ def render(plan, task_id, out=print, gpus=None, full=False):
         screen[-2] += " · planned tasks only"
         if not top["box"]["left"]:
             screen[-1] = paint("┃ Completion unknown · planning error: " + ", ".join(s for s, _ in errors), "bad")
+    from . import operations
+    operations.publish(tasks, errors, lambda text: screen.insert(4 if full else 1, text), full=full)
     for line in screen:
         final(line)
     write_progress(by_stage, stages, parts["attention"], now, errors)

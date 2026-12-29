@@ -98,5 +98,8 @@ def main(args, task, seed_loc):
         if task["kind"] == "bench":
             from v9lib.bench import execute_bench
             return execute_bench(task, ctx)
-        return runner.execute_train(task, ctx)
+        from v9lib.checkpoints import protected_training
+        from v9lib.operations import progress
+        with protected_training(progress):
+            return runner.execute_train(task, ctx)
     runner.run_child_task(run, is_primary=True, task_id=task_id)

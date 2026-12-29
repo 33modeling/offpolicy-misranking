@@ -113,8 +113,11 @@ def eval_file_for(cohort, task):
     """V9 evaluation file of an evaluate task, or the identical V8 record (same snapshot+spec)."""
     name = f"{task['snapshot_sha256'][:16]}__{task['evaluation_spec_hash'][:12]}.json"
     for root in (v9c(cohort), v8c(cohort)):
-        if (root / "evaluations" / name).is_file():
-            return root / "evaluations" / name
+        path = root / "evaluations" / name
+        if path.is_file():
+            from .completion import check_reward
+            check_reward(read_json(path), task)
+            return path
     return None
 
 
@@ -162,7 +165,14 @@ def eval_item(stage, cohort, out_root, run_id, update, key, *, loc=None):
 
 def is_complete(root, run_id):
     from switching import matrix as mx
-    return mx.is_complete(root, run_id)
+    manifest = mx.manifest(root, run_id)
+    if not manifest or manifest["status"] not in ("completed_horizon", "completed_budget"):
+        return False
+    folder = Path(root) / "runs" / run_id
+    if (folder / "resume-v9" / "checkpoints.json").exists():
+        from .completion import check_train
+        check_train(folder, manifest["task"])
+    return True
 
 
 def run_state(root, run_id):

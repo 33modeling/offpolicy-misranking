@@ -34,6 +34,8 @@ from . import env, gpu_check
 
 env.activate()
 
+from . import operations  # noqa: E402
+
 from .common import Blocked, item, v9c  # noqa: E402
 
 MAX_FAILURES = 2
@@ -143,6 +145,7 @@ class NodeHealth:
 
     def __init__(self):
         self.failed = {}
+        self.proved_healthy = False
         self.fault = None        # why this node's GPUs, not a task, are to blame
 
     def failure(self, tid, cohort):
@@ -151,6 +154,7 @@ class NodeHealth:
 
     def success(self):
         self.failed.clear()
+        self.proved_healthy = True
         self.publish()
 
     def publish(self):
@@ -168,11 +172,14 @@ class NodeHealth:
     def left_to_others(self, stage, tid):
         """True when the task last failed on this node, this node has finished nothing since, and another live node
         can take it: one broken node must not use up both attempts."""
-        if not self.failed:
+        if self.proved_healthy and not self.failed:
             return False
-        errors = failures(tid).get("errors") or [{}]
+        record = failures(tid)
+        if not self.failed and not record.get("count"):
+            return False
+        errors = record.get("errors") or [{}]
         return (errors[-1].get("host") == socket.gethostname() and errors[-1].get("code") == code_version()
-                and bool(other_nodes(stage)))
+                and any(not peer.get("failed_in_a_row") for peer in other_nodes(stage)))
 
     def may_restart_stopped(self):
         """Whether this node may use the automatic restarts of stopped tasks: not while its own tasks fail in a row,
@@ -209,6 +216,7 @@ def record_done_time(stage, it, tid, seconds):
     try:
         atomic_write_json(done_times_dir() / f"{tid}.json", {"task_id": tid, "stage": stage, "cohort": it["cohort"],
                                                              "key": it.get("key"), "seconds": round(seconds, 1),
+                                                             **operations.measured(it),
                                                              "host": socket.gethostname(), "at": time.time()})
     except OSError:
         pass
@@ -566,7 +574,7 @@ def launch(stage, it):
             beat(state="working", doing="running a task", task_id=tid, stage=stage, cohort=cohort, key=it.get("key"),
                  task_started=t0)
             try:
-                rc = _run_child(stage, cohort, tid, tfile)
+                rc = operations.monitored(_run_child, stage, it, tid, tfile, code_version(), CRASH)
                 if rc == 0:
                     record_done_time(stage, it, tid, time.time() - t0)
                 elif rc != RESUMABLE and not STOP["flag"]:
@@ -612,6 +620,9 @@ def _run_child(stage, cohort, tid, tfile):
     child_env = dict(os.environ, V8_EXIT_FILE=str(exit_file), PYTHONUNBUFFERED="1", V8_FAILURE_TOKEN=token,
                      SRGC_PROGRESS_DIR=str(env.v9_root() / ".state" / "progress" / tid),
                      CUDA_VISIBLE_DEVICES=os.environ.get("CUDA_VISIBLE_DEVICES", "0,1,2,3"))
+    left = operations.ops.remaining_seconds()
+    if left is not None:  # a new child must not restart the worker's allocation clock
+        child_env["H100_DEADLINE_EPOCH"] = str(time.time() + left)
     say(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {socket.gethostname()} stage={stage} cohort={cohort} task={tid}")
     with open(say.path or log_path(), "a") as fh:
         if STOP["flag"]:
@@ -630,6 +641,7 @@ def _run_child(stage, cohort, tid, tfile):
         cleaner.start()
         for line in output_lines(proc.stdout, heard):
             heard["at"] = time.time()
+            operations.observe(line)
             sys.stdout.write(line)
             fh.write(line)
             m = ERROR_LINE.match(line.strip())
@@ -1139,12 +1151,16 @@ def work(stages):
     progressed_once = False
     last_wait, passes, rounds, after_wait = None, 0, -1, False
     health = NodeHealth()
+    schedule = operations.Schedule()
     if BEAT["beat"] is not None:
         BEAT["beat"].rec["stages"] = list(stages)
 
     def attempt(stage, it):
         """Run one task; True when it finished."""
         tid = task_id(it["task"])
+        if not schedule.ready([it]):  # estimates can expire while the previous task was running
+            return False
+        it["_estimate_seconds"] = schedule.estimate(it)
         attempted.add(tid)
         CRASH.update(judged=False, fault=None)
         rc = launch(stage, it)
@@ -1194,6 +1210,7 @@ def work(stages):
             seen += items
             ready = [it for it in items if it["state"] == "ready" and it.get("task") and
                      task_id(it["task"]) not in attempted]
+            ready = schedule.ready(ready)
             late += [(stage, it) for it in ready if it.get("late")]
             ready = [it for it in ready if not it.get("late")]
             for it in ready:
@@ -1229,6 +1246,9 @@ def work(stages):
         if progressed or STOP["flag"]:
             last_wait, passes, after_wait = None, 0, False
             continue
+        if schedule.deferred:
+            say(f"allocation too short for {len(schedule.deferred)} task(s); left available to other nodes")
+            break
         why = wait_reason(seen)
         if why is None and others_take:
             why = (f"{len(others_take)} task(s) failed on this node and are left to another live node until this one "

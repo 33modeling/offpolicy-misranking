@@ -20,8 +20,8 @@
 
 - A GPU task that can run longer than 30 minutes must save what it has finished and continue from there after a kill
   (training: `latest.pt`; measurement: rows per chunk; evaluation: rewards per question, `v9/v9lib/eval_resume.py`; scoring and cache
-  blocks inside an update, `v9/v9lib/step_resume.py`). Evaluations and these blocks save once an hour
-  (`V9_SAVE_SECONDS`) and at a stop signal; nodes live 3 to 9 hours, so plan for 3.
+  blocks inside an update, `v9/v9lib/step_resume.py`). Evaluations and these blocks save before gathering ranks,
+  on a handled stop and after the adaptive interval in section 8.1.
   Each such task needs a test that stops it part-way and compares the resumed result with an uninterrupted one. Nodes are stopped
   at any time; a task without a save point is started over on every node (V9-003: 30 starts, 0 finished, 11 days).
 - The status screen must show a number that moves whenever work is done, and must name a task that is started again
@@ -186,8 +186,8 @@ Read it from the bottom; the last two lines (the box) are the summary.
   - `never finishes`: an unfinished task that workers started 3 times or more (`$WORK/v9/.state/starts/<task id>.jsonl`, counted since
     2026-12-16): nodes stop before the task ends. A training continues from its last saved update and an evaluation from its saved questions
     (`<cohort>/evaluations/partial/`), so the task still advances; report the task, its count and the nodes.
-  - `continues` (attention): an evaluation started 3 times or more that has saved questions, with their number (`120 of 300 (40%)`). Saved
-    about once an hour. Normal while the number grows between two checks hours apart; the same number after two node changes is a finding.
+  - `continues` (attention): an evaluation started 3 times or more that has saved questions, with their number (`120 of 300 (40%)`). Check
+    how many survived each restart (section 8.1). Normal while the number grows between two checks hours apart; the same number after two node changes is a finding.
   - A line starting with `✗` is a real problem: `planning error` (a stage could not be planned), `screen counts disagree` or `summary does not add up`
     (the screen contradicts itself). Do not trust the counts; report it.
 - **`--full` words**: per cohort `done N of M`, `running`, `can start` (ready), `restart by themselves`, `waiting` (blocked, with the reason, e.g.
@@ -327,8 +327,8 @@ how the next case of this kind is caught on the first day.
 
 | Task | What is saved, and when | Where (below `$WORK/v9/<cohort>/`) | Lost at a stop |
 |---|---|---|---|
-| training | the state after every update | `runs/<run id>/latest.pt` | the update that was running |
-| long block inside one update: SR-cache rebuild (X16, V10 `seq_refresh`; Qwen about 4.5 h), On selection scoring (also V10 `seq`; Qwen about 1.4 h) | every finished prompt, about once an hour and at once on SIGTERM/SIGINT | `partial-updates/<run id>/rank<r>of<w>.jsonl` | nothing on a stop signal; up to one hour on a hard kill |
+| training | the two most recent distinct updates | `runs/<run id>/resume-v9/checkpoints.json` and `latest.pt` | the unfinished update |
+| long block inside one update: SR-cache rebuild (X16, V10 `seq_refresh`; Qwen about 4.5 h), On selection scoring (also V10 `seq`; Qwen about 1.4 h) | finished prompts at the adaptive interval, before gather and on SIGTERM/SIGINT | `partial-updates/<run id>/rank<r>of<w>.jsonl` | in-flight prompts and any unflushed rows on a hard kill |
 | evaluation (the final evaluation of every run, X19 curves, X20 re-scoring) and benchmark (X12, X25) | every finished question, same rhythm | `evaluations/partial/<snapshot>__<spec>/`, `evaluations/partial/bench-<task id>/` | the same |
 | V10 `e1` scoring pass | nothing; the task takes minutes and starts again | - | the pass that was running |
 | V11 measurement of success rates (f4, f11) / of gradients (f2) | every finished chunk of 20 prompts / every finished prompt | `rows.jsonl` / `parts/` of the task | the chunk or prompt that was running |
@@ -337,12 +337,17 @@ how the next case of this kind is caught on the first day.
 How it looks in the worker log (`$WORK/v9/logs/worker-<host>-*.log`):
 - a start that continues: `V9 evaluation resumes: rank R reuses N of M finished question(s) from <path>` or
   `V9 update resumes: rank R reuses N of M finished prompt(s) of this <kind> block from <path>`;
-- while it runs: `question N of M (rank 0; evaluation, saved about once an hour)` and
-  `<kind> block: N / M on rank 0 (saved about once an hour)`.
+- watch `question N of M (rank 0; evaluation)` or `<kind> block: N / M on rank 0` between saves.
 
-The save is hourly, so the number of saved questions in a `continues` line can stand still for up to an hour while
-the task works. The `question N of M` text in `--full` and in the log moves in between. A block of fewer than
-12 prompts and the training step itself are not saved in parts; they are short.
+`V9_SAVE_SECONDS` caps the interval at prompt boundaries (default 3600, zero saves each prompt).
+`H100_DEADLINE_EPOCH`, `SLURM_JOB_END_TIME` and `H100_EXPECTED_LIFETIME_SECONDS` shorten it as time runs out.
+With a deadline, the worker prefers shorter tasks within a stage and keeps long resumable work eligible across allocations.
+An optimizer update and training blocks under 12 prompts restart as a unit.
+
+If the latest state fails SHA-256 verification, the next worker first checks the indexed snapshot at that update,
+then the previous verified state. Preserve the entire run and report the failure if no valid state remains.
+`bash scripts/run.sh status --full` shows the H100 fleet. Inspect `$WORK/.h100-ops/summary.json` for audit issues
+and `$WORK/.h100-ops/attempts/` for per-task events. Missing fixed evaluation rewards remain unmeasured.
 
 ### 8.2 Before the first check
 
@@ -474,7 +479,7 @@ errors:   <lines of a failed collect or export, or "none">
 | queue, broken node, restarts | `v9/v9lib/orchestrate.py`, `stages.py` | `test_broken_node.py`, `test_worker_wait.py` |
 | GPU check, processes left on a GPU | `v9/v9lib/gpu_check.py` (the same file in every cluster project: change all together), `orchestrate.py` | `test_gpu_fault.py` |
 | status screen | `v9/v9lib/status_view.py`, `unfinished.py` | `test_status_view.py`, `test_unfinished.py` |
-| save and continue | `v9/v9lib/eval_resume.py`, `step_resume.py` | `test_eval_resume.py`, `test_step_resume.py`, `test_x15_resume.py` |
+| save and continue | `v9/v9lib/eval_resume.py`, `step_resume.py`, `checkpoints.py` | `test_eval_resume.py`, `test_step_resume.py`, `test_x15_resume.py` |
 | measurements, benchmarks, Llama | `v9/v9lib/measure.py`, `bench.py`, `llama.py` | `test_measure.py`, `test_bench.py`, `test_llama.py`, `test_fixes_20261225.py` |
 | code verifier v4, count on saved answers | `v9/v9lib/code_verifier.py`, `rescore_code.py` (`srgc_rebuttal/` itself must not change: its digest identifies the saved runs) | `test_fixes_20261225.py` |
 | progress record | `scripts/progress.py`, `scripts/progress_plan.py`, `v9/v9lib/status_view.py` (`write_progress`) | `test_progress.py` |
@@ -483,7 +488,10 @@ errors:   <lines of a failed collect or export, or "none">
 | V11 stages, arms, decision, report | `v11/v11lib/` (file table in `v11/README.md`); joined to the queue in `v9/v9lib/stages.py` | `v11/tests/` |
 | V10 rule, engine, stages, report | `v10/v10lib/`; joined to the queue in `v9/v9lib/stages.py` | `v10/tests/` |
 
-Tests run on the CPU; they say nothing about results on H100.
+For queue and checkpoint changes in `v9/v9lib/operations.py`, `h100_ops.py`, `completion.py` or `checkpoints.py`, run
+`CUDA_VISIBLE_DEVICES="" python3 -m pytest -q v9/tests/test_h100_switch.py v10/tests/test_h100_switch_resume.py`.
+Require identical resumed weights, rewards and decisions, intact retained records, and rejection of incomplete outputs.
+CPU tests leave H100 performance and remote completion unverified.
 
 <!-- guide-maintenance:begin -->
 ## Maintaining this guide

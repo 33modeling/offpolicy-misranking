@@ -304,6 +304,10 @@ def execute_measure(task, ctx, *, beta=None):
                     if r["prompt_id"] not in have:
                         log.append(r)
             ctx.primary(append)
+            have.update(chunk)
+            if ctx.is_primary:
+                from .operations import progress
+                progress(len(have), len(candidates), stage="measure", saved=True)
         def finish():
             rows = read_jsonl(rows_path)
             if {r["prompt_id"] for r in rows} != set(candidates):

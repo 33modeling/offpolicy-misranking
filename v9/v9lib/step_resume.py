@@ -5,8 +5,8 @@ rebuild of X16 generates for the whole candidate pool (Qwen about 4.5 h on 4xH10
 candidates plus the validation prompts (Qwen about 1.4 h). Nodes live between about 3 and 9 hours, so a killed block
 used to start again from its first prompt, and a rebuild longer than the node's life never ended.
 
-Each rank keeps the result of every finished prompt of such a block and appends them about once an hour
-(V9_SAVE_SECONDS, default 3600; also on a stop signal and before every gather) to
+Each rank keeps the result of every finished prompt of such a block and appends them at an adaptive interval
+(V9_SAVE_SECONDS, default ceiling 3600; also on a stop signal and before every gather) to
 
     $V9/<cohort>/partial-updates/<run_id>/rank<r>of<w>.jsonl
 
@@ -31,6 +31,7 @@ from pathlib import Path
 import time
 
 from .eval_resume import append_lines, enabled, end_torn_line, read_lines, save_seconds, verifier_packages
+from .operations import progress
 from .resume_rows import digest, finite, matching, scope, seal
 
 MIN_PROMPTS = 12
@@ -116,7 +117,8 @@ def resumable_class(base_class, directory, experiment=None):
             self._v9_step = {"kind": kind, "key": key, "path": path, "stored": stored, "open": None, "reused": {},
                              "sources": {p: size for p, (size, _) in found.items()}, "context": context,
                              "rank": rank, "world": world,
-                             "done": 0, "total": len(mine), "responses": spec["responses"], "seed": spec["seed"]}
+                             "done": 0, "completed": len(stored), "stage": f"{kind}-rank0-{context[:12]}-{spec['seed']}",
+                             "total": len(mine), "responses": spec["responses"], "seed": spec["seed"]}
 
         def _v9_write(self, prompt, value, seconds):
             s = self._v9_step
@@ -127,12 +129,18 @@ def resumable_class(base_class, directory, experiment=None):
                 self._v10_close(split)
                 row["half"] = digest(split["done"][prompt])
             self._v9_waiting.append(seal(row, s["context"], s["rank"], s["world"]))
+            s["completed"] += 1
             if time.monotonic() - self._v9_last >= save_seconds():
                 self._v9_save(s["path"])
+            elif s["rank"] == 0:
+                progress(s["completed"], s["total"], stage=s["stage"])
 
         def _v9_save(self, path):
             if self._v9_waiting:
                 append_lines(path, [json.dumps(r) for r in self._v9_waiting])
+                s = self._v9_step
+                if s is not None and s["rank"] == 0:
+                    progress(s["completed"], s["total"], stage=s["stage"], saved=True)
             self._v9_waiting, self._v9_last = [], time.monotonic()
 
         def _v9_save_pending(self):
@@ -158,7 +166,7 @@ def resumable_class(base_class, directory, experiment=None):
                 self._v9_flush()
             s["done"] += 1
             if int(getattr(self, "rank", 0)) == 0 and (s["done"] % 10 == 0 or s["done"] == s["total"]):
-                print(f"{s['kind']} block: {s['done']} / {s['total']} on rank 0 (saved about once an hour)", flush=True)
+                print(f"{s['kind']} block: {s['done']} / {s['total']} on rank 0", flush=True)
             row = s["stored"].get(prompt_id)
             if row is not None:
                 credit(self.cost_meter, row["seconds"])
