@@ -16432,6 +16432,36 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "2e10a07e61b0326ad970108725a9e6b65dc8fae4",
+      "at": "2026-12-29T22:30:08+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v9~11: record shutdown and resume incidents V9-012 to V9-014",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/2e10a07e61b0326ad970108725a9e6b65dc8fae4",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "b920d4752afe6aac7f4076dd8209f4c6867498e7",
+      "at": "2026-12-29T22:39:27+09:00",
+      "author": "33modeling",
+      "title": "switch-v9~11 실행 시 작업이 남으면 미완료로 종료하고 조회는 성공으로 유지",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/b920d4752afe6aac7f4076dd8209f4c6867498e7",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "8090a85ddd2e99d763a4f2b95ebc6cdd67d50d7d",
+      "at": "2026-12-29T22:44:03+09:00",
+      "author": "33modeling",
+      "title": "계획 오류가 나면 완료 표시를 막고 강제 종료한 자식의 종료 여부 확인",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/8090a85ddd2e99d763a4f2b95ebc6cdd67d50d7d",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
     }
   ]
 }

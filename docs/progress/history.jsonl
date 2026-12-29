@@ -8,3 +8,4 @@
 {"at": "2026-12-29 22:30 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v9~11 중단·재개 장애 3건과 재현 조건, 시험 결과를 기록했다. 기존 239건을 유지했다. 현재 클러스터 완료 수는 확인되지 않았다."}
 {"at": "2026-12-29 22:39 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v9~11 실행기가 대기 중인 단계를 완료로 오인하지 않도록 수정. 빈 폴더에서 X1 6건이 대기할 때 종료 코드 0에서 3으로 변경, 조회는 0 유지. CPU 93건 통과. H100 상태 미확인."}
 {"at": "2026-12-29 22:44 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v9~11 계획 오류를 완료로 표시하지 않고, 강제 종료한 자식의 실제 종료를 확인. 기존 무응답 종료 검사에서 1회 실패한 뒤 보강. CPU 96건과 반복 종료 20건 통과. H100 미확인."}
+{"at": "2026-12-29 22:45 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "Switch·SFT-Diffusion·TailSFT·OPD의 중단 및 재개 오류 15건과 CPU 검증 근거를 현황판에 추가. H100 실행 현황과 종료 원인은 미확인."}
