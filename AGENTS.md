@@ -126,7 +126,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 | `bash scripts/run.sh collect` | Rewrites the result files in `$WORK/v9/paper/` from what is measured so far. CPU only. |
 | `bash scripts/run.sh report` | Runs `collect`, then writes one text file with the status screen, every unfinished task (start count, saved update, the update each attempt started from, failure record, last 50 lines of its worker log, end of its rank stack dumps; 30 tasks in full, the rest one line each) and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
 | `sh v9/export.sh` | Runs `collect` and `status`, then packs every V9 file up to 50 MB (no checkpoints or weights) into `$WORK/v9-export/v9-export-<node>-<time>.tar.gz`. |
-| `bash scripts/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Only after the cause is fixed; see section 5. |
+| `bash scripts/run.sh retry-failed` | Sets the failure count of every failed task back to 0 (history kept). Not part of normal operation: a new commit counts from 0, so after a fix `bash scripts/run.sh` on a new node is enough. Never tell the user to run it. |
 
 `bash scripts/run.sh <stage>` (`freeze-tau`, `x1` ... `x28`, `e1` ... `e5`, `f1` ... `f16`, `collect`) runs one stage only; the operator normally does not need it. `bash scripts/run.sh --help`
 lists the words.
@@ -235,7 +235,7 @@ You may, without asking:
   what it saved (section 8.1).
 
 Never:
-- Run `bash scripts/run.sh retry-failed` on your own. It is for `STOPPED` tasks after a human fixed the cause.
+- Run `bash scripts/run.sh retry-failed`, or ask the user to. After a fix is pushed, `bash scripts/run.sh` on a new node tries the `STOPPED` tasks again.
 - Delete, move, rename or edit anything below `$WORK` (runs, checkpoints, evaluations, `.state/`, leases, `frozen/`, `locator.json`, `paper/`), or
   anything below `$WORK/v8`. Never create or edit a state, failure, done-time or evaluation file to make a task look done, failed or retried.
 - Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), `v10/frozen/rule.json`, `v11/frozen/spec.json`, or the code in `v9/`, `v10/`, `v11/`, `v8/`, `srgc_rebuttal/`,
@@ -272,7 +272,7 @@ Your part is only to make sure a worker is running.
 | `no node is working · start: nothing can start now, ...` | Section 6.1. Start nothing. |
 | `no node is working · start: sh v9/run.sh ...` and LEFT > 0 | Check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
 | `NODE STOPPED` | Report the host: its GPUs need a check. Start nothing there. |
-| `STOPPED` | Do not retry. Report the task, the error and the log path. The human fixes the cause and runs `retry-failed`. |
+| `STOPPED` | Do not retry. Report the task, the error and the log path. After the fix is pushed, `bash scripts/run.sh` on a new node tries it again by itself. |
 | `✗` line (`planning error`, `screen counts disagree`, `summary does not add up`) | Report the exact line. Change nothing. |
 | Row `other code version (git pull)` | Report which nodes; they run a different commit than this checkout. |
 | WAITING stays and `--full` says `waiting for V8 ...` | Nothing in V9 can start those; the V8 queue produces them. Report the reason text. |
