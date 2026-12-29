@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-12-29T22:45:08+09:00",
+  "recorded_at": "2026-12-29T22:52:49+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
     "source_commit": "8090a85ddd2e99d763a4f2b95ebc6cdd67d50d7d",
@@ -12214,6 +12214,15 @@
           "text": "공유 완료 파일을 전수 검사한다. 직접 실행하거나 실행 중인 작업자에 다시 접속하면 미완료는 4로 반환하고 직접 시작한 작업자의 오류 1·130·137은 그대로 알린다. CPU 집중 시험 7건과 사전 검사 17건이 통과했다. 재접속 후 완료는 0, 미완료는 4로 확인했다. H100에서의 재개 여부와 실제 종료 사유는 미확인이다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/tailsft-rebuttal/commit/ffebce6a6fa656b6d7a4750eb77b8793d10e23bf"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "개발",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "종료 코드 수정 후 TailSFT 전체 CPU 시험 100건이 건너뛴 항목 없이 모두 통과했다. 공통 사전 검사 17건도 통과했다. H100 재개와 실제 종료 사유는 미확인이다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/tailsft-rebuttal/commit/ffebce6a6fa656b6d7a4750eb77b8793d10e23bf"
         }
       ]
     },
@@ -12484,6 +12493,69 @@
           "text": "opd-v26~28을 실험 묶음별로 집계했다. CPU 시험에서 세부 작업 38,380개를 계획한 빈 대기열의 기본 상태는 110줄에서 25줄로, 상세 상태는 2,614줄에서 2,000줄 미만으로 줄었다. 평가 전에는 모델을 받지 않는다. opd-v14와 opd-v21은 질문 원문이 없으면 미측정 상태를 표시한다. 중단 시험·현황 표시·사전 등록 해시 검사 38건이 통과했다. H100에서의 재개 여부와 실제 종료 사유는 미확인이다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/opd-multilingual/commit/548b6b547e5363b140bebbaf14d531793975eeff"
+        }
+      ]
+    },
+    {
+      "id": "OPD-RESUME-005",
+      "title": "교사 응답 생성이나 언어 판별 중 끊기면 훈련 입력 전체를 다시 처리함",
+      "area": "opd-v18 교사 응답",
+      "severity": "high",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "교사 표본을 따로 생성하는 reference_panel 함수는 모든 훈련 입력의 응답과 언어를 구한 뒤에만 references.json을 썼다.",
+      "impact": "교사 응답을 이미 생성했어도 최종 저장 전에 노드가 바뀌면 처음부터 다시 생성할 수 있다.",
+      "attribution": "사용자의 중단 제보 후 코드와 CPU 시험으로 확인했다. 최초 도입 커밋은 확인하지 못했다.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 전 코드",
+          "url": "https://github.com/33modeling/opd-multilingual/blob/548b6b547e5363b140bebbaf14d531793975eeff/src/opdgrid/v18_lid.py#L133"
+        },
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/0825e157f7952e79eb91045717f2acdab4b49d18"
+        },
+        {
+          "kind": "source",
+          "label": "중단·재개 시험",
+          "url": "https://github.com/33modeling/opd-multilingual/blob/0825e157f7952e79eb91045717f2acdab4b49d18/tests_grid/test_node_recovery.py#L50"
+        },
+        {
+          "kind": "source",
+          "label": "호출 위치",
+          "url": "https://github.com/33modeling/opd-multilingual/blob/548b6b547e5363b140bebbaf14d531793975eeff/src/opdgrid/v18_run.py#L281"
+        },
+        {
+          "kind": "source",
+          "label": "12개 조건 통합 시험",
+          "url": "https://github.com/33modeling/opd-multilingual/blob/0825e157f7952e79eb91045717f2acdab4b49d18/tests_grid/test_v18_audit.py#L391"
+        },
+        {
+          "kind": "source",
+          "label": "중단 전후 관찰 기록",
+          "url": "https://github.com/33modeling/opd-multilingual/blob/0825e157f7952e79eb91045717f2acdab4b49d18/docs/node-recovery-2026-12-29.md#L29"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "사용자",
+          "type": "reported",
+          "status": "open",
+          "text": "내 h100 클러스터가 주기적으로 종료되는데 / 지금 실험이 끝까지 안돌고 끝나느거 같아",
+          "evidence_kind": "user_report",
+          "url": "https://github.com/33modeling/opd-multilingual/blob/548b6b547e5363b140bebbaf14d531793975eeff/src/opdgrid/v18_lid.py#L133"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "개발",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "교사와 실험 설정별로 부분 응답을 저장하고 문항 수·시드·언어가 맞아야 재사용한다. CPU에서 디코딩 중단 후 재생성한 응답이 6개에서 0개로 줄었다. 2개 생성 후 중단하면 남은 4개만 생성했고, 담당자가 바뀐 뒤에는 기록하지 않았다. 수정 전 실패한 3건을 포함해 52건이 통과했다. 중복을 포함한 통합 재검사 4건도 통과했다. 12개 조건 중 교사 응답을 복원한 두 조건의 교사 생성 시간과 총시간은 미측정으로 남겼다. H100에서의 재개 여부와 실제 종료 사유는 미확인이다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/opd-multilingual/commit/0825e157f7952e79eb91045717f2acdab4b49d18"
         }
       ]
     }
