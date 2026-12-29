@@ -186,3 +186,36 @@ def test_extra_cost_of_the_split_is_small_on_the_tiny_model():
     score(backend, ids, seed=12)
     total = time.perf_counter() - began
     assert 0 <= backend.v10_last["extra_seconds"] < total
+
+
+def test_changed_world_pairs_full_and_half_projections(tmp_path, monkeypatch):
+    from srgc_rebuttal.torch_backend import TorchBackend
+
+    backend, ids = half_backend(tmp_path, tmp_path)
+    ids = ids[:16]
+    backend.rank, backend.world = 0, 4
+
+    def stop_before_collective(self, local):
+        raise Killed("other ranks absent")
+
+    with monkeypatch.context() as m:
+        m.setattr(TorchBackend, "_gather", stop_before_collective)
+        with pytest.raises(Killed):
+            score(backend, ids)
+    # Only rank 0 is present in this CPU simulation. Remove one companion vector.
+    import json
+    path = tmp_path / "v10-half-rank0of4.jsonl"
+    lines = path.read_text().splitlines()
+    assert json.loads(lines[0])["prompt"] == ids[0]
+    path.write_text("\n".join(lines[1:]) + "\n")
+    actual, _ = half_backend(tmp_path, tmp_path)
+    with monkeypatch.context() as m:
+        calls = count_generation(actual, m)
+        got = score(actual, ids)
+    assert calls == [p for p in ids if p not in ids[4::4]]
+    plain, _ = half_backend()
+    want = score(plain, ids)
+    assert actual.v10_last["reused"] == 3
+    for p in ids:
+        assert np.array_equal(got[p], want[p])
+        assert np.array_equal(actual.v10_last["half_a"][p], plain.v10_last["half_a"][p])

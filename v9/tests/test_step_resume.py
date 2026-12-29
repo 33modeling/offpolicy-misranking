@@ -6,6 +6,7 @@ import pytest
 
 from v9lib import eval_resume, orchestrate, status_view, step_resume
 from v9lib.common import item
+from v9lib.resume_rows import seal
 
 from test_eval_resume import Killed, count_generation, tiny
 from test_status_view import fake_plan, render
@@ -59,6 +60,9 @@ def test_killed_cache_rebuild_continues_and_is_charged_in_full(tmp_path, monkeyp
     rows = [json.loads(x) for x in path.read_text().splitlines()]
     for r in rows:
         r["seconds"] = 100.0
+        context = r.pop("context")
+        del r["checksum"]
+        r.update(seal(r, context, 0, 1))
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
     events = []
     backend, _ = wrapped(tmp_path, events)
@@ -124,9 +128,20 @@ def test_status_shows_saved_questions_of_an_evaluation_that_is_started_often(tmp
     assert "never finishes" in render(plan, full=False)
     d = eval_resume.partial_dir(tmp_path / "v9" / "qwen_mbpp", task)
     d.mkdir(parents=True)
-    (d / "total.json").write_text('{"questions": 300}')
-    for r in range(4):
-        (d / f"rank{r}of4.jsonl").write_text("".join(json.dumps({"question": f"{r}-{k}"}) + "\n" for k in range(30)))
+    from test_cache_layout import Backend
+    backend = eval_resume.resumable_class(Backend, d, task)
+    ids = list(map(str, range(300)))
+    for rank in range(4):
+        b = backend(rank, 4)
+        rollout = b._rollout
+
+        def interrupt(p, responses, seed):
+            if len(b.generated) == 30:
+                raise Killed(p)
+            return rollout(p, responses, seed)
+        b._rollout = interrupt
+        with pytest.raises(Killed):
+            b.evaluate(ids, seed=5, responses=8)
     text = render(plan, full=False)
     assert "120 of 300 (40%)" in text and "continues" in text and "never finishes" not in text
 
@@ -156,13 +171,14 @@ def test_status_shows_saved_updates_of_a_training_that_is_started_often(tmp_path
     assert "never finishes" in text and "saved update: 90 of 275" in text
 
 
-def test_nothing_is_written_before_an_hour_has_passed(tmp_path, monkeypatch):
+def test_gather_saves_once_per_block_even_before_an_hour_has_passed(tmp_path, monkeypatch):
     backend, ids = wrapped(tmp_path)
     ids, path = ids[:14], step_resume.partial_dir(tmp_path, "run") / "rank0of1.jsonl"
     first = score(backend, ids)
-    assert not path.exists()                                 # finished within the hour: only in memory
+    assert len(path.read_text().splitlines()) == 14
     calls = count_generation(backend, monkeypatch)
     assert all(np.array_equal(score(backend, ids)[i], first[i]) for i in ids) and calls == []
+    assert len(path.read_text().splitlines()) == 14
     backend._v9_last -= 3601
-    score(backend, ids, seed=12)                             # the next finished prompt writes what was waiting
-    assert len(path.read_text().splitlines()) == 15 and len(backend._v9_waiting) == 13
+    score(backend, ids, seed=12)
+    assert len(path.read_text().splitlines()) == 28 and not backend._v9_waiting

@@ -10,3 +10,4 @@
 {"at": "2026-12-29 22:44 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v9~11 계획 오류를 완료로 표시하지 않고, 강제 종료한 자식의 실제 종료를 확인. 기존 무응답 종료 검사에서 1회 실패한 뒤 보강. CPU 96건과 반복 종료 20건 통과. H100 미확인."}
 {"at": "2026-12-29 22:45 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "Switch·SFT-Diffusion·TailSFT·OPD의 중단 및 재개 오류 15건과 CPU 검증 근거를 현황판에 추가. H100 실행 현황과 종료 원인은 미확인."}
 {"at": "2026-12-29 22:52 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "opd-v18 교사 응답 재생성 문제와 TailSFT 전체 CPU 시험 100건을 기록. H100 종료 사유와 재개 상태 미확인."}
+{"at": "2026-12-29 23:51 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v9~11 학습 결과 수집 전에 완료 문항을 저장. 프로세스 수 변경 시 생성 시드와 입력이 같은 결과만 재사용. CPU 시험 112건 통과. H100 실측 미확인."}

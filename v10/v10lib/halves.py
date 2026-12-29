@@ -332,6 +332,7 @@ def half_class(base_class, directory=None):
         def _v10_open(self, st):
             from v9lib.eval_resume import end_torn_line, read_lines
             from v9lib.step_resume import policy_digest
+            from v9lib.resume_rows import digest, finite
             import os
             from pathlib import Path
             path = Path(directory) / FILE.format(rank=st["rank"], world=st["world"])
@@ -339,7 +340,7 @@ def half_class(base_class, directory=None):
             key = {"seed": st["seed"], "responses": st["responses"], "group_size": st["group"],
                    "policy": policy_digest(self)}
             rows = read_lines(path)
-            keep = [r for r in rows if (r.get("key") or {}).get("policy") == key["policy"]]
+            keep = [r for r in rows if isinstance(r.get("key"), dict) and r["key"].get("policy") == key["policy"]]
             if len(keep) != len(rows):          # rows of an earlier policy state are dropped
                 tmp = path.with_name(path.name + ".tmp")
                 with open(tmp, "w") as handle:
@@ -348,11 +349,31 @@ def half_class(base_class, directory=None):
                     os.fsync(handle.fileno())
                 os.replace(tmp, path)
             end_torn_line(path)
-            mine = set(st["mine"])
-            st["stored"] = {r["prompt"]: {k: r[k] for k in ("mode", "value") if k in r} for r in keep
-                            if r.get("key") == key and r.get("prompt") in mine
-                            and r.get("mode") in ("zero", "total", "vector")
-                            and (r["mode"] != "vector" or isinstance(r.get("value"), list))}
+            step = getattr(self, "_v9_step", None)
+            if step is not None:
+                # A reused projection needs its own half from the same rank and layout.
+                # No other file is modified when the number of ranks changes.
+                for world in set(step["sources"].values()):
+                    source = keep if world == st["world"] else read_lines(
+                        Path(directory) / FILE.format(rank=st["rank"], world=world))
+                    for r in source:
+                        p = r.get("prompt")
+                        if not isinstance(p, str) or step["sources"].get(p) != world or r.get("key") != key:
+                            continue
+                        half = {k: r[k] for k in ("mode", "value") if k in r}
+                        v = half.get("value")
+                        if half.get("mode") == "vector":
+                            if not isinstance(v, list) or len(v) != self.projection_dim or not all(finite(x) for x in v):
+                                continue
+                        elif half.get("mode") not in ("total", "zero"):
+                            continue
+                        check = step["stored"][p].get("half")
+                        if (check is None and world == st["world"]) or check == digest(half):
+                            st["stored"][p] = half
+                for p, world in step["sources"].items():
+                    if world != st["world"] and p not in st["stored"]:
+                        # An incomplete foreign pair must be regenerated without dropping this rank's good work.
+                        step["stored"].pop(p, None)
             st["path"], st["key"] = path, key
 
         def _v10_drop(self, st):

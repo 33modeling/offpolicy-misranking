@@ -6,7 +6,7 @@ candidates plus the validation prompts (Qwen about 1.4 h). Nodes live between ab
 used to start again from its first prompt, and a rebuild longer than the node's life never ended.
 
 Each rank keeps the result of every finished prompt of such a block and appends them about once an hour
-(V9_SAVE_SECONDS, default 3600; at once on a stop signal) to
+(V9_SAVE_SECONDS, default 3600; also on a stop signal and before every gather) to
 
     $V9/<cohort>/partial-updates/<run_id>/rank<r>of<w>.jsonl
 
@@ -31,6 +31,7 @@ from pathlib import Path
 import time
 
 from .eval_resume import append_lines, enabled, end_torn_line, read_lines, save_seconds, verifier_packages
+from .resume_rows import digest, finite, matching, scope, seal
 
 MIN_PROMPTS = 12
 
@@ -58,7 +59,16 @@ def credit(meter, seconds):
             meter._v9_credit += float(seconds)
 
 
-def resumable_class(base_class, directory):
+def _valid(row, key, dim):
+    values, seconds = row.get("value"), row.get("seconds")
+    if row.get("key") != key or not finite(seconds) or seconds < 0 or not isinstance(values, list):
+        return False
+    if key["kind"] == "evaluate":
+        return len(values) == key["responses"] and all(finite(v) and v in (0, 1) for v in values)
+    return len(values) == dim and all(finite(v) for v in values)
+
+
+def resumable_class(base_class, directory, experiment=None):
     import numpy as np
     # the projected gradient of a prompt is rebuilt from the _project calls; only for a backend that adds them up so
     try:
@@ -77,13 +87,14 @@ def resumable_class(base_class, directory):
             rank, world = int(getattr(self, "rank", 0)), int(getattr(self, "world", 1))
             mine = list(ids)[rank::world]
             key = {"kind": kind, **spec, "packages": verifier_packages(), "policy": policy_digest(self)}
+            context = scope(self, directory, ids, [experiment, bool(getattr(self, "v10_split", False))])
             path = Path(directory) / f"rank{rank}of{world}.jsonl"
             self._v9_rank_path = path
             path.parent.mkdir(parents=True, exist_ok=True)
             rows = read_lines(path)
             # one block at a time is kept: the selection of one update has several (validation, candidates), so rows
             # of the same policy stay and rows of an earlier policy are dropped
-            keep = [r for r in rows if (r.get("key") or {}).get("policy") == key["policy"]]
+            keep = [r for r in rows if isinstance(r.get("key"), dict) and r["key"].get("policy") == key["policy"]]
             if len(keep) != len(rows):
                 tmp = path.with_name(path.name + ".tmp")
                 with open(tmp, "w") as handle:
@@ -95,17 +106,27 @@ def resumable_class(base_class, directory):
             self._v9_waiting = [r for r in self._v9_waiting if r["key"]["policy"] == key["policy"]]
             if self._v9_last is None:
                 self._v9_last = time.monotonic()
-            stored = {r["prompt"]: r for r in keep + self._v9_waiting if r.get("key") == key and r.get("prompt") in set(mine)
-                      and isinstance(r.get("value"), list) and isinstance(r.get("seconds"), (int, float))}
+            found = matching(directory, rank, world, ids, context, "prompt",
+                             lambda r: _valid(r, key, getattr(self, "projection_dim", None)),
+                             local=keep + self._v9_waiting)
+            stored = {p: row for p, (_, row) in found.items()}
             if stored:
                 print(f"V9 update resumes: rank {rank} reuses {len(stored)} of {len(mine)} finished prompt(s) of this "
                       f"{kind} block from {path}", flush=True)
             self._v9_step = {"kind": kind, "key": key, "path": path, "stored": stored, "open": None, "reused": {},
+                             "sources": {p: size for p, (size, _) in found.items()}, "context": context,
+                             "rank": rank, "world": world,
                              "done": 0, "total": len(mine), "responses": spec["responses"], "seed": spec["seed"]}
 
         def _v9_write(self, prompt, value, seconds):
             s = self._v9_step
-            self._v9_waiting.append({"key": s["key"], "prompt": prompt, "value": value, "seconds": seconds})
+            row = {"key": s["key"], "prompt": prompt, "value": value, "seconds": seconds}
+            split = getattr(self, "_v10", None)
+            if s["kind"] == "score" and split is not None:
+                # The V10 scorer writes its companion vector before this projection.
+                self._v10_close(split)
+                row["half"] = digest(split["done"][prompt])
+            self._v9_waiting.append(seal(row, s["context"], s["rank"], s["world"]))
             if time.monotonic() - self._v9_last >= save_seconds():
                 self._v9_save(s["path"])
 
@@ -170,6 +191,9 @@ def resumable_class(base_class, directory):
                         self._v9_waiting = []
                         raise RuntimeError(f"stored scoring gradient of {prompt} differs from the computed one")
                 local = {p: s["reused"].get(p, v) for p, v in local.items()}
+            if s is not None:
+                # SIGKILL during an all-gather bypasses every exception and finally handler.
+                self._v9_save_pending()
             return super()._gather(local)
 
         def evaluate(self, ids, *, seed, responses=8):
@@ -209,8 +233,11 @@ def install(cluster_child, cohort_root, task):
         return True
     directory = partial_dir(cohort_root, task["run_id"])
 
+    fields = ("run_id", "training_seed", "cohort_id", "method_id", "method", "input_bundle", "learning_rate_override")
+    experiment = digest({k: task.get(k) for k in fields})
+
     def protected_backend_class(base_class):
-        return resumable_class(original(base_class), directory)
+        return resumable_class(original(base_class), directory, experiment)
     protected_backend_class._v9_step_resume = True
     cluster_child.protected_backend_class = protected_backend_class
     return True
