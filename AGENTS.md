@@ -12,7 +12,7 @@
   changing the code, inputs or results of an in-flight or archived experiment.
 - Keep executable experiment code in this repository, not the manuscript repository.
 - Keep experiment-code bug reports, fixes, failures and verification in the permanent
-  `research-bug-board` ledger published at `77modeling.pages.dev/paper-code-bugs/`.
+  `research-bug-board` ledger published at `33modeling.pages.dev/paper-code-bugs/`.
   Preserve existing incidents and events; append corrections and status changes.
   Include original user reports and old commits. Never equate CPU tests with actual
   remote model performance or completion. Verify retention with
