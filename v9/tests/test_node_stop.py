@@ -12,6 +12,17 @@ import child
 from v9lib import eval_resume, orchestrate, step_resume
 
 
+def test_rank_exit_wait_ignores_a_reused_pid(monkeypatch):
+    killed = []
+    first = {41: (1, "a"), 42: (1, "changed")}
+    tables = iter([first, first, {41: (1, "new")}])
+    monkeypatch.setattr(orchestrate, "process_table", lambda: next(tables))
+    monkeypatch.setattr(orchestrate.os, "kill", lambda pid, sig: killed.append((pid, sig)))
+    assert orchestrate.kill_left({41: "a", 42: "b"}) == [41]
+    assert killed == [(41, signal.SIGKILL)]
+    assert next(tables, None) is None
+
+
 class Backend:
     rank, world = 0, 2
     train_parameters = ()

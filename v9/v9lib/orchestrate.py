@@ -474,7 +474,8 @@ def _run_child(stage, cohort, tid, tfile):
         exits, summary_rank = [], None
         heard = {"at": time.time()}
         threading.Thread(target=watch_silence, args=(proc, heard, tid), daemon=True).start()
-        threading.Thread(target=watch_end, args=(proc, heard, tid, progress), daemon=True).start()
+        watchdog = threading.Thread(target=watch_end, args=(proc, heard, tid, progress), daemon=True)
+        watchdog.start()
         for line in proc.stdout:
             heard["at"] = time.time()
             sys.stdout.write(line)
@@ -501,6 +502,9 @@ def _run_child(stage, cohort, tid, tfile):
                 saved = int(m.group(1))
         rc = proc.wait()
         STOP["child"] = None
+        if heard.get("ended"):
+            # A rank can close the pipe before it finishes exiting. Keep this task's lease during cleanup.
+            watchdog.join(timeout=1.0 + RANK_EXIT_WAIT)
     child_code = None
     if exit_file.is_file():
         try:
@@ -693,6 +697,9 @@ def descendants(pid):
     return out
 
 
+RANK_EXIT_WAIT = 2.0
+
+
 def kill_left(found):
     """SIGKILL to the processes of descendants() that still run (same pid and start time); returns them."""
     table = process_table()
@@ -702,6 +709,14 @@ def kill_left(found):
             os.kill(p, signal.SIGKILL)
         except OSError:
             pass
+    # Delivery is asynchronous. Wait only for these exact processes, never a new owner of the same PID.
+    deadline = time.monotonic() + RANK_EXIT_WAIT
+    waiting = left
+    while waiting and time.monotonic() < deadline:
+        table = process_table()
+        waiting = [p for p in waiting if p in table and table[p][1] == found[p]]
+        if waiting:
+            time.sleep(0.05)
     return left
 
 

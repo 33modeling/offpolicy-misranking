@@ -51,6 +51,25 @@ def test_previous_report_cannot_cover_a_blocked_collection(queue, monkeypatch):
     assert worker._main_work("all", ["x1", "collect"]) == 3
 
 
+@pytest.mark.parametrize("full", [False, True])
+def test_unreadable_stage_never_looks_complete(queue, full, tmp_path):
+    (tmp_path / "v9").mkdir()
+
+    def plan(stage):
+        if stage == "x2":
+            raise RuntimeError("cannot read inputs")
+        return queue.get(stage, [])
+
+    lines = []
+    status_view.render(plan, worker.task_id, out=lines.append, full=full)
+    output = "\n".join(lines)
+    assert "ALL DONE" not in output and "All experiments: finished" not in output
+    assert "planned tasks only" in lines[-2] and "Completion unknown" in lines[-1]
+    records = (tmp_path / "v9/progress/lines.txt").read_text()
+    assert "progress x2 ->" not in records
+    assert "x2: planning error (excluded from totals)" in records
+
+
 @pytest.mark.parametrize("state", ["ready", "retrying", "running", "failed", "blocked"])
 def test_unfinished_state_keeps_worker_from_returning_success(queue, state, monkeypatch):
     monkeypatch.setattr(worker, "work", lambda stages: [])

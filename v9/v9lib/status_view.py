@@ -747,6 +747,9 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     start = (f"nothing can start now, {idle_left} task{'s wait' if idle_left != 1 else ' waits'} (why: status --full)"
              if idle_left else START)
     top = summary_top(by_stage, stages, tasks, working, times, n_work_nodes(working_rows), now, full, other, start)
+    if errors:
+        top.update(lo=None, hi=None, unknown_why="planning error")
+        top["box"]["finish"] = "unknown"
     mine = [i for i in working if i["run"].get("host") == here]
     mine_text = ", ".join(f"{task_name(i)} ({STAGE_TITLES[i['stage']].split(' ')[0]})"
                           + (f" · {progress(i['run'])}" if progress(i["run"]) else "") for i in mine)
@@ -775,7 +778,9 @@ def render(plan, task_id, out=print, gpus=None, full=False):
             out(f"   {STAGE_TITLES[s]}: {eta_text(lo, hi, now)[1]}{tail}")
             if span(lo) != span(hi):
                 out(paint(f"     longer end if only one node works on it · {why}", "dim"))
-    if unknown:
+    if errors:
+        out("   All experiments: unknown (planning error)")
+    elif unknown:
         wrap(f"All experiments: unknown until {', '.join(unknown)} can start and has a measured task time"
              + (f" (the rest: {eta_text(sum(lows), sum(highs), now)[0]})" if lows else ""), "   ", "     ", out)
     elif lows:
@@ -975,14 +980,20 @@ def render(plan, task_id, out=print, gpus=None, full=False):
 
     # invariants: read back in --full against the drawn counts, in the default screen against the stages
     parts = bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted if full else {})
-    for line in _box().screen(details=details if full else (), **top, **parts):
+    screen = _box().screen(details=details if full else (), **top, **parts)
+    if errors:
+        # The shared summary can count only planned tasks. A missing stage isn't an empty stage.
+        screen[-2] += " · planned tasks only"
+        if not top["box"]["left"]:
+            screen[-1] = paint("┃ Completion unknown · planning error: " + ", ".join(s for s, _ in errors), "bad")
+    for line in screen:
         final(line)
-    write_progress(by_stage, stages, parts["attention"], now)
+    write_progress(by_stage, stages, parts["attention"], now, errors)
     # The worker exits from this same snapshot. Aliases and closed gates were removed above.
     return items, errors
 
 
-def write_progress(by_stage, stages, attention, now):
+def write_progress(by_stage, stages, attention, now, errors=()):
     """Counts of this moment into $WORK/v9/progress/ (LIVE.md for the agent, lines.txt for the report file). An aid
     only: no error here reaches the screen or the queue."""
     try:
@@ -991,14 +1002,18 @@ def write_progress(by_stage, stages, attention, now):
         _box()   # puts scripts/ on the path
         import progress
         what = dict(progress.adapter().GROUPS)
+        missing = {s for s, _ in errors}
         rows = []
         for s in stages:
+            if s in missing:
+                continue
             states = [i["state"] for i in by_stage[s]]
             rows.append(dict(id=s, label=what.get(s.upper(), s), group=s.upper(), total=len(states),
                              done=states.count("done"), running=states.count("running"),
                              failed=states.count("failed"), exp_total=None, exp_done=None))
         return progress.record_live(env.v9_root() / "progress", code=code_commit(), stages=rows, now=now,
-                                    attention=[f"{name}: {kind}: {why}" for name, _, kind, why in attention])
+                                    attention=[f"{s}: planning error (excluded from totals): {why}" for s, why in errors]
+                                    + [f"{name}: {kind}: {why}" for name, _, kind, why in attention])
     except Exception:  # noqa: BLE001
         return False
 
