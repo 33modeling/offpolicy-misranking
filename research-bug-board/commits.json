@@ -16362,6 +16362,76 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "1f64541afd8a11d0386e9c8868a225752ac7b0ec",
+      "at": "2026-12-29T00:50:41+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] 버그 현황판: V11-001, SDRL-005, OPD 5건 추가, 진행 기록 갱신",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/1f64541afd8a11d0386e9c8868a225752ac7b0ec",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "95967f9793f1827656005767b6aae18684c0edc9",
+      "at": "2026-12-29T19:20:37+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: a stopped task needs only run.sh on a new node after the fix",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/95967f9793f1827656005767b6aae18684c0edc9",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "37deaeb7e7bcfb0e2bbd8f4450c917f06ec46d9c",
+      "at": "2026-12-29T19:47:20+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: 새 PC에서 로컬 모델에 맡겨 볼 일 추가",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/37deaeb7e7bcfb0e2bbd8f4450c917f06ec46d9c",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "b22d8fdc6c5181efafb7ae2994adc6eb4996809f",
+      "at": "2026-12-29T21:56:25+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V9-V11 worker ends a task after 3 silent hours, counts a failure and leaves the next try to another live node",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/b22d8fdc6c5181efafb7ae2994adc6eb4996809f",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "443b47fc7e5c14be9f142c2fa8818d00521a3021",
+      "at": "2026-12-29T21:58:38+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] 사용성 재점검 반영: 합쳐진 사이트 주소로 갱신",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/443b47fc7e5c14be9f142c2fa8818d00521a3021",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "e919fd3251fc569ac3ac8dc3c4c264db0023def2",
+      "at": "2026-12-29T22:12:44+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Ending a hung task also ends the ranks torchrun started in their own sessions, which kept the GPU memory",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/e919fd3251fc569ac3ac8dc3c4c264db0023def2",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "f5c0612bcefc0679df29ed82a16009b3809f806a",
+      "at": "2026-12-29T22:29:06+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v9~11: save finished prompts before exit and preserve retries after node stops",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }

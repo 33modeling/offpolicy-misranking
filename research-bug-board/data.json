@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-12-29T00:50:34+09:00",
+  "recorded_at": "2026-12-29T22:29:55+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
-    "source_commit": "466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
-    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
-    "all_available_commits": 1565,
-    "fix_commit_records": 162,
+    "source_commit": "f5c0612bcefc0679df29ed82a16009b3809f806a",
+    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a",
+    "all_available_commits": 1572,
+    "fix_commit_records": 164,
     "gemma_named_commits": 52,
     "first_commit": "510ceca0aa2f840ae78a401d3328efa7c82af2c2",
     "first_commit_at": "2026-08-07T05:56:48+09:00",
@@ -42,7 +42,7 @@
       "refs/heads/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/heads/hang-fix-20261108:f1bb211e57dd6ba9f0972a96107d4d180e6934e4",
       "refs/heads/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/heads/master:466409dbb77661fe438e7c0ec1ccc7dcf969b17a",
+      "refs/heads/master:f5c0612bcefc0679df29ed82a16009b3809f806a",
       "refs/heads/status-fix-1113:a39dc1174b345ee4434fda59f4331199caf62fe2",
       "refs/heads/v8-coord-fixes-20261108:377c256e55f80c64b484d82ef812064ed9e7c8a3",
       "refs/heads/v8-modes:6821c9c09292662008eb4f933c74bae7490358ed",
@@ -86,7 +86,7 @@
       "refs/remotes/origin/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
       "refs/remotes/origin/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/remotes/origin/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/remotes/origin/master:e08d160fcb501bbe8d0c6358e1ff643e8d94ee58",
+      "refs/remotes/origin/master:f5c0612bcefc0679df29ed82a16009b3809f806a",
       "refs/remotes/origin/sync/2026-12-07-feat-pair-hash-txt:4a0260a0c1ffaaced5d1e82c75cd6bb01a7cafa3",
       "refs/remotes/origin/sync/2026-12-07-master:366860dbe4471e9484154ce4278a6f5412341db4",
       "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523",
@@ -11561,6 +11561,150 @@
           "text": "이어 돌린 평가를 표시하고, 보고서는 그 시간을 측정하지 않은 값으로 둔다. CPU 시험으로 확인했다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/opd-multilingual/commit/35f2179"
+        }
+      ]
+    },
+    {
+      "id": "V9-012",
+      "title": "결과 수집 중 강제 종료되면 마친 평가를 반복함",
+      "area": "평가 재개",
+      "severity": "high",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "각 프로세스가 마지막 평가 결과를 메모리에 두고 다른 프로세스를 기다렸다. 이때 강제 종료되면 함수가 끝날 때 실행하는 저장 코드가 생략된다.",
+      "impact": "마지막 정기 저장 이후에 마친 문항을 다음 노드에서 다시 계산할 수 있다.",
+      "attribution": "사용자 제보 후 switch-v9~11 공통 실행 코드에서 재현했다. 최초 도입 커밋은 확인하지 못했다.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 전 코드",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/e919fd3251fc569ac3ac8dc3c4c264db0023def2/v9/v9lib/eval_resume.py"
+        },
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a"
+        },
+        {
+          "kind": "source",
+          "label": "중단·재개 시험",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/f5c0612bcefc0679df29ed82a16009b3809f806a/v9/tests/test_node_stop.py"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "사용자",
+          "type": "reported",
+          "status": "open",
+          "text": "내 h100 클러스터가 주기적으로 종료되는데 / 지금 실험이 끝까지 안돌고 끝나느거 같아",
+          "evidence_kind": "user_report",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/e919fd3251fc569ac3ac8dc3c4c264db0023def2/v9/v9lib/eval_resume.py"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "개발",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "결과 수집 전에 마친 문항을 저장한다. CPU에서 문항 24개 중 0번 프로세스 몫 12개를 평가한 뒤 수집 시점에 SIGKILL로 종료했다. 재시작 뒤 중복 계산은 12개에서 0개로 줄었고 문항별 평균은 중단 없이 실행한 결과와 같았다. 현재 H100의 실행 로그와 노드 종료 원인은 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a"
+        }
+      ]
+    },
+    {
+      "id": "V9-013",
+      "title": "캐시 계산 직후 학습이 중단되면 저장 대기 중인 값이 사라짐",
+      "area": "학습 재개",
+      "severity": "high",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "긴 블록이 끝난 뒤 다음 학습 단계에서 중단되면 블록 내부의 예외 처리가 실행되지 않았다.",
+      "impact": "학습 중단 때 이미 계산한 캐시나 채점 결과를 다시 만들 수 있다.",
+      "attribution": "사용자 제보 후 switch-v9~11 공통 실행 코드에서 재현했다. 최초 도입 커밋은 확인하지 못했다.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 전 코드",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/e919fd3251fc569ac3ac8dc3c4c264db0023def2/v9/v9lib/step_resume.py"
+        },
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a"
+        },
+        {
+          "kind": "source",
+          "label": "중단·재개 시험",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/f5c0612bcefc0679df29ed82a16009b3809f806a/v9/tests/test_node_stop.py"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "사용자",
+          "type": "reported",
+          "status": "open",
+          "text": "내 h100 클러스터가 주기적으로 종료되는데 / 지금 실험이 끝까지 안돌고 끝나느거 같아",
+          "evidence_kind": "user_report",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/e919fd3251fc569ac3ac8dc3c4c264db0023def2/v9/v9lib/step_resume.py"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "개발",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "학습 중단 예외가 발생하면 마친 항목만 저장한다. CPU에서 캐시 계산 직후 중단하고 새 객체로 재개했다. 중복 계산은 12개에서 0개로 줄었고 문항별 평균은 중단 없이 실행한 결과와 같았다. 현재 H100의 실행 로그와 노드 종료 원인은 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a"
+        }
+      ]
+    },
+    {
+      "id": "V9-014",
+      "title": "종료 신호를 실패로 세거나 중단된 작업의 완료 시간을 남길 수 있음",
+      "area": "작업자 종료 처리",
+      "severity": "high",
+      "first_reported": "2026-12-29",
+      "introduction_commit": null,
+      "cause": "0번 프로세스의 중단 표식이 없으면 종료 신호가 있어도 실행기 오류로 분류했다. 반대로 실행기가 정상 종료 코드를 내면 중단 표식을 확인하지 않았다.",
+      "impact": "노드 종료로 재시도 횟수를 소모하거나 작업 시간 통계에 실제로 끝나지 않은 시도가 섞일 수 있다.",
+      "attribution": "사용자 제보 후 switch-v9~11 공통 실행 코드에서 재현했다. 최초 도입 커밋은 확인하지 못했다.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 전 코드",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/e919fd3251fc569ac3ac8dc3c4c264db0023def2/v9/v9lib/orchestrate.py"
+        },
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a"
+        },
+        {
+          "kind": "source",
+          "label": "중단·재개 시험",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/f5c0612bcefc0679df29ed82a16009b3809f806a/v9/tests/test_node_stop.py"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-29",
+          "actor": "사용자",
+          "type": "reported",
+          "status": "open",
+          "text": "내 h100 클러스터가 주기적으로 종료되는데 / 지금 실험이 끝까지 안돌고 끝나느거 같아",
+          "evidence_kind": "user_report",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/e919fd3251fc569ac3ac8dc3c4c264db0023def2/v9/v9lib/orchestrate.py"
+        },
+        {
+          "at": "2026-12-29",
+          "actor": "개발",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "종료 신호와 75번 표식을 확인하고 오류와 비정상 종료는 따로 센다. 종료 중 새 자식 실행을 막고 터미널 종료 신호도 저장 절차에 연결했다. CPU에서 표식이 없는 중단 4종, 실제 오류 4종, 중단 표식과 정상 종료 코드가 함께 온 경우, 터미널 종료를 검사했다. 신규 시험 총 13건과 작업자 회귀 시험 42건이 통과했다. 현재 H100의 실행 로그와 노드 종료 원인은 확인하지 못했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/f5c0612bcefc0679df29ed82a16009b3809f806a"
         }
       ]
     }
