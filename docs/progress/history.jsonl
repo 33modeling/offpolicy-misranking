@@ -4,3 +4,4 @@
 {"at": "2026-12-29 19:47 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "AGENTS.md lists tasks to try with a local model on a new computer"}
 {"at": "2026-12-29 21:56 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "V9-V11 worker ends a task after 3 silent hours, counts a failure and leaves the next try to another live node"}
 {"at": "2026-12-29 22:12 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "Ending a hung task also ends the ranks torchrun started in their own sessions, which kept the GPU memory"}
+{"at": "2026-12-29 22:28 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v9~11 중단 복구. 평가 결과 수집 전과 학습 단계 사이 중단 때 마친 항목을 저장한다. 정상 종료 신호와 실패를 구별한다. CPU 중단 시험에서 이미 마친 12개 재계산이 0개로 줄었다. H100 재개 여부는 미확인."}

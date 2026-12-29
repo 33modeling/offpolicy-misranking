@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -37,6 +38,7 @@ env.activate()
 
 
 def dispatch_factory(original_train, beta=None):
+    from switching.runner import Interrupted, StopRequested
     from v9lib.measure import execute_measure
 
     def dispatch(task, ctx):
@@ -51,8 +53,24 @@ def dispatch_factory(original_train, beta=None):
         if str(task.get("kind")).startswith("v11_"):
             from v11lib.measure import execute
             return execute(task, ctx)
-        return original_train(task, ctx)
+        try:
+            return original_train(task, ctx)
+        except (Interrupted, StopRequested):
+            # The trainer can be stopped in a short block or an optimizer update
+            # after a long scoring pass returned, outside the pass's stop handler.
+            flush = getattr(ctx.backend, "_v9_save_pending", None)
+            if flush is not None:
+                flush()
+            raise
     return dispatch
+
+
+def install_hangup_handler():
+    # torchrun forwards SIGHUP when the terminal closes. The V8 handlers
+    # and their watchdog understand SIGTERM/SIGINT. Route the hangup through
+    # that same stop path without modifying the frozen training runtime.
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, lambda *_: signal.raise_signal(signal.SIGTERM))
 
 
 def v8_entry_fixes(root, task_id, *, repairs=True):
@@ -190,6 +208,7 @@ def main():
         from v10lib import gemma
         gemma.activate_packages(seed_loc)
     from switching import runner
+    install_hangup_handler()
     fixes = v8_entry_fixes(args.root, task_id, repairs=not args.cohort.startswith(("llama_", "gemma_")))
     if os.environ.get("RANK", "0") == "0":
         print(f"V9 child: V8 entry fixes {', '.join(fixes)}", flush=True)

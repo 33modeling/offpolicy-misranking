@@ -78,6 +78,7 @@ def resumable_class(base_class, directory):
             mine = list(ids)[rank::world]
             key = {"kind": kind, **spec, "packages": verifier_packages(), "policy": policy_digest(self)}
             path = Path(directory) / f"rank{rank}of{world}.jsonl"
+            self._v9_rank_path = path
             path.parent.mkdir(parents=True, exist_ok=True)
             rows = read_lines(path)
             # one block at a time is kept: the selection of one update has several (validation, candidates), so rows
@@ -112,6 +113,12 @@ def resumable_class(base_class, directory):
             if self._v9_waiting:
                 append_lines(path, [json.dumps(r) for r in self._v9_waiting])
             self._v9_waiting, self._v9_last = [], time.monotonic()
+
+        def _v9_save_pending(self):
+            # Between blocks _v9_step is None, but earlier completed prompts
+            # can still be waiting for the hourly flush. Never save an open prompt.
+            if self._v9_waiting:
+                self._v9_save(self._v9_rank_path)
 
         def _v9_flush(self):
             """The prompt being scored is finished when the next one starts or the results are gathered."""

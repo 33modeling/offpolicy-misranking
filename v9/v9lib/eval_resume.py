@@ -142,6 +142,13 @@ def resumable_class(base_class, directory):
                 append_lines(state["path"], state["waiting"])
             state["waiting"], state["last"] = [], time.monotonic()
 
+        def _gather(self, local):
+            # A rank may wait here for hours. A hard kill during the collective
+            # skips evaluate's finally, so persist this rank's last batch first.
+            if self._v9_eval is not None:
+                self._v9_save()
+            return super()._gather(local)
+
         def _rollout(self, prompt_id, responses, seed):
             state = self._v9_eval
             if state is None or responses != state["responses"] or seed != state["seed"]:

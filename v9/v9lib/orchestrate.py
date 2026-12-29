@@ -464,8 +464,12 @@ def _run_child(stage, cohort, tid, tfile):
                      CUDA_VISIBLE_DEVICES=os.environ.get("CUDA_VISIBLE_DEVICES", "0,1,2,3"))
     say(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {socket.gethostname()} stage={stage} cohort={cohort} task={tid}")
     with open(say.path or log_path(), "a") as fh:
+        if STOP["flag"]:
+            return RESUMABLE
         proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         STOP["child"] = proc
+        if STOP["flag"]:  # the worker was stopped while Popen was creating torchrun
+            _on_signal(signal.SIGTERM, None)
         crashes, saved, error, native, dumped = [], None, None, [], []
         exits, summary_rank = [], None
         heard = {"at": time.time()}
@@ -498,7 +502,7 @@ def _run_child(stage, cohort, tid, tfile):
         rc = proc.wait()
         STOP["child"] = None
     child_code = None
-    if rc != 0 and exit_file.is_file():
+    if exit_file.is_file():
         try:
             child_code = json.loads(exit_file.read_text()).get("exit_code")
         except ValueError:
@@ -568,7 +572,7 @@ def classify_exit(rc, child_code, crashes, stopping, exits=()):
     summary: a rank that ended with a Python error (exit code 1; 12-25: a CUDA out of memory on rank 2) is a failure
     in the same way; rank 0 then wrote 75 only because torchrun stopped it."""
     own = [c for c in crashes if c not in STOP_SIGNALS]
-    if rc == 0:
+    if rc == 0 and child_code != RESUMABLE:
         return 0, None
     if own and not stopping:
         sig = own[0]
@@ -576,12 +580,20 @@ def classify_exit(rc, child_code, crashes, stopping, exits=()):
         return 128 + int(num) if num is not None else 1, (
             f"a GPU process crashed with {sig}; torchrun then stopped the other ranks (resumes from its last "
             f"saved update on the next attempt)")
-    errors = [(rank, code) for rank, code in exits if code > 0 and code != RESUMABLE]
+    # A pod can stop torchrun or a nonzero rank before rank 0 creates the
+    # marker. Do not exhaust the failure budget for a clean shutdown. Actual
+    # exceptions and fatal signals on any rank still take precedence.
+    stop_codes = {-int(getattr(signal, sig)) for sig in STOP_SIGNALS}
+    errors = [(rank, code) for rank, code in exits if code not in (0, RESUMABLE) and code not in stop_codes]
     if child_code == RESUMABLE and errors and not stopping:
         rank, code = errors[0]
         return code, (f"rank {'?' if rank is None else rank} ended with exit code {code} (an error of that rank); "
                       f"torchrun then stopped the other ranks (resumes from its last saved update on the next attempt)")
     if child_code == RESUMABLE:
+        return RESUMABLE, None
+    if child_code is None and not errors and (
+            rc in stop_codes or any(c in STOP_SIGNALS for c in crashes)
+            or any(code in stop_codes or code == RESUMABLE for _, code in exits)):
         return RESUMABLE, None
     return rc, None
 

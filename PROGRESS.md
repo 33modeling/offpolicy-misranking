@@ -7,7 +7,7 @@
 - **전체 작업 수와 완료 수는 PC에서 확인되지 않음.** 클러스터의 `status`에서만 셀 수 있다.
 - 완료 수의 근거: 2026-12-21 08:47 KST 받은 V9 결과 표(collect, 작업 수는 없음), 코드 `파일에 없음`. 그 뒤에 끝난 작업은 여기에 없다.
 - 세는 단위: 작업 1개 = `status`의 실험 하나. 단계 대부분은 클러스터의 V8 실행과 앞 단계 결과를 읽어야 작업 수가 정해지므로 PC에서는 전체 수를 셀 수 없다. 앞 단계가 끝나면 전체 수가 늘 수 있다.
-- 마지막 갱신: 2026-12-29 22:12 KST
+- 마지막 갱신: 2026-12-29 22:28 KST
 
 ## 현황을 답할 때
 
@@ -75,6 +75,7 @@
 
 | 시각 | 계획 | 완료 | 남음 | 실패 | 계획 변화 | 바꾼 내용 |
 |---|---:|---:|---:|---:|---|---|
+| 2026-12-29 22:28 KST | ? | ? | ? | ? | 없음 | switch-v9~11 중단 복구. 평가 결과 수집 전과 학습 단계 사이 중단 때 마친 항목을 저장한다. 정상 종료 신호와 실패를 구별한다. CPU 중단 시험에서 이미 마친 12개 재계산이 0개로 줄었다. H100 재개 여부는 미확인. |
 | 2026-12-29 22:12 KST | ? | ? | ? | ? | 없음 | Ending a hung task also ends the ranks torchrun started in their own sessions, which kept the GPU memory |
 | 2026-12-29 21:56 KST | ? | ? | ? | ? | 없음 | V9-V11 worker ends a task after 3 silent hours, counts a failure and leaves the next try to another live node |
 | 2026-12-29 19:47 KST | ? | ? | ? | ? | 없음 | AGENTS.md lists tasks to try with a local model on a new computer |
