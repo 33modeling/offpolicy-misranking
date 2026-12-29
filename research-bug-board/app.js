@@ -1,8 +1,8 @@
 import {renderAnalysis} from './analysis.mjs';
 import {$, badge, bindRows, chip, esc, fresh, group, kv, press, row, stamp, tile, topBar} from '../assets/status-kit/status.mjs';
 
-const NAMES = {open: '미해결·미확인', in_progress: '수정 중', code_fixed: '코드 수정', verified: '범위 검증 완료'};
-const TONES = {open: 'bad', in_progress: 'warn', code_fixed: 'run', verified: 'ok'};
+const NAMES = {open: '미해결·미확인', in_progress: '수정 중', code_fixed: '코드 수정', verified: '범위 검증 완료', remote_verification_pending: '실제 노드 확인 대기', superseded: '다른 기록으로 대체'};
+const TONES = {open: 'bad', in_progress: 'warn', code_fixed: 'run', verified: 'ok', remote_verification_pending: 'run', superseded: 'ok'};
 const TYPES = {code_test: '코드 검사', actual_model_probe: '실제 모델 진단 · 범위 한정', user_report: '사용자 보고', commit_record: '커밋 근거'};
 const status = (r) => r.events.at(-1)?.status ?? 'open';
 const safe = (url) => typeof url === 'string' && url.startsWith('https://github.com/33modeling/') ? url : '#';

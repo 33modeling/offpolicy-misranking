@@ -16542,6 +16542,26 @@
       "attribution": [],
       "is_fix": true,
       "gemma": false
+    },
+    {
+      "hash": "f903e19345ae6a1b2bef5310d2f07e38dbd19000",
+      "at": "2026-12-30T00:45:23+09:00",
+      "author": "33modeling",
+      "title": "V9-019 고정 단계 재실행 시 비용 기록 충돌과 복구 검증을 원장에 추가",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/f903e19345ae6a1b2bef5310d2f07e38dbd19000",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+      "at": "2026-12-30T01:17:22+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] 오류가 난 함수 이름 기록, 메모리 부족이 반복된 작업 뒤로 배정, 같은 호스트명의 노드 잠금 분리",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
     }
   ]
 }

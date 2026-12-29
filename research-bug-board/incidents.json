@@ -29,6 +29,14 @@
         "status": "open",
         "text": "최초 감사 문서는 1%대 원인을 확정하지 않았으며 400×8 집계에서 퍼센트 이중 환산은 재현되지 않았다고 기록한다.",
         "evidence_kind": "user_report"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "superseded",
+        "text": "1%대와 83%대는 같은 정책의 변화가 아니라 서로 다른 실험의 값이다. 1%대는 PT 체크포인트 google/gemma-4-12B에 일반 문장 프롬프트를 쓴 첫 실행이고, 83.7~84.6%는 google/gemma-4-12B-it로 새 root에서 시작한 실행이다. PT 실행에서는 GenerationConfig를 다시 만들며 공식 억제 토큰이 빠져 빈 응답이 나오는 결함을 실제 가중치로 재현했다(GEMMA4_PRETRAINED_REPRODUCTION_2026-10-21.md). 다만 억제를 복원해도 그 문제의 답은 맞지 않았다. IT 실행은 MATH(2026-11-02 수신)와 MBPP(2026-11-03 수신) 모두 완료됐다. 미확인: 1%에서 각 요인이 차지한 비율. PT 원시 응답을 받지 못했다. PT 실행은 IT 실행으로 대체됐다.",
+        "evidence_kind": "record"
       }
     ]
   },
@@ -769,6 +777,16 @@
         "status": "open",
         "text": "실제 GPU 노드의 commit/root/step/원래 오류가 이 세션에 없다. 미확인 상태를 유지하고 status 수정에는 학습·노드 재시작이 불필요하다고 정정했다.",
         "evidence_kind": "user_report"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "superseded",
+        "text": "원인을 확인하기 전에 재시작부터 안내한 절차 오류로 종결한다. 현재 AGENTS.md는 시작 전 세 가지 확인(5절), 상태별 조치(6절), 판정마다 직접 읽은 근거(8.4절)를 요구하며, docs/MBPP_DISPATCH_2026-10-31.md에도 이전의 일괄 재시작 안내가 잘못이었다고 적혀 있다. 남아 있던 docs/CURRENT_EXPERIMENTS.md 첫머리에는 이전 세대 기록이므로 그 안의 재시작 안내를 지금 따르지 말고 AGENTS.md를 따르라는 안내를 추가했다. 대상 작업은 2026-11-02와 11-03에 받은 상태 출력에서 완료였다. 10월 정체의 실제 원인과 재시작이 필요했는지는 원격 로그가 없어 확인되지 않았다. V9 상태 화면에서 잠금 확인 없이 다른 노드가 다시 맡는다고 적는 문구는 이 사건과 별개로 남아 있다.",
+        "evidence_kind": "code_test",
+        "commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab"
       }
     ]
   },
@@ -925,6 +943,16 @@
         "evidence_kind": "code_test",
         "commit": "4c6d01a3df40f214b773b71f03cae27df0d74526",
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/4c6d01a3df40f214b773b71f03cae27df0d74526"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "remote_verification_pending",
+        "text": "재점검에서 별도 결함을 확인해 고쳤다. 체인 잠금 파일은 공유 볼륨에 있는데 이름을 호스트명과 CUDA_VISIBLE_DEVICES만으로 만들어, 호스트명이 같은 다른 컨테이너가 자기 GPU가 비어 있어도 서로를 기다릴 수 있었다(2026-09-01 잠금 사고와 같은 구조). 이제 scripts/_node_id.sh의 노드 식별자로 잠그고 대기 줄에 node=를 표시한다. 실제 CPU 프로세스 3개와 가짜 nvidia-smi로 수정 전 대기를 재현했고, 수정 후 다른 GPU의 컨테이너는 바로 시작하고 같은 노드의 중복 실행은 계속 기다리는 것을 확인했다. 잠금 파일 삭제·우회는 없다. 관련 검사 180개와 셸 진입점·상태 검사 87개가 통과했다. 예전 코드의 coordinator와 함께 도는 경우는 코드로만 확인했고 실행해 보지 않았다. 이 체인이 맡았던 Gemma MATH·MBPP 학습은 2026-11-02와 11-03에 받은 상태 출력에서 각각 20/20 완료였다. 2026-10-30에 잠금을 보유한 프로세스와 그 원인이 호스트명 중복이었는지는 확인되지 않았으며, 실제 H100 노드에서는 검증하지 않았다. 식별자는 nvidia-smi 조회로 만들므로 조회가 한 번 실패하면 같은 노드의 두 번째 coordinator가 기다리지 않을 수 있다. 그때 GPU 중복 사용은 자식의 GPU UUID 잠금이 막도록 되어 있으나 실행해 보지 않았다.",
+        "evidence_kind": "code_test",
+        "commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab"
       }
     ]
   },
@@ -1135,6 +1163,14 @@
         "status": "open",
         "text": "원인 분석만 기록했다. 측정값 없음. 계약 필드(attention, generation_micro_batch, logprob_micro_batch, logit_chunk_tokens) 변경은 새 root 재시작이 필요해 사용자 결정 대기.",
         "evidence_kind": "code_test"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "superseded",
+        "text": "'Qwen보다 훨씬 느리다'와 '검사 하나가 수십 시간'이라는 기록을 실제 노드의 GPU 시간으로 정정한다. 학습+선택 시간의 seed 5~9 평균(GPU-시간, Gemma/Qwen)은 MATH Random 74.9/77.1, SR 107.4/87.3, On-policy 145.6/134.3, Switch 116.9/109.5이고 MBPP Random 84.9/82.7, SR 114.9/79.2, On-policy 164.3/142.9, Switch 128.3/127.2다. Random과 Switch는 비슷하고 On-policy는 8~15%, SR은 23~45% 더 길다. 선택 한 번은 On-policy와 Random의 차이로 계산하면 MATH에서 GPU 4장 기준 약 1.8시간이다. 이 값에는 중간에 죽은 시도가 잃은 시간이 없고 Qwen 일부는 부분 기록이다. eager attention과 묶음 크기는 plan 계약이라 바꾸지 않았다. 미확인: 사용자가 본 지연이 반복 실패 때문이었는지, SR이 더 오래 걸린 이유, H100에서 SDPA의 속도와 정확도.",
+        "evidence_kind": "record"
       }
     ]
   },
@@ -1285,6 +1321,16 @@
         "commit": "6c852006f7c191ab6984194d4a631731990ecdc5",
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/6c852006f7c191ab6984194d4a631731990ecdc5",
         "text": "STARTUP-045에서 worker 등록 전 모델・패키지・session peer 잠금 대기를 재현하고75 자동 재시도와 구버전 child 선택 복구를 추가했다. 관련348개 검사 통과. 실제 원격 등록・배정 회복 근거가 없어 원래 사건은 open 유지한다. 기존 이력과 잠금 파일・학습 결과를 보존했다."
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "superseded",
+        "text": "이 화면이 가리키던 작업은 끝났고 실행기는 V9로 대체되어 종결한다. 받은 상태 출력에서 Gemma MATH 20/20(2026-11-02), Gemma MBPP 20/20과 사전 점검 8/8(2026-11-03)을 확인했다. admission 기록이 가려지던 표시 오류는 b240718에서 이미 수정됐다. 이번에는 LAUNCH 노드의 기존 한 줄에 이미 기록돼 있던 실행 회차, 이번 회차 경과 시간, 직전 자식 종료 코드를 표시해 한 번의 긴 시작과 반복 재실행을 구분할 수 있게 했다. 없던 이력은 만들지 않으며, 사용자가 없애라고 한 별도 목록은 되살리지 않았다. 수정 전 실패하고 수정 후 통과하는 CPU 검사로 확인했다. 2026-10-31에 노드가 LAUNCH에 머문 실제 원인이 표시 오류, 시작 잠금 대기, 반복 종료 중 무엇이었는지와 어느 수정이 풀었는지는 확인되지 않았다.",
+        "evidence_kind": "code_test",
+        "commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab"
       }
     ]
   },
@@ -1404,6 +1450,16 @@
         "evidence_kind": "user_report",
         "commit": "f201ff9629b7695de48b93eccec1781963c04c8e",
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/f201ff9629b7695de48b93eccec1781963c04c8e"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "code_fixed",
+        "text": "NCCL 1800초 한도는 엔진 지문에 들어 있는 고정 파일에 남아 있지만, 현재 실행 경로는 모두 6시간으로 올린다(기존 Gemma 실행기 cd0cb20, V9·V10은 v9/child.py). V10 Gemma 진입점에서 이 한도가 21600초인지 확인하는 CPU 검사를 추가했다. 이 검사는 회귀 방지용이며 수정 전 코드에서도 통과한다. Gemma Switch 10개 실행은 이후 모두 완료됐다(MATH 2026-11-02, MBPP 2026-11-03 수신). 미확인: 이 한도가 실제로 Gemma 실행을 끝낸 적이 있는지. 해당 노드 로그는 받지 못했고, 사용자 보고로 seed5의 실제 종료는 CUDA OOM이었다(OOM-046).",
+        "evidence_kind": "code_test",
+        "commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab"
       }
     ]
   },
@@ -1929,6 +1985,16 @@
         "evidence_kind": "user_report",
         "commit": "82f9c9ce5b7454d1504a3c3aa4fdb95ea25fd773",
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/82f9c9ce5b7454d1504a3c3aa4fdb95ea25fd773"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "remote_verification_pending",
+        "text": "seed5 Switch는 이후 완료됐다(MATH 88.5%·75번 뒤 전환, 2026-11-02 수신. MBPP는 2026-11-03 수신). 따라서 25번 검사는 통과했다. 코드에는 두 가지가 남아 있어 고쳤다. 첫째, 같은 문제가 매번 OOM을 내면 재시도도 같은 지점에서 실패하는데, 실패한 작업이 항상 먼저 배정됐다. 이제 기존 Gemma IT 실행기는 마지막 두 시도가 모두 CUDA OOM인 arm을 다른 준비된 작업 뒤에 배정한다. 다른 작업을 지금 받을 수 없으면(없거나 재시도 대기 중이면) 바로 재시도하며, 횟수 제한은 두지 않았다. 둘째, V10 Gemma 진입점은 상속된 할당자 설정에 expandable segments가 없을 때 이를 추가하지 않았다. 이제 기존 Gemma 실행기와 같게 추가한다. 새 검사 5개가 수정 전 실패하고 수정 후 통과했다(CPU). 82f9c9c의 '재시도는 같은 일을 반복하지 않는다'는 설명은 OOM이 특정 문제에 묶여 있으면 맞지 않는다. 미확인: 10월 OOM의 원인(요청량, 다른 프로세스, 조각난 메모리)과 무엇이 그것을 끝냈는지. V10 Gemma의 실제 GPU 실행 결과도 아직 받지 못했다.",
+        "evidence_kind": "code_test",
+        "commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab"
       }
     ]
   },
@@ -3055,6 +3121,14 @@
         "status": "open",
         "text": "사용자: \"버그 현황에 니가 못고친거 다 박제해\". 이 항목의 미해결 또는 실제 노드 검증 대기 상태와 이전 실패·수정 이력을 보존한다. CPU/source 시험을 실제 H100 해결로 바꾸지 않는다. 최신 MBPP14/MATH5·idle 보고를 받았지만 이 개별 항목이 모두 재발했다고 판정한 것은 아니다.",
         "evidence_kind": "user_instruction_and_limitation"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "superseded",
+        "text": "이 보고가 나온 V8 실험은 끝났다. 2026-11-26 내보내기(코드 0163d2c)에 OLMo MATH와 OLMo MBPP의 시드 5~9, 업데이트 275 보상이 측정값으로 들어 있고, 같은 폴더의 설명은 네 묶음 전체를 다룬다. 2026-11-15 실제 노드 로그(run362003)에서는 Loading weights가 1초 안에 끝나고 평가가 진행됐다. 무출력 구간의 진행 출력은 f6b1b53에서 추가됐다. V9 이후 worker는 2시간 무출력이면 rank stack을 남기고 3시간이면 작업을 끝내 실패 1회로 센다. 확인되지 않은 것: 11-08 노드의 로그·경과 시간·rank stack을 받지 못해 그때 정상 진행이었는지 정지였는지는 알 수 없다. 로딩 deadlock을 찾았거나 고쳤다는 뜻이 아니다.",
+        "evidence_kind": "record"
       }
     ]
   },
@@ -6723,6 +6797,16 @@
         "status": "open",
         "text": "사용자: \"버그 현황에 니가 못고친거 다 박제해\". 이 항목의 미해결 또는 실제 노드 검증 대기 상태와 이전 실패·수정 이력을 보존한다. CPU/source 시험을 실제 H100 해결로 바꾸지 않는다. 최신 MBPP14/MATH5·idle 보고를 받았지만 이 개별 항목이 모두 재발했다고 판정한 것은 아니다.",
         "evidence_kind": "user_instruction_and_limitation"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "open",
+        "text": "보고된 문구는 PyTorch의 'SymIntArrayRef expected to contain only concrete integers' 검사와 일치한다(전체 문장을 받지 못했으므로 추정). 텐서 크기 자리에 매우 큰 음수 같은 잘못된 값이 들어갔을 때 나오는 오류이며, CPU에서 같은 문장을 재현했다. 지금까지는 C++ 호출 목록이 길어 실패 기록과 보고서에서 Python 위치가 빠졌다. 이제 V9~V11 작업은 실패한 rank의 함수와 줄 번호를 실패 기록에 남기고, 전체 traceback과 노드·torch·CUDA 버전을 rank-<r>-error.json에 저장한다. CPU torchrun 2 rank 시험을 포함한 6건 통과. 재시도 한도(작업·커밋당 2회)와 계산은 바꾸지 않았다. 확인되지 않은 것: 실제 H100에서 어떤 연산이 실패했는지, 잘못된 크기가 어디서 왔는지. 2026-11-08 이후 받은 자료에서 재발 기록은 찾지 못했지만 시도별 로그 전체를 받은 것은 아니다.",
+        "evidence_kind": "code_test",
+        "commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab"
       }
     ]
   },
@@ -9414,6 +9498,16 @@
         "text": "사용자가 수정 이후에도 exit-11/failed 누적을 재보고했다. 평가별 유한 복구는 실제 native 충돌 근본 원인 수정의 증거가 아니다. V8-144/145에 새로 재현한 노드별 누적 경로와 진단 덮기 누락을 등록했다. H100은 다른 컴퓨터이며 새 native stack/task 원문을 요청한 상태다.",
         "evidence_kind": "user_report",
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/b9c9444b86aa21371a857960ee34e97bbdb273d9"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "verified",
+        "text": "'원인 미확인'을 정정한다. 원인은 f6b1b53(11-08)이 넣은 30분 주기 faulthandler stack dump로 판단한다. 근거: 실제 노드 보고서(2026-11-17)에서 같은 평가(olmo_mbpp 시드 8, 업데이트 275)가 서로 다른 세 노드에서 30.8·30.9·30.3분 만에 SIGSEGV로 끝났고, CPU Python 3.12.3에서 dump를 켜면 3회 중 3회 SIGSEGV, 끄면 1회 중 1회 정상 종료했다. V8은 9b31912(11-17), V9 이후는 4653d9b(11-25)에서 dump를 껐다. 수정 뒤 2026-11-26 내보내기에 그 평가의 결과(38.88)가 있다. run_h100.sh를 직접 실행하는 옛 경로에는 dump가 남아 있어, 실행 안내에 V8_STACK_DUMP_SECONDS=0을 넣고 시험을 추가했다. 확인되지 않은 것: H100 core dump가 없어 모든 exit -11이 이 원인이라고는 증명하지 못했다. 12월 X15의 SIGABRT는 다른 오류다.",
+        "evidence_kind": "remote_report",
+        "commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab"
       }
     ]
   },
@@ -9556,6 +9650,14 @@
         "text": "Source b9c9444: 최종478 CPU 검사0실패/0skip. 같은GPU/cohort 최대2 native실패, PID재시작추가0, 다른GPU20완료/다른cohort유지, 실제CPU torchrun의 원래진단초기화뒤 native stack보존을 확인했다. 48coordinator/7runner 모든 archive payload SHA와 원본30trainer SHA가 일치한다.5fixture/256원문파일 CPU proofzip과 수정전실패를 보존했다. 실제H100 native원인/복구/정확도는 여전히 미측정이다.",
         "evidence_kind": "code_test",
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/b9c9444b86aa21371a857960ee34e97bbdb273d9"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "verified",
+        "text": "같은 노드에 exit -11이 쌓인 것은 V8-141과 같은 원인으로 판단한다. 긴 작업마다 30분 주기 stack dump가 켜져 있어 어느 노드에서든 새 작업이 다시 죽을 수 있었다. 같은 평가가 서로 다른 세 노드에서 약 30분에 죽었으므로 특정 노드나 GPU 하나의 고장으로는 설명되지 않는다. 9b31912와 4653d9b로 원인을 없앴고, 이 dump로 난 충돌은 27eb6dd부터 노드 격리와 실패 횟수에서 뺀다. 새 충돌에는 기존 한도(V8 노드별 제한, V9 작업·커밋당 2회)가 그대로 적용된다. 확인되지 않은 것: 클러스터에서 실제로 취소된 실패 횟수의 수, 모든 충돌이 같은 원인인지 여부.",
+        "evidence_kind": "remote_report"
       }
     ]
   },
@@ -9604,6 +9706,14 @@
         "text": "Source b9c9444: 최종478 CPU 검사0실패/0skip. 같은GPU/cohort 최대2 native실패, PID재시작추가0, 다른GPU20완료/다른cohort유지, 실제CPU torchrun의 원래진단초기화뒤 native stack보존을 확인했다. 48coordinator/7runner 모든 archive payload SHA와 원본30trainer SHA가 일치한다.5fixture/256원문파일 CPU proofzip과 수정전실패를 보존했다. 실제H100 native원인/복구/정확도는 여전히 미측정이다.",
         "evidence_kind": "code_test",
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/b9c9444b86aa21371a857960ee34e97bbdb273d9"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "원인 재조사",
+        "type": "status_review",
+        "status": "code_fixed",
+        "text": "저장 파일을 덮어쓰던 결함은 b9c9444(V8)와 4653d9b(V9 이후)에서 고쳤고 CPU 시험이 통과한다. 이 기록에 빠진 두 번째 이유를 추가한다. CPython의 주기 dump thread는 모든 신호를 막고 돌기 때문에, 그 thread가 SIGSEGV로 죽으면 어떤 파일에도 fatal stack이 남지 않는다. CPU에서 일반 thread의 충돌은 14줄, 신호를 막은 thread의 충돌은 0줄이 남았다. 실제 노드 시도 0613f73a의 네 rank 파일이 머리글 234바이트뿐이던 것과 맞는다. 확인되지 않은 것: 그 노드가 어느 커밋을 실행했는지, 수정본에서 난 실제 H100 충돌의 stack이 저장되는지.",
+        "evidence_kind": "record"
       }
     ]
   },
