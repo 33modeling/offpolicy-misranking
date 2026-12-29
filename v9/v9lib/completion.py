@@ -42,7 +42,10 @@ def check_train(folder, task, *, verify_bytes=False):
     if (type(step) is not int or not floor <= step <= (task.get("hard_cap") or task["horizon"])
             or manifest["status"] != ("completed_horizon" if step == task["horizon"] else "completed_budget")):
         raise ValueError(f"training stopped at {step} outside planned endpoint")
-    snapshots = {r["completed_update"]: r for r in read_jsonl(folder / "snapshots.jsonl")}
+    rows = read_jsonl(folder / "snapshots.jsonl")
+    snapshots = {r["completed_update"]: r for r in rows}
+    if len(snapshots) != len(rows):
+        raise ValueError("duplicate snapshot update")
     needed = {s for s in task["retain_updates"] if start < s <= step} | {step}
     missing = sorted(needed - snapshots.keys())
     if missing:
@@ -53,6 +56,8 @@ def check_train(folder, task, *, verify_bytes=False):
     index = folder / "resume-v9" / "checkpoints.json"
     if index.exists():
         doc = read_json(index)
+        if "checksum" in doc and doc.pop("checksum") != sha256_json(doc):
+            raise ValueError(f"damaged checkpoint index: {index}")
         if any(doc[k] != task[k] for k in ("run_id", "config_hash")) or doc["entries"][0]["step"] != step:
             raise ValueError(f"last checkpoint disagrees with manifest: {folder}")
     if index.exists() or verify_bytes:
@@ -100,14 +105,26 @@ def verify_child(cohort, task):
             raise ValueError("missing score or rule changed")
 
 
-def audit_curves(items):
+def audit_curves(items, evidence=None):
     """Per continuation, relative to its start. A raw training reward never fills an evaluation gap."""
     held = defaultdict(set)
     runs = set()
     for it in items:
+        snap = it.get("snapshot") or {}
+        if evidence is not None and it.get("key") is not None:
+            # Each stage has its own split and snapshot selection. A later
+            # evaluation must not change the identity of an older observation.
+            record = dict(id=f'{it["stage"]}/{it["cohort"]}/{it["key"]}', done=it["state"] == "done",
+                          model=it["cohort"].split("_")[0])
+            if it.get("eval_file") and record["done"]:
+                record.update(required=["reward_fraction"], metrics={"reward_fraction": it.get("value")})
+                if snap.get("sha256"):
+                    record["config"] = snap["sha256"]
+                if it["stage"] != "x20" and snap.get("update") is not None:
+                    record["heldout"] = {snap["update"]: it.get("value")}
+            evidence.append(record)
         if it["state"] != "done":
             continue
-        snap = it.get("snapshot") or {}
         rid = snap.get("run_id") or it.get("run_id")
         if not rid:
             continue
@@ -124,18 +141,39 @@ def audit_curves(items):
             start, end = check_train(folder, task)
             if end == start:
                 continue
-            train = []
+            train = {}
+            seen = set()
             for row in read_jsonl(folder / "training_stats.jsonl"):
                 step = row["completed_update"]
                 if step <= start:
                     continue
+                if type(step) is not int or step > end or step in seen:
+                    yield f"{rid}: duplicate or out-of-range training update {step}"
+                    continue
+                seen.add(step)
                 total, count = row["reward_sum"], row["valid_response_count"]
                 if type(total) in (float, int) and type(count) is int and count > 0 and 0 <= total <= count:
-                    train.append(step - start)
+                    train[step - start] = total / count
                 else:
                     yield f"{rid}: no valid training reward at {step}"
+            if len(seen) != end - start:
+                yield f"{rid}: missing training updates ({len(seen)}/{end - start})"
+            if evidence is not None:
+                final = next(r for r in read_jsonl(folder / "snapshots.jsonl") if r["completed_update"] == end)
+                row = dict(id=f"runs/{cohort}/{rid}", done=True, model=cohort.split("_")[0],
+                           config=task["config_hash"], train={s + start: v for s, v in train.items()},
+                           required=["training_reward"], metrics={"training_reward": train.get(end - start)},
+                           outputs={"final": final["sha256"]})
+                if task.get("training_seed") is not None:
+                    row["seed"] = task["training_seed"]
+                if task.get("method_id"):
+                    row["arm"] = task["method_id"]
+                # A time-capped arm need not consume its entire GPU allocation.
+                if task.get("budget_cap_gpu_seconds") is None:
+                    row.update(budget=task["horizon"] - start, used=end - start)
+                evidence.append(row)
             fixed = [s - start for s in held[cohort, rid] if s > start]
-            for problem in ops.audit_curve(train, fixed, end - start):
+            for problem in ops.audit_curve(list(train), fixed, end - start):
                 yield f"{rid} (from {start}): {problem}"
         except (KeyError, IndexError, TypeError, OSError, ValueError) as exc:
             yield f"{rid}: incomplete records: {exc}"

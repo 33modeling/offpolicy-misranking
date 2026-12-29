@@ -348,6 +348,12 @@ If the latest state fails SHA-256 verification, the next worker first checks the
 then the previous verified state. Preserve the entire run and report the failure if no valid state remains.
 `bash scripts/run.sh status --full` shows the H100 fleet. Inspect `$WORK/.h100-ops/summary.json` for audit issues
 and `$WORK/.h100-ops/attempts/` for per-task events. Missing fixed evaluation rewards remain unmeasured.
+A killed save can leave `resume-v9/next-write.json`. Keep it with the checkpoint files. The next worker checks
+the settings, parent index and file digest before adopting a completed write. A partial write leaves the previous
+checkpoint active. When a rank is new, the worker logs that it uses the parent RNG state.
+For a `collective stalled` failure, compare the operation and sequence on each rank in the worker log. The worker
+uses the existing silence timeout when all ranks are waiting. For a result conflict, compare the first hashes
+in `$WORK/.h100-ops/reproduction.json` with the current measured values. Preserve both records.
 
 ### 8.2 Before the first check
 

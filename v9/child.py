@@ -216,6 +216,9 @@ def main():
     if os.environ.get("RANK", "0") == "0":
         print(f"V9 child: V8 entry fixes {', '.join(fixes)}", flush=True)
     import cluster_child  # v8/experiments/cluster_child.py (unchanged)
+    from v9lib import collective_watch, rank_runtime
+    collective_watch.install()
+    rank_runtime.install(cluster_child)  # below the v10 per-response observer
     if task.get("input_bundle"):   # switch-v11 f11: the same cohort on another prompt split
         load_bundle = cluster_child.load_bundle
         cluster_child.load_bundle = lambda _path: load_bundle(task["input_bundle"])

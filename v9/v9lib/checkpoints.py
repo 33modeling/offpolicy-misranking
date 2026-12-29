@@ -11,7 +11,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import time
 
+from . import rank_runtime
+from . import h100_recovery as rec
 from switching import runner, snapshots
 from switching.common import atomic_write_bytes, atomic_write_json, read_json, sha256_bytes, sha256_file, sha256_json
 
@@ -45,6 +48,7 @@ class Resume:
         self.folder = Path(rdir) / "resume-v9"
         self.index = self.folder / "checkpoints.json"
         self.pending = self.folder / "first-write.json"
+        self.intent = self.folder / "next-write.json"
         self.latest = Path(rdir) / "latest.pt"
         self.identity = {key: task[key] for key in ("run_id", "config_hash")}
         self.settings = _settings(task)
@@ -64,10 +68,10 @@ class Resume:
     def _publish(self, entries, obsolete=()):
         # At most one superseded generation. Its name is recorded in case of
         # SIGKILL between publication and unlink. Never sweep unrelated files.
-        atomic_write_json(self.index, {**self.identity, "settings": self.settings,
-                                       "entries": entries, "retired": list(obsolete)})
+        row = {**self.identity, "settings": self.settings, "entries": entries, "retired": list(obsolete)}
+        rec.io_retry(lambda: atomic_write_json(self.index, dict(row, checksum=sha256_json(row))))
         self.entries = entries
-        _link(self._file(entries[0]), self.latest)
+        rec.io_retry(lambda: _link(self._file(entries[0]), self.latest))
         for row in obsolete:
             if row not in entries:
                 self._file(row).unlink(missing_ok=True)
@@ -92,11 +96,44 @@ class Resume:
             raise OSError(f"retained checkpoint copy failed: {path}")
         return entry
 
+    def _prepared_file(self, entry):
+        """Under the run lock, handle a kill before or after V8's atomic rename."""
+        path = self._file(entry)
+        if path.exists():
+            return rec.io_retry(lambda: sha256_file(path)) == entry["sha256"]
+        # Only a file named for the expected digest and V8's exact UUID layout
+        # belongs to this write. Never remove unrelated or committed files.
+        for temp in path.parent.glob(f".{path.name}.*.tmp"):
+            if not re.fullmatch(rf"\.{re.escape(path.name)}\.[a-f0-9]{{32}}\.tmp", temp.name):
+                continue
+            if rec.io_retry(lambda: sha256_file(temp)) == entry["sha256"]:
+                os.replace(temp, path)
+                return True
+            temp.unlink(missing_ok=True)
+        return False
+
+    def _recover_intent(self, previous):
+        """Adopt a complete write only for the exact prior generation."""
+        if not self.intent.is_file():
+            return None
+        intent = rec.io_retry(lambda: read_json(self.intent))
+        if intent.pop("checksum", None) != sha256_json(intent) or intent["settings"] != self.settings:
+            raise ValueError(f"invalid checkpoint intent: {self.intent}")
+        if any(intent[k] != v for k, v in self.identity.items()):
+            raise runner.ConfigChanged(f"checkpoint intent identity differs: {self.intent}")
+        entry = intent["next"]
+        self._verify_step(entry["step"])
+        if previous and previous[0] == entry:
+            return None  # published the index and died before clearing the intent
+        if previous != intent["previous"] or not previous or previous[0]["step"] > entry["step"]:
+            raise ValueError(f"checkpoint intent conflicts with index: {self.intent}")
+        return entry if self._prepared_file(entry) else None
+
     def recover(self):
         manifest = self.latest.parent / "manifest.json"
         if not manifest.exists() and not self.index.exists() and not self.latest.exists():
             return
-        m = read_json(manifest)
+        m = rec.io_retry(lambda: read_json(manifest))
         if any(m.get(k) != v for k, v in self.identity.items()):
             raise runner.ConfigChanged(f"resume identity differs: {manifest}")
         if _settings(m["task"]) != self.settings:
@@ -107,16 +144,22 @@ class Resume:
             first = read_json(self.pending)
             if any(first.get(k) != v for k, v in self.identity.items()):
                 raise runner.ConfigChanged(f"resume identity differs: {self.pending}")
-            if self._file(first["entries"][0]).exists():
+            if ("checksum" in first and first.pop("checksum") != sha256_json(first)) or first["settings"] != self.settings:
+                raise ValueError(f"invalid first checkpoint: {self.pending}")
+            self._verify_step(first["entries"][0]["step"])
+            if self._prepared_file(first["entries"][0]):
                 os.replace(self.pending, self.index)
             elif not self.latest.exists():
                 return  # killed before the first blob was written
         if self.index.exists():
-            index = read_json(self.index)
+            index = rec.io_retry(lambda: read_json(self.index))
+            if "checksum" in index and index.pop("checksum") != sha256_json(index):
+                raise ValueError(f"damaged checkpoint index: {self.index}")
             if any(index.get(k) != v for k, v in self.identity.items()):
                 raise runner.ConfigChanged(f"resume identity differs: {self.index}")
             if index["settings"] != self.settings:
                 raise runner.ConfigChanged(f"resume settings differ: {self.index}")
+            prepared = self._recover_intent(index["entries"])
             valid = []
             for entry in index["entries"]:
                 self._verify_step(entry["step"])
@@ -131,11 +174,16 @@ class Resume:
                     restored = self._retained(entry["step"])
                     if restored:
                         valid.append(restored)
-            if not valid:
+            if not valid and not prepared:
                 raise ValueError(f"no verified resume point; preserving files in {self.folder}")
             if len(valid) > 2 or len(valid) == 2 and valid[0]["step"] <= valid[1]["step"]:
                 raise ValueError(f"out-of-order checkpoints: {self.index}")
-            self._publish(valid, index.get("retired", []))
+            if prepared:
+                self.entries = valid
+                self._rotate(prepared)
+            else:
+                self._publish(valid, index.get("retired", []))
+            self.intent.unlink(missing_ok=True)
         elif self.latest.exists():
             if any(self.folder.glob("*.pt")):
                 raise ValueError(f"missing checkpoint index: {self.folder}")
@@ -147,7 +195,8 @@ class Resume:
             if "backend" not in payload["engine"] or not payload.get("rng"):
                 raise ValueError(f"legacy checkpoint incomplete: {self.latest}")
             entry = {"sha256": sha256_file(self.latest), "step": step}
-            atomic_write_json(self.pending, {**self.identity, "settings": self.settings, "entries": [entry]})
+            first = {**self.identity, "settings": self.settings, "entries": [entry]}
+            rec.io_retry(lambda: atomic_write_json(self.pending, dict(first, checksum=sha256_json(first))))
             _link(self.latest, self._file(entry))
             self._publish([entry])
             self.pending.unlink(missing_ok=True)
@@ -159,15 +208,27 @@ class Resume:
         self._verify_step(step)
         if self.entries and self.entries[0]["step"] > step:
             raise ValueError("refusing to overwrite a later checkpoint")
+        started = time.monotonic()
         data = snapshots.dumps(payload)
+        size = len(data)
         entry = {"sha256": sha256_bytes(data), "step": step}
         path = self._file(entry)
         if not self.entries:
-            atomic_write_json(self.pending, {**self.identity, "settings": self.settings, "entries": [entry]})
-        atomic_write_bytes(path, data)
+            first = {**self.identity, "settings": self.settings, "entries": [entry]}
+            rec.io_retry(lambda: atomic_write_json(self.pending, dict(first, checksum=sha256_json(first))))
+        else:
+            intent = {**self.identity, "settings": self.settings, "previous": self.entries, "next": entry}
+            rec.io_retry(lambda: atomic_write_json(self.intent, dict(intent, checksum=sha256_json(intent))))
+        rec.io_retry(lambda: atomic_write_bytes(path, data))
         del data
-        if sha256_file(path) != entry["sha256"]:
+        if rec.io_retry(lambda: sha256_file(path)) != entry["sha256"]:
             raise OSError(f"checkpoint readback mismatch: {path}")
+        self._rotate(entry)
+        self.intent.unlink(missing_ok=True)
+        print(f"V9_SAVE_COST {time.monotonic() - started:.6f} {size}", flush=True)
+
+    def _rotate(self, entry):
+        step = entry["step"]
         old = self.entries
         # A duplicate final save must not evict the preceding distinct update.
         kept = [entry] + [r for r in old if r["step"] < step][:1]
@@ -185,21 +246,50 @@ def protected_training(progress):
         resume = Resume(rdir, task)
         ctx.primary(resume.recover)  # after acquisition, before any rank opens latest.pt
 
+        load, restore = snapshots.load, snapshots.restore_rng
+
+        def load_latest(path, *args, **kwargs):
+            payload = load(path, *args, **kwargs)
+            if Path(path) == resume.latest:
+                return rank_runtime.local_rng(payload, snapshots.torch)
+            return payload
+
+        def restore_local(state):
+            if "rank_local" in state:
+                return rank_runtime.restore(snapshots.torch, state["rank_local"])
+            return restore(state)
+
+        last_saved = None
+
         def guarded_save(context, engine, latest):
+            nonlocal last_saved
             if latest != resume.latest:
                 raise ValueError(f"unexpected resume path {latest}")
             with runner.critical():
-                # State capture may contain RNG from this rank. As in V8, only rank 0 persists it.
-                context.primary(lambda: resume.save(runner._payload(engine)))
+                # V8 calls save twice at a completed endpoint. All ranks take the
+                # same path. A repeated endpoint needs no extra serialization.
+                if last_saved == engine.step:
+                    return
+                states = rank_runtime.gather_rng(snapshots.torch)
+
+                def write():
+                    payload = runner._payload(engine)
+                    if states is not None:
+                        payload["rank_rng"] = states
+                    resume.save(payload)
+                context.primary(write)
+                last_saved = engine.step
                 if runner.ACTIVE:
                     runner.ACTIVE["saved_update"] = engine.step
                 if context.is_primary:
                     progress(engine.step, resume.limit, stage="train", saved=True)
 
         runner._save_latest = guarded_save
+        snapshots.load, snapshots.restore_rng = load_latest, restore_local
         try:
             return execute(task, ctx, rdir)
         finally:
+            snapshots.load, snapshots.restore_rng = load, restore
             runner._save_latest = save
 
     runner._execute_train = locked

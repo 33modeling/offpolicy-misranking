@@ -34,7 +34,7 @@ from . import env, gpu_check
 
 env.activate()
 
-from . import operations  # noqa: E402
+from . import collective_watch, operations  # noqa: E402
 
 from .common import Blocked, item, v9c  # noqa: E402
 
@@ -355,9 +355,17 @@ def retry_failed():
     say(f"retry-failed: cleared the failure count of {n} task(s); history kept")
 
 
+def restart_limit(record):
+    code = code_version()
+    errors = (e.get("error", "") for e in reversed(record.get("errors", []))
+              if code == "?" or e.get("code", code) == code)
+    return operations.rec.retry_limit(next(errors, ""), AUTO_RETRIES)
+
+
 def restarts_left(items):
     return any(it["state"] == "failed" and it.get("task")
-               and len(failures(task_id(it["task"])).get("auto_retries", [])) < AUTO_RETRIES for it in items)
+               and len((record := failures(task_id(it["task"]))).get("auto_retries", [])) < restart_limit(record)
+               for it in items)
 
 
 def auto_retry(items):
@@ -374,7 +382,7 @@ def auto_retry(items):
         f = failure_record(tid)
         code, mine = own_failures(f)
         grants = mine["auto_retries"]
-        if len(grants) >= AUTO_RETRIES or mine["count"] < MAX_FAILURES:
+        if len(grants) >= restart_limit(f) or mine["count"] < MAX_FAILURES:
             continue
         grants.append({"at": utc_now(), "host": socket.gethostname(), "count_before": mine["count"]})
         f["history_count"] = f.get("history_count", 0) + mine["count"]
@@ -398,7 +406,7 @@ def plan(stage):
             tid = task_id(it["task"])
             f = failures(tid)
             if f.get("count", 0) >= MAX_FAILURES:
-                left = max(0, AUTO_RETRIES - len(f.get("auto_retries", [])))
+                left = max(0, restart_limit(f) - len(f.get("auto_retries", [])))
                 it.update(state="failed", reason=(f"failed {f['count']} times · restarts by itself from its checkpoint when "
                                                   f"no other V9 work is left ({left} automatic restart(s) left)" if left else
                                                   f"failed {f['count']} times, no more automatic retries")
@@ -641,6 +649,7 @@ def _run_child(stage, cohort, tid, tfile):
         cleaner.start()
         for line in output_lines(proc.stdout, heard):
             heard["at"] = time.time()
+            collective_watch.observe(heard, line)
             operations.observe(line)
             sys.stdout.write(line)
             fh.write(line)
@@ -1008,9 +1017,10 @@ def watch_end(proc, heard, tid, directory, *, limit=None, poll=None, grace=120.0
     while proc.poll() is None:
         time.sleep(poll)
         quiet = time.time() - max(heard["at"], newest_file(directory))
-        if STOP["flag"] or proc.poll() is not None or quiet < limit:
+        stuck = collective_watch.stalled(heard, limit)
+        if STOP["flag"] or proc.poll() is not None or (not stuck and quiet < limit):
             continue
-        heard["ended"] = (f"no output for {quiet / 60:.0f} min on {socket.gethostname()}: ended by the worker "
+        heard["ended"] = stuck or (f"no output for {quiet / 60:.0f} min on {socket.gethostname()}: ended by the worker "
                           f"(hung GPU call?); the next try continues from what it saved")
         try:
             say(f"task {tid}: {heard['ended']}")
@@ -1165,6 +1175,7 @@ def work(stages):
         CRASH.update(judged=False, fault=None)
         rc = launch(stage, it)
         if rc == 0:
+            schedule.completed(it)
             health.success()
             return True
         if rc == 75 or (STOP["flag"] and not CRASH["judged"]):

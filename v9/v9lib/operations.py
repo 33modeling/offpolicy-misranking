@@ -11,6 +11,8 @@ import statistics
 
 from . import env, h100_ops as ops
 
+from . import h100_recovery as rec
+
 NAME = "offpolicy-misranking"
 _PREFIX = "V9_PROGRESS "
 _ACTIVE = ContextVar("switch_worker_run", default=None)
@@ -29,6 +31,14 @@ def progress(step, total, *, stage, saved=False):
 
 def observe(line):
     run = _ACTIVE.get()
+    if run and line.startswith("V9_SAVE_COST "):
+        try:
+            _, duration, size = line.split()
+            seconds, size = float(duration), int(size)
+            if math.isfinite(seconds) and seconds >= 0 and size > 0:
+                run.checkpoint_cost(seconds, size)
+        except ValueError:
+            return
     if run and line.startswith(_PREFIX):
         try:
             stage, step, total, saved = json.loads(line[len(_PREFIX):])
@@ -44,12 +54,18 @@ def measured(it):
 
 
 class Schedule:
-    """Prefer shorter comparable tasks near node expiry. No deadline preserves planner order."""
+    """Prefer known fits near expiry. Preserve stage priority and opportunistically reuse cached model files."""
     def __init__(self):
         self.samples = defaultdict(list)
         self.loaded = False
         self.allocation = ops.remaining_seconds()
         self.deferred = set()
+        self.warm = ()
+
+    def completed(self, it):
+        # A fresh process is required per task. Only node-local files can be warm.
+        if (it.get("task") or {}).get("kind") in _KINDS:
+            self.warm = (it["cohort"].split("_")[0],)
 
     def estimate(self, it):
         if not self.loaded:
@@ -69,24 +85,27 @@ class Schedule:
 
     def ready(self, items):
         left = ops.remaining_seconds()
-        if left is None:
+        if left is None and not self.warm:
             return items
         candidates = []
         for it in items:
             task = it["task"]
-            sec = self.estimate(it)
-            if left <= 60 or sec is not None and sec + 60 > left:
+            tid = task.get("task_id") or task["run_id"]
+            duration = self.estimate(it) if left is not None else None
+            fit, cold, sec = rec.rank(workspace(), tid, duration, remaining=None if left is None else left - 60,
+                                      model=it["cohort"].split("_")[0], loaded=self.warm)
+            if left is not None and (left <= 60 or fit == 2):
                 # A 15 h evaluation on recurring 3 h allocations must still
                 # make partial progress. Defer it behind jobs that can finish.
                 if (left > 120 and sec and self.allocation and sec > self.allocation
                         and task.get("kind") in ("train", "evaluate", "bench", "measure")
                         and (task["kind"] == "measure" or os.getenv("V9_EVAL_RESUME", "1") != "0")):
-                    candidates.append((math.inf, it))
+                    candidates.append(((fit, cold, sec), it))
                 else:
-                    self.deferred.add(task.get("task_id") or task["run_id"])
+                    self.deferred.add(tid)
             else:
-                candidates.append((sec, it))
-        return [it for _, it in sorted(candidates, key=lambda pair: pair[0] if pair[0] else math.inf)]
+                candidates.append(((fit, cold, sec), it))
+        return [it for _, it in sorted(candidates, key=lambda pair: pair[0])]
 
 
 def monitored(call, stage, it, tid, tfile, code, failure):
@@ -125,7 +144,9 @@ def publish(items, errors, report, *, full=False):
     counts = Counter(i["state"] for i in items)
     issues = [f"{stage}: {err}" for stage, err in errors]
     try:
-        issues.extend(audit_curves(items))
+        evidence = []
+        issues.extend(audit_curves(items, evidence))
+        issues.extend(rec.audit(workspace(), NAME, evidence))
         if not ops.publish(workspace(), NAME, len(items), counts["done"], failed=counts["failed"],
                            running=counts["running"], issues=issues):
             report("H100: failed to write current status")
