@@ -470,6 +470,7 @@ def _run_child(stage, cohort, tid, tfile):
         exits, summary_rank = [], None
         heard = {"at": time.time()}
         threading.Thread(target=watch_silence, args=(proc, heard, tid), daemon=True).start()
+        threading.Thread(target=watch_end, args=(proc, heard, tid, progress), daemon=True).start()
         for line in proc.stdout:
             heard["at"] = time.time()
             sys.stdout.write(line)
@@ -510,6 +511,8 @@ def _run_child(stage, cohort, tid, tfile):
         where = crash_place(env.v9_root() / ".state" / "progress" / tid, token)
         CRASH["why"] += (f"; on {socket.gethostname()}" + (f", last saved update {saved}" if saved is not None else "")
                          + (f"; {where}" if where else "; no fault dump was written"))
+    if heard.get("ended") and rc != 0 and not STOP["flag"]:   # rank 0 may have written 75 for the worker's own SIGTERM
+        rc, CRASH["why"] = SILENT_EXIT, heard["ended"]
     return rc
 
 
@@ -631,8 +634,67 @@ def dump_rank_stacks(torchrun_pid, *, only_handled=False):
 # 12-21: the log of X15 s6.sr.train showed rank 0 waiting 6 h in a collective with no record of where the other
 # ranks were, and a node that ends before that limit leaves no record at all. A task whose ranks print nothing for
 # this long is asked once for its Python stacks (written to <cohort>/.multi-node/stacks/<task>-rank<r>.txt; `report`
-# prints their end). The task is not stopped and nothing it computes changes. 0 turns it off.
+# prints their end). 0 turns it off.
+# 2026-12-29: a task that stayed silent after that held its node until the node went away: the worker keeps the lease,
+# so no other node can take it. After SILENT_END_SECONDS without output or a write to its progress folder the worker
+# ends it and counts a failure; the next try continues from what it saved, on another live node first. Healthy tasks
+# print about every minute. 0 turns only this part off.
 SILENT_DUMP_SECONDS = float(os.environ.get("V9_SILENT_DUMP_SECONDS", "7200"))
+SILENT_END_SECONDS = float(os.environ.get("V9_SILENT_END_SECONDS", "10800"))
+SILENT_EXIT = 124
+
+
+def newest_file(directory):
+    newest = 0.0
+    try:
+        for path in Path(directory).iterdir():
+            try:
+                newest = max(newest, path.stat().st_mtime)
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return newest
+
+
+def end_silent(proc, *, grace=120.0):
+    """SIGTERM to torchrun (it ends its ranks, by SIGKILL after its own 30 s), then SIGKILL to whatever is left."""
+    ranks = child_pids(proc.pid)
+    try:
+        proc.send_signal(signal.SIGTERM)
+    except OSError:
+        pass
+    end = time.time() + grace
+    while proc.poll() is None and time.time() < end:
+        time.sleep(min(1.0, grace / 10))
+    if proc.poll() is None:
+        for pid in [*ranks, proc.pid]:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+
+def watch_end(proc, heard, tid, directory, *, limit=None, poll=None, grace=120.0):
+    """End a task that stays silent; heard["ended"] tells _run_child that this was no ordinary interruption."""
+    limit = SILENT_END_SECONDS if limit is None else float(limit)
+    if limit <= 0:
+        return False
+    poll = min(60.0, limit / 4) if poll is None else poll
+    while proc.poll() is None:
+        time.sleep(poll)
+        quiet = time.time() - max(heard["at"], newest_file(directory))
+        if STOP["flag"] or proc.poll() is not None or quiet < limit:
+            continue
+        heard["ended"] = (f"no output for {quiet / 60:.0f} min on {socket.gethostname()}: ended by the worker "
+                          f"(hung GPU call?); the next try continues from what it saved")
+        try:
+            say(f"task {tid}: {heard['ended']}")
+        except OSError:
+            pass
+        end_silent(proc, grace=grace)
+        return True
+    return False
 
 
 def watch_silence(proc, heard, tid, *, limit=None, poll=None):

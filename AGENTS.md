@@ -205,7 +205,7 @@ Read it from the bottom; the last two lines (the box) are the summary.
 | `.state/failures/<task id>.json` | Failure count and the commit it was counted under (`code`), every error with time and host, automatic restarts granted. |
 | `.state/stage-failures.jsonl` | Errors of a whole stage (planning, freeze-tau, collect). |
 | `.state/done-times/`, `.state/progress/<task id>/` | Wall time of finished tasks; crash dumps `native-fault-rank-*.log`. |
-| `<cohort>/.multi-node/stacks/<task id>-rank<r>.txt` | Python stacks of a rank. The worker asks for them (SIGUSR1) when a task printed nothing for 2 hours (`V9_SILENT_DUMP_SECONDS`) and at a collective timeout; the task goes on. |
+| `<cohort>/.multi-node/stacks/<task id>-rank<r>.txt` | Python stacks of a rank. The worker asks for them (SIGUSR1) when a task printed nothing for 2 hours (`V9_SILENT_DUMP_SECONDS`) and at a collective timeout. After 3 silent hours the worker ends the task (section 5.1). |
 | `<cohort>/leases/<task id>.lock`, `<cohort>/matrix/<stage>/<task id>.json` | Lease (file lock) and task definition. |
 | `<cohort>/runs/<run id>/`, `<cohort>/evaluations/*.json`, `<cohort>/bench/results/` | Run records and checkpoints, evaluation results, benchmark results. Qwen and Llama hold two sets since 2026-12-25: spec `x12-public-bench-v2` (chat format of training, the one in the tables) and the earlier `v1` files (kept, in no table). |
 | `<cohort>/evaluations/partial/<snapshot>__<spec>/rank<r>of<w>.jsonl` (`bench-<task id>/` for a benchmark) | Finished questions of an evaluation that has not ended: one line per question. Removed by the task when its result is written. |
@@ -255,7 +255,7 @@ Your part is only to make sure a worker is running.
 | a worker or node stops by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C) | no failure is counted; the next `bash scripts/run.sh` continues the task from what it saved (section 8.1) |
 | a task fails once | the next try goes to another live node until this one has finished a task (`left to another live node` in the log is normal); with no other live node this one tries again |
 | a task fails twice | it is started again when nothing else is ready or running anywhere, at most 3 times per task; then it is `STOPPED` |
-| `hung` or `silent` task | a free worker takes it again and continues from what it saved |
+| `hung` or `silent` task | its own worker ends it after 3 hours without output or a progress file (`V9_SILENT_END_SECONDS`) and counts a failure; the next try continues from what it saved, on another live node first. When its worker is gone, a free worker takes it |
 | a node looks broken: 3 different tasks failed in a row on it and none finished in between | its worker ends with `NODE STOPPED`; other nodes go on |
 
 ## 6. When the status shows X, do Y

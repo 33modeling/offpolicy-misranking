@@ -233,6 +233,53 @@ def test_failure_limit_is_per_code_version(tmp_path, monkeypatch):
     assert orchestrate.failures("t1")["count"] == 2
 
 
+def test_task_that_stays_silent_is_ended_and_one_that_writes_is_not(monkeypatch, tmp_path):
+    import subprocess
+    import sys
+    said = []
+    monkeypatch.setattr(orchestrate, "say", said.append)
+    monkeypatch.setitem(orchestrate.STOP, "flag", False)
+    ignore = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('up', flush=True); time.sleep(60)"
+    for code in ("import time; print('up', flush=True); time.sleep(60)", ignore):
+        proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
+        proc.stdout.readline()
+        heard = {"at": time.time()}
+        assert orchestrate.watch_end(proc, heard, "t", tmp_path / "none", limit=0.3, poll=0.05, grace=0.5)
+        assert proc.wait(5) != 0 and "no output for" in heard["ended"]
+    assert len(said) == 2
+    writer = ("import sys,time\nfor i in range(10):\n    open(sys.argv[1] + '/rank-0.json','w').write(str(i))\n"
+              "    time.sleep(0.2)\n")
+    proc = subprocess.Popen([sys.executable, "-c", writer, str(tmp_path)])
+    heard = {"at": time.time()}
+    assert not orchestrate.watch_end(proc, heard, "t", tmp_path, limit=1.2, poll=0.05) and proc.wait(5) == 0
+    assert "ended" not in heard
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
+    assert not orchestrate.watch_end(proc, {"at": 0}, "t", tmp_path / "none", limit=0)   # 0 turns it off
+    monkeypatch.setitem(orchestrate.STOP, "flag", True)                    # a stop of the worker is not a hang
+    assert not orchestrate.watch_end(proc, {"at": 0}, "t", tmp_path / "none", limit=0.1, poll=0.05)
+    assert proc.wait(5) == 0
+
+
+def test_silent_task_is_a_failure_even_when_rank_0_reports_an_interruption(monkeypatch, tmp_path):
+    """The real _run_child with a stand-in for torchrun that hangs and answers SIGTERM with the resumable code 75."""
+    import sys
+    fake = tmp_path / "python"
+    fake.write_text(f"#!{sys.executable}\nimport json,os,signal,sys,time\n"
+                    "def stop(*a):\n    open(os.environ['V8_EXIT_FILE'],'w').write(json.dumps({'exit_code': 75}))\n"
+                    "    sys.exit(1)\nsignal.signal(signal.SIGTERM, stop)\nprint('step 1', flush=True)\ntime.sleep(60)\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(orchestrate.env, "cohort_python", lambda cohort, default: str(fake))
+    monkeypatch.setattr(orchestrate.env, "v9_root", lambda: tmp_path / "v9")
+    monkeypatch.setattr(orchestrate, "SILENT_END_SECONDS", 1.0)
+    monkeypatch.setitem(orchestrate.STOP, "flag", False)
+    monkeypatch.setattr(orchestrate.say, "path", tmp_path / "worker.log", raising=False)
+    for name in ("NCCL_DEBUG", "TORCH_SHOW_CPP_STACKTRACES", "TORCH_NCCL_TRACE_BUFFER_SIZE", "TORCH_NCCL_DUMP_ON_TIMEOUT",
+                 "TORCH_NCCL_DEBUG_INFO_TEMP_FILE"):
+        monkeypatch.setenv(name, "1")
+    assert orchestrate._run_child("x1", "qwen_math", "t", tmp_path / "t.json") == orchestrate.SILENT_EXIT
+    assert "no output for" in orchestrate.failure_text(orchestrate.SILENT_EXIT)
+
+
 def test_silent_task_is_asked_once_for_its_stacks_and_only_ranks_with_a_handler(monkeypatch):
     import signal
     import subprocess
