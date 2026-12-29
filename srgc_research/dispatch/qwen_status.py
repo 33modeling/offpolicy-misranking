@@ -167,7 +167,7 @@ def previous_exits(snapshots, root, model, now=None, window=1800):
     return exits
 
 
-def launcher_text(node):
+def launcher_text(node, now=None):
     if node["status"] == "waiting":
         code = node.get("previous_exit_code", node.get("exit_code"))
         if code == 76:
@@ -182,7 +182,18 @@ def launcher_text(node):
                   "GPU allocation owned": "GPU 자원 확보 대기 · 상세 원인 미확인",
                   "current model waiting on peers or retry delay; later models blocked": "같은 모델 재시도 대기 · 상세 차단 조건 미기록"}
         return labels.get(reason, reason or "실행 대기 · 원인 미기록")
-    return node["idle_reason"]
+    text = node["idle_reason"]
+    if node["status"] == "launching":
+        # A growing cycle is a relaunch loop; a growing age is one long launch.
+        cycle, started, code = (node.get(key) for key in ("launch_attempt", "launch_started", "previous_exit_code"))
+        now = time.time() if now is None else now
+        if type(cycle) is int and cycle > 0:
+            text += f" · 실행 회차 {cycle}"
+        if type(started) in (int, float) and math.isfinite(started) and 0 <= started <= now:
+            text += f" · 이번 회차 {age(now - started)}"
+        if type(code) is int:
+            text += f" · 직전 자식 종료 코드 {code}"
+    return text
 
 
 def node_rows(snapshots, *, coordinators=(), model=None, root=None, hide_stale=False):
@@ -471,7 +482,7 @@ def render(snapshots, root, *, host=None, now=None, model="Qwen3.5-9B", include_
                 reason = leased_task_text(node)
             if node.get("source") == "model_chain":
                 current = f"{node['model']} {node['label']} launcher"
-                reason = launcher_text(node)
+                reason = launcher_text(node, now)
                 if node.get("host") in exits:
                     seconds, text = exits[node["host"]]
                     reason += f" · 직전 child {age(seconds)} 전: {text}"

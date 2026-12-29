@@ -80,6 +80,7 @@ SR-GC contrast and verifiers are imported from `srgc_rebuttal/` of the code repo
 ```sh
 export V8_CODE_ROOT=/path/on/user-volume/offpolicy-misranking   # seed 5-9를 만든 동결 checkout
 # 선택: PAIR_PYTHON / SWITCH_PYTHON / V8_PYTHON, OM_WORK, V8_ROOT
+export V8_STACK_DUMP_SECONDS=0   # 필수: 30분마다 도는 stack dump가 Python 3.12에서 rank를 SIGSEGV(exit -11)로 죽일 수 있다
 sh v8/experiments/run_h100.sh olmo_math check
 sh v8/experiments/run_h100.sh olmo_math rebuttal        # locate→audit→profile (CPU) →trajectory→branches→extended
                                                         # →destination→freeze-budget (평가 전, 비용만)→budget-extension

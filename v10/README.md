@@ -158,7 +158,8 @@ existing branches.
   `srgc_rebuttal` + Gemma adapter digest, the input bundles, the local model snapshot, and the pinned package
   overlay (installed once under a lease by the first Gemma task). Interpreter: `GEMMA_PYTHON`, else `LLAMA_PYTHON`.
   A missing piece is one status line naming it. The Gemma child (`v10lib/gemma_child.py`) is the Llama child with
-  the Gemma adapter and has not been run: there are no Gemma weights on the PC.
+  the Gemma adapter and has not been run: there are no Gemma weights on the PC. An inherited
+  `PYTORCH_CUDA_ALLOC_CONF` keeps its options and gets `expandable_segments:True` (`tests/test_gemma_entry.py`).
 
 ## Tests
 

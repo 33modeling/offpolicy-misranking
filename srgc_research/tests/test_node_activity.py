@@ -192,6 +192,8 @@ def test_launcher_without_dataset_worker_keeps_status_short(cohort, capsys):
     before = path.read_bytes()
     text = inspect(cohort, capsys, as_json=False)
     assert 'worker 시작 미확인' in text
+    # The one node row tells a long single launch from a relaunch loop.
+    assert '실행 회차 3' in text and '이번 회차 2m' in text and '직전 자식 종료 코드 76' in text
     # Per-launcher record lines are no longer printed (2026-10-31 user request).
     assert 'launcher records' not in text and 'MODEL QUEUE' not in text
     assert path.read_bytes() == before
@@ -218,3 +220,8 @@ def test_launcher_wait_explains_recorded_child_exit_without_guessing_a_prefix(co
     text = qwen_status.launcher_text({"status": "waiting", "previous_exit_code": code})
     assert label in text and "재시도 대기" in text
     assert "Prefix" not in text
+
+
+def test_launch_row_does_not_invent_a_missing_launch_history():
+    text = qwen_status.launcher_text({"status": "launching", "idle_reason": "worker 시작 미확인"}, now=100)
+    assert text == "worker 시작 미확인"

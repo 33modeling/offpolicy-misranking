@@ -28,6 +28,26 @@ def enabled(environment=None):
     return (os.environ if environment is None else environment).get('SRGC_MODEL_CHAIN_CHILD') == '1'
 
 
+def node_identity(environment):
+    """Name this container, not its hostname: separate clusters can share one.
+
+    The lock file is on the shared volume, so a bare hostname makes a free node
+    wait for a coordinator elsewhere (docs/INCIDENT_MULTI_CLUSTER_LOCK_2026-09-01.md).
+    Without an identity the hostname lock remains. The child's GPU UUID leases,
+    not this lock, are what keeps two workers off the same GPUs.
+    """
+    if environment.get('EXPERIMENTS_NODE_ID'):
+        return environment['EXPERIMENTS_NODE_ID']
+    try:
+        result = subprocess.run(
+            ['bash', '-c', '. "$1" && printf %s "$EXPERIMENTS_NODE_ID"', 'node-id',
+             str(REPO / 'scripts/_node_id.sh')],
+            env=dict(environment), stdout=subprocess.PIPE, text=True, timeout=30, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return socket.gethostname()
+    return result.stdout.strip() or socket.gethostname()
+
+
 def launch_details(row, *, now=None):
     """Describe recorded launch cycles; no PID liveness or training is inferred."""
     parts = []
@@ -46,12 +66,13 @@ def launch_details(row, *, now=None):
     return '; '.join(parts)
 
 
-def waiting_coordinator(environment):
+def waiting_coordinator(environment, node):
     """Describe receipt evidence; only the actual lease decides ownership."""
     host = socket.gethostname()
     devices = environment.get('CUDA_VISIBLE_DEVICES', '0,1,2,3')
     rows = [row for row in snapshot(environment)
-            if row['host'] == host and row.get('devices', '') == devices]
+            if row['host'] == host and row.get('devices', '') == devices
+            and row.get('node_id') in (None, node)]
     if not rows:
         return 'coordinator record unavailable'
     row = max(rows, key=lambda item: item['started'])
@@ -64,7 +85,7 @@ def waiting_coordinator(environment):
 
 
 @contextmanager
-def node_lease(path, environment, poll_seconds, *, wait=True):
+def node_lease(path, environment, poll_seconds, *, node=None, wait=True):
     """Wait interruptibly on the same inode without admitting duplicate work."""
     with ExitStack() as stack:
         while True:
@@ -74,7 +95,8 @@ def node_lease(path, environment, poll_seconds, *, wait=True):
             except Busy:
                 if not wait:
                     raise
-                print(f'MODEL CHAIN WAIT: {waiting_coordinator(environment)}; '
+                print(f'MODEL CHAIN WAIT: {waiting_coordinator(environment, node)}; '
+                      f'node={node}; '
                       f'lock={path}; retry in {poll_seconds:g}s', file=sys.stderr, flush=True)
                 time.sleep(poll_seconds)
         yield handle
@@ -331,10 +353,11 @@ def main(argv=None):
     common = inside(os.environ.get('SRGC_STORAGE_ROOT', str(work / 'srgc-rebuttal')), group)
     directory = common / '.model-chain'
     identity = uuid.uuid4().hex
-    allocation = socket.gethostname() + ':' + os.environ.get('CUDA_VISIBLE_DEVICES', '0,1,2,3')
+    node = node_identity(os.environ)
+    allocation = node + ':' + os.environ.get('CUDA_VISIBLE_DEVICES', '0,1,2,3')
     key = hashlib.sha256(allocation.encode()).hexdigest()
     record = directory / 'workers' / f'{identity}.json'
-    metadata = {'worker_id':identity, 'host':socket.gethostname(), 'pid':os.getpid(),
+    metadata = {'worker_id':identity, 'host':socket.gethostname(), 'node_id':node, 'pid':os.getpid(),
                 'started':time.time(), 'dataset':initial[0], 'order':order,
                 'devices':os.environ.get('CUDA_VISIBLE_DEVICES','0,1,2,3')}
     root_parser = argparse.ArgumentParser(add_help=False)
@@ -381,7 +404,8 @@ def main(argv=None):
         raise KeyboardInterrupt
     previous = {sig:signal.signal(sig, interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        with node_lease(directory / 'nodes' / f'{key}.lock', environment, poll, wait=wait == '1'):
+        with node_lease(directory / 'nodes' / f'{key}.lock', environment, poll,
+                        node=node, wait=wait == '1'):
             # Waiting contenders must not supersede the actual coordinator in
             # status, and their start time must reflect acquisition, not queuing.
             metadata['started'] = time.time()
@@ -448,7 +472,9 @@ def snapshot(environment=None, *, now=None):
             host = row['host']
             if not isinstance(host,str):
                 continue
-            key = (host, str(row.get('devices','')))
+            if not isinstance(row.get('node_id', ''), str):
+                continue
+            key = (row.get('node_id', host), str(row.get('devices','')))
             if key not in sessions or row['started'] > sessions[key]['started']:
                 sessions[key] = row
         except (OSError, ValueError, TypeError, KeyError):

@@ -66,6 +66,29 @@ class RunH100(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("NOT IMPLEMENTED", r.stdout)
 
+    def test_documented_run_arms_no_periodic_stack_dump(self):
+        """V8-141/144: this path starts cluster_child.py without scripts/v8_task_entry.py, and the child arms a dump
+        every 30 min that can SIGSEGV a rank on Python 3.12. The script and the child are part of the runner identity
+        (srgc_v8_nodes runner_sha256), so the setting comes from the README's command block."""
+        block = (HERE / "README.md").read_text().split("## 4. H100", 1)[1].split("```sh\n", 1)[1].split("```", 1)[0]
+        setup = "\n".join(x for x in block.splitlines() if x.startswith("export ") and "V8_CODE_ROOT" not in x)
+        d = tmpdir()
+        fake = d / "python"
+        fake.write_text("""#!/bin/sh
+case " $* " in
+    *" pending "*) [ -f "$FAKE_DIR/ran" ] || echo task1 ;;
+    *torch.distributed.run*) echo "seconds=${V8_STACK_DUMP_SECONDS-default}" > "$FAKE_DIR/ran" ;;
+esac
+""")
+        fake.chmod(0o755)
+        env = dict(os.environ, V8_PYTHON=str(fake), V8_ROOT=str(d / "root"), V8_CODE_ROOT=str(d / "code"),
+                   FAKE_DIR=str(d), CUDA_VISIBLE_DEVICES="")
+        env.pop("V8_STACK_DUMP_SECONDS", None)
+        r = subprocess.run(["sh", "-c", f'{setup}\nsh "$0" olmo_math trajectory', str(HERE / "run_h100.sh")], env=env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((d / "ran").read_text().strip(), "seconds=0")
+
 
 if __name__ == "__main__":
     unittest.main()

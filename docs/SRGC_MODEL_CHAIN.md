@@ -79,6 +79,17 @@ sh scripts/run_srgc_llama31.sh all
 이때 잠금이 사용 중이면 이전처럼 종료 코드75를 반환한다. 수정은 새로 시작하는
 coordinator부터 적용되며 이미 실행 중인 학습·입력·checkpoint·결과는 바꾸지 않는다.
 
+2026-12-30 수정: 잠금 파일은 공유 볼륨에 있는데 이름을 호스트명만으로 만들었다. 호스트명이 같은
+다른 클러스터·컨테이너가 자기 GPU가 비어 있어도 서로를 기다릴 수 있었다(2026-09-01의
+[잠금 사고](INCIDENT_MULTI_CLUSTER_LOCK_2026-09-01.md)와 같은 구조). 이제 `scripts/_node_id.sh`의 노드 식별자
+(호스트명 + GPU UUID 등에서 만든 접미사)로 잠그고, `MODEL CHAIN WAIT`에 `node=`를 함께 표시한다.
+식별자를 만들 수 없으면 기존 호스트명 잠금을 쓴다. 같은 GPU의 중복 사용은 이 잠금이 아니라 자식의
+GPU UUID 잠금(`gpu-node-locks`)이 막으므로, 예전 코드의 coordinator가 남아 있어도 새 자식은
+종료 코드 75로 물러나 기다린다. CPU 프로세스로만 확인했으며 2026-10-30 원격 대기의 원인이
+호스트명 중복이었는지는 미확인이다. 식별자는 `nvidia-smi`의
+GPU UUID로 만들므로, 조회가 한 번 실패하면 같은 노드에서도 이름이 달라져 두 번째 coordinator가 기다리지 않을 수
+있다. 그때도 GPU 중복 사용은 자식의 GPU UUID 잠금이 막도록 되어 있으나 이 경우는 실행해 보지 않았다.
+
 ## LAUNCH·WAIT와 재실행 기록 읽기 (2026-10-31)
 
 `model launcher active; dataset worker not registered`는 coordinator 기록은 있지만
@@ -87,7 +98,8 @@ GPU 작업의 정상 진행을 보장하지 않는다. `ADMISSION`은 worker가 
 기록한 상태이고, 실제 학습은 task lease와 step 기록으로 확인한다.
 
 새 coordinator는 모델·데이터셋마다 실행 회차와 직전 자식 종료를 남긴다.
-status의 `launcher records`와 `MODEL CHAIN WAIT`에서 확인할 수 있다.
+status에서는 LAUNCH 노드 행의 `실행 회차`·`이번 회차`·`직전 자식 종료 코드`로, 잠금 대기 중에는
+`MODEL CHAIN WAIT` 줄에서 아래 형식으로 확인한다. 별도 `launcher records` 목록은 2026-10-31에 없앴다.
 
 ```text
 pid=123; child_pid=456; launch_cycle=3; previous_exit=76; launch_age=125s

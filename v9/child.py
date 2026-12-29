@@ -251,4 +251,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from v9lib import rank_error
+    rank_error.install()   # an error's Python place goes into the failure record and the report
     main()

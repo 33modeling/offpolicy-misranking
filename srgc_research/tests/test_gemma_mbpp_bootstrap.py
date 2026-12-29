@@ -1,4 +1,5 @@
 """Dispatch readiness and public handoff: synthetic CPU data, no GPU work."""
+import time
 import json
 import os
 from unittest.mock import patch
@@ -214,3 +215,73 @@ def test_oom_switch_is_retried_without_a_cooldown(it_math):
     manager = gemma_it_run.GemmaITEarlyMBPP([math, mbpp])
     with manager.claim(math, retry_failed=True, retry_delay=0) as task:
         assert task == Task(5, "switch")
+
+
+OOM = "torch.OutOfMemoryError: CUDA out of memory.\n"
+START = "SRGC CHILD START model=gemma4_it\n"
+
+
+def failed_switch(math, log_text):
+    from srgc_research.tests.test_qwen_resume import abandoned
+
+    task = Task(5, "switch")
+    abandoned(math, task, state="failed")
+    log = math.directory / "logs" / f"{task.key}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(log_text)
+    return task
+
+
+@pytest.mark.parametrize("log_text,first", [
+    (START + OOM + START + OOM, False),
+    (START + OOM, True),
+    (START + OOM + START + "RuntimeError: other failure\n", True),
+    (START + "RuntimeError: other failure\n" + START + OOM, True),
+])
+def test_second_oom_in_a_row_lets_ready_work_go_first(it_math, log_text, first):
+    # OOM-046: the same switch OOM kept every free GPU because an ERROR comes before all fresh work.
+    _, math, mbpp = ready_cohort(it_math)
+    failed = failed_switch(math, log_text)
+    manager = gemma_it_run.GemmaITEarlyMBPP([math, mbpp])
+    with manager.claim(math, retry_failed=True, retry_delay=0) as task:
+        assert (task == failed) is first
+        assert task is not None and task.arm == "switch"
+
+
+def test_repeated_oom_is_retried_at_once_when_nothing_else_is_ready(it_math):
+    from contextlib import ExitStack
+
+    _, math, mbpp = ready_cohort(it_math)
+    failed = failed_switch(math, START + OOM + START + OOM)
+    manager = gemma_it_run.GemmaITEarlyMBPP([math, mbpp])
+    assert (str(math.plan_path.resolve()), failed.key) in manager.pending()  # still reported as unfinished work
+    with ExitStack() as locks:
+        others = [locks.enter_context(manager.claim(math, retry_failed=True, retry_delay=0)) for _ in range(4)]
+        assert sorted(task.seed for task in others) == [6, 7, 8, 9]
+        assert locks.enter_context(manager.claim(math, retry_failed=True, retry_delay=0)) == failed
+        assert locks.enter_context(manager.claim(math, retry_failed=True, retry_delay=0)) is None
+
+
+def test_repeated_oom_does_not_wait_for_the_retry_delay_of_another_arm(it_math):
+    # Found in review: with another arm still in its retry delay the claim returned nothing and the GPU stayed idle.
+    from srgc_research.tests.test_qwen_resume import abandoned
+
+    _, math, mbpp = ready_cohort(it_math)
+    failed = failed_switch(math, START + OOM + START + OOM)
+    other = Task(6, "switch")
+    abandoned(math, other, state="failed")
+    for task, age in ((other, 0), (failed, 600)):
+        path = math.receipt(task)
+        path.write_text(json.dumps({**json.loads(path.read_text()), "finished": time.time() - age}))
+    manager = gemma_it_run.GemmaITEarlyMBPP([math, mbpp])
+    with manager.claim(math, retry_failed=True, retry_delay=60) as task:
+        assert task == failed
+
+
+def test_resume_only_worker_still_retries_a_repeated_oom(it_math, monkeypatch):
+    monkeypatch.setenv("SRGC_RESUME_ONLY", "1")
+    _, math, mbpp = ready_cohort(it_math)
+    failed = failed_switch(math, START + OOM + START + OOM)
+    manager = gemma_it_run.GemmaITEarlyMBPP([math, mbpp])
+    with manager.claim(math, retry_failed=True, retry_delay=0) as task:
+        assert task == failed

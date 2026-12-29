@@ -20,6 +20,11 @@
 | 7bb0a93, e37ec43, f61bf09 | status에서 STALE 줄·표시, 체인 순서, MODEL QUEUE 목록, 설명문을 뺐고, LAUNCH 줄에 직전 child의 종료 이유를 붙였다. |
 | 0c02a07 | 옛 코드로 뜬 child가 시작 잠금에서 멈춘 경우 그 child만 끝내는 노드 명령(`sh scripts/unstick_gemma_launch.sh`). |
 
+2026-12-30 추가: f201ff9 뒤에도 같은 문제가 매번 OOM을 내면 재시도는 같은 지점에서 다시 실패한다
+(CPU 가짜 모델로 재현). 그래서 마지막 두 시도가 모두 CUDA OOM인 arm은 다른 준비된 작업 뒤 순서로 배정한다.
+다른 작업을 지금 받을 수 없으면(없거나 재시도 대기 중이면) 바로 재시도한다. 횟수 제한은 두지 않았다(2cc2f9e). cache·prefix와
+`SRGC_RESUME_ONLY=1`은 그대로다. V10 Gemma 진입점(`v10/v10lib/gemma.py`)도 03eaf66과 같은 할당자 설정을 쓴다.
+
 입력, plan, seed, sampling, 보상, checkpoint, 학습 코드와 adapter·engine digest 파일은 바꾸지 않았다.
 
 ## 검사
@@ -34,7 +39,8 @@
 
 ## 남은 것
 
-seed5 switch의 OOM 원인은 확인하지 못했다. 시작 전 검사는 75,000MiB 이상 H100 네 장과
+seed5 switch는 이후 완료됐다(MATH 2026-11-02, MBPP 2026-11-03 수신: `v7/evidence/`). OOM이 난 원인과
+무엇이 끝냈는지는 확인하지 못했다. 시작 전 검사는 75,000MiB 이상 H100 네 장과
 GPU별 사용량 4,000MiB 이하를 요구하므로, 시도 안에서 메모리가 모자란 것이다. status의
 `CUDA OOM: …` 줄(요청량, 남은 양, 다른 프로세스 수, 코드 위치)이 있어야 원인을 정할 수 있다.
 

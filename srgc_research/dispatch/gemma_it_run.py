@@ -3,9 +3,10 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -108,6 +109,45 @@ class GemmaITEarlyMBPP(GemmaITResumeFirst):
 
     def early_state(self, queue):
         return preflight_state(queue.plan_path)
+
+    claiming = False
+
+    def pending(self):
+        """While a claim is chosen, an arm that keeps running out of GPU memory is not backlog.
+
+        An ERROR is retried before all fresh work, so a repeated OOM held every
+        free GPU (OOM-046). After two in a row the arm goes behind other ready
+        work, with no added wait; it runs at once when nothing else is ready."""
+        pending = super().pending()
+        if not self.claiming or os.environ.get("SRGC_RESUME_ONLY") == "1":
+            return pending
+        return {key for key in pending if not repeated_oom(self, *self.tasks[key])}
+
+    @contextmanager
+    def claim(self, queue, **options):
+        # Without a task in the first pass, the second one includes the arm again:
+        # a delayed retry of another arm must not leave this GPU idle.
+        for last in (False, True):
+            with ExitStack() as stack:
+                self.claiming = not last
+                try:
+                    task = stack.enter_context(super().claim(queue, **options))
+                finally:
+                    self.claiming = False
+                if task is not None or last:
+                    yield task
+                    return
+
+
+def repeated_oom(manager, queue, task):
+    """Whether the last two launches of a failed arm both ended in a CUDA out-of-memory error."""
+    from .rank_failures import last_error_line, previous_attempt_line
+
+    # Other tasks depend on a cache or prefix; those keep their place.
+    if task.arm in {"cache", "prefix"} or manager.receipt(queue, task).get("status") != "failed":
+        return False
+    log = queue.directory / "logs" / f"{task.key}.log"
+    return all(re.search("CUDA OOM|out of memory", line(log) or "") for line in (last_error_line, previous_attempt_line))
 
 
 def early_preflight_plan(plans, environment):

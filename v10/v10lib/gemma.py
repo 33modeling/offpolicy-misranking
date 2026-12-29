@@ -113,7 +113,10 @@ def verify_child(seed_loc):
 def activate_packages(seed_loc):
     """Before Torch / Transformers are imported in a rank: group-volume caches and the pinned package overlay of
     the original Gemma entry (srgc_research.dispatch.gemma4_it.entry). The overlay is installed once under a lease
-    and only checked afterwards."""
+    and only checked afterwards. As in the original rank wrapper (rank_runtime.py), an inherited
+    PYTORCH_CUDA_ALLOC_CONF without expandable_segments gets it added; v9/run.sh sets it only when unset."""
+    from srgc_research.dispatch.selection_resume import expandable_segments
+    expandable_segments()
     storage = importlib.import_module(STORAGE)
     storage.setup_storage(Path(seed_loc["plan_path"]).absolute().parent.parent, os.environ, scan_tree=False)
     return importlib.import_module(RUNTIME).activate(os.environ)
