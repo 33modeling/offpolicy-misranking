@@ -16462,6 +16462,36 @@
       "attribution": [],
       "is_fix": true,
       "gemma": false
+    },
+    {
+      "hash": "9f61b4ebd3e45112fa91f47223bc4ca1c31b7f3d",
+      "at": "2026-12-29T22:45:33+09:00",
+      "author": "33modeling",
+      "title": "Switch·SFT-Diffusion·TailSFT·OPD의 중단·재개 오류 15건과 검증 근거 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/9f61b4ebd3e45112fa91f47223bc4ca1c31b7f3d",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "1834d0b49ea8bd11daeda37a1ba648d415ff3d4b",
+      "at": "2026-12-29T22:52:58+09:00",
+      "author": "33modeling",
+      "title": "opd-v18 교사 응답 중단 시 재개 근거와 TailSFT 전체 시험 결과 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/1834d0b49ea8bd11daeda37a1ba648d415ff3d4b",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "ed953efbed8396242104233363a3318b3a00665d",
+      "at": "2026-12-29T23:51:19+09:00",
+      "author": "33modeling",
+      "title": "학습 결과 수집 전 저장하고 프로세스 수가 바뀌면 동일한 시드의 결과만 재사용",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/ed953efbed8396242104233363a3318b3a00665d",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
