@@ -482,3 +482,24 @@ errors:   <lines of a failed collect or export, or "none">
 | V10 rule, engine, stages, report | `v10/v10lib/`; joined to the queue in `v9/v9lib/stages.py` | `v10/tests/` |
 
 Tests run on the CPU; they say nothing about results on H100.
+
+<!-- local-model:begin -->
+## 로컬 모델에 맡겨 볼 일
+
+새 PC에서 Muse Glimmer 30B나 Qwen4-35B-A3B 같은 로컬 모델로 작업할 때 이 목록에서 고른다. 두 모델은 글과 이미지를 읽고 글만 쓴다. 이 저장소에서 돌려 본 기록은 아직 없으니(2026-12-29) 한 번에 한 가지만 맡기고, 위 규칙과 검사로 결과를 확인한다.
+
+- `scripts/_status_summary.py`의 `random_text`와 `mbpp_suite_label`에 빈 작업 목록·모르는 이름을 넣은 시험 작성
+- `scripts/short_report.py`에서 60KB 제한에 걸린 보고서의 줄 선택 확인(세 저장소가 같은 파일을 쓰므로 고칠 때 함께 맞춤)
+- `PROGRESS.md`의 남은 작업을 단계별로 묶어 완료·남음·실패·알 수 없음으로 요약
+- `docs/EXPERIMENT_RESULTS_LEDGER_KO.md`에서 같은 실험을 다른 이름으로 적은 곳과 단위가 빠진 숫자 찾기
+- `docs/EXPERIMENTS_COMPLETE_GUIDE_KO.md`의 명령마다 `scripts/` 안에 실제 파일이 있는지 확인
+- 실패 기록 한 건을 `scripts/mbpp_failure_summary.py` 출력으로 읽고 원인 후보와 확인할 코드 위치 정리
+- `v9/v9lib/eval_resume.py`의 중간 저장 뒤 이어하기에서 마지막 줄이 잘린 파일을 읽는 경우의 시험 작성
+- `docs/CODE_MAP_2026-09-17.md`에 적힌 파일 역할을 현재 코드와 대조해 달라진 항목 정리
+
+로컬 모델만으로 안 되는 일:
+
+- GPU에서 도는 학습·채점·평가
+- 등록한 실험과 고정한 실행 사본의 변경 판단
+- 실험 결과 해석과 논문 주장 결정
+<!-- local-model:end -->
