@@ -291,10 +291,16 @@ def running_records():
 
 def gpu_rows():
     """This node's GPU utilisation in % (V8 status: `GPU 98% 97% 0% 0%`); [] when nvidia-smi is not there."""
+    from .gpu_check import _kill
     try:
-        res = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=8)
-        return [int(float(r)) for r in res.stdout.split() if r.strip()] if res.returncode == 0 else []
+        p = subprocess.Popen(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        try:
+            text = p.communicate(timeout=8)[0]
+        except subprocess.TimeoutExpired:
+            _kill(p)        # bounded: with a lost GPU nvidia-smi can hang in the driver, where SIGKILL does not end it
+            return []
+        return [int(float(r)) for r in text.split() if r.strip()] if p.returncode == 0 else []
     except (OSError, ValueError, subprocess.SubprocessError):
         return []
 
@@ -359,7 +365,7 @@ def stage_failures(limit=3):
 
 def stopped_nodes(now=None):
     """(what, host, kind, text) for nodes whose worker ended in the last 24 h because its tasks failed in a row
-    (orchestrate.NodeHealth); a node with a live worker again is not listed."""
+    (orchestrate.NodeHealth) or its GPU check failed; a node with a live worker again is not listed."""
     from datetime import datetime
     now = time.time() if now is None else now
     live = {b.get("host") for b in heartbeats(now)}
@@ -371,8 +377,10 @@ def stopped_nodes(now=None):
         except (KeyError, ValueError):
             continue
         if host not in live and age < 86400:
-            out.append(("node", host, "NODE STOPPED",
-                        f"{span(age)} ago: {orchestrate_limit()} tasks failed in a row, check its GPUs"))
+            error = str(r.get("error"))
+            why = (error[:200] if error.startswith("GPU fault") else
+                   f"{orchestrate_limit()} tasks failed in a row, check its GPUs")
+            out.append(("node", host, "NODE STOPPED", f"{span(age)} ago: {why}"))
     return out
 
 

@@ -5,7 +5,8 @@ order, one at a time; after each finished task the worker starts again from the 
 newly unlocked high-priority task goes first. Stages with nothing ready are skipped. A failing
 stage or task is recorded and the worker continues with the rest. When nothing is ready anywhere
 the worker runs collect and exits. The same command on every node: a task is leased (flock) while
-it runs; a run resumes from its latest.pt; finished outputs are never redone.
+it runs; a run resumes from its latest.pt; finished outputs are never redone. A node with a broken GPU
+takes no task, or no further one, and exits with code 5.
 
 Word x23_x24 (bash v9/run.sh): the X23-X24 stages x23 -> x24, then collect.
 
@@ -14,18 +15,22 @@ Words: status | x23_x24 | freeze-tau | x1 | e1 | e2 | e3 | e5 | e4 | x2 | x3 | x
 
 from __future__ import annotations
 
+import codecs
+import io
 import json
 import re
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
-from . import env
+from . import env, gpu_check
 
 env.activate()
 
@@ -138,6 +143,7 @@ class NodeHealth:
 
     def __init__(self):
         self.failed = {}
+        self.fault = None        # why this node's GPUs, not a task, are to blame
 
     def failure(self, tid, cohort):
         self.failed[tid] = cohort
@@ -152,7 +158,7 @@ class NodeHealth:
             BEAT["beat"].rec["failed_in_a_row"] = len(self.failed)
 
     def broken(self):
-        return len(self.failed) >= BROKEN_AFTER
+        return self.fault is not None or len(self.failed) >= BROKEN_AFTER
 
     def doubtful_cohort(self, cohort):
         """Two tasks in a row failed: a task of another cohort (model and data) is tried before a third one of the
@@ -296,14 +302,25 @@ def failures(task_id):
     return f
 
 
-def record_failure(task_id, error):
+def record_failure(task_id, error, node_fault=None):
+    """node_fault: why the GPU check blames this node. The error is kept and the count stays as it is, until the task
+    has met such faults on MAX_NODE_FAULTS different hosts: then the task may be the cause and they all count
+    (gpu_check.counted). Nodes on older code read only the count, so they agree."""
     from switching.common import utc_now
     f = failure_record(task_id)
     code, mine = own_failures(f)
+    entry = {"at": utc_now(), "host": socket.gethostname(), "code": code, "error": str(error)[:1500]}
+    f.setdefault("errors", []).append(entry)
+    add = 1
+    if node_fault:
+        entry["node_fault"] = str(node_fault)[:600]
+        faults = [e for e in f["errors"] if e.get("node_fault") and e.get("code") == code and not e.get("fault_counted")]
+        add = len(gpu_check.counted(faults))
+        if add:
+            for e in faults:
+                e["fault_counted"] = True
     # a cleared record keeps its history_count and auto_retries (else the restart limit would never be reached)
-    mine = {"count": mine["count"] + 1, "auto_retries": mine["auto_retries"]}
-    f.setdefault("errors", []).append({"at": utc_now(), "host": socket.gethostname(), "code": code,
-                                       "error": str(error)[:1500]})
+    mine = {"count": mine["count"] + add, "auto_retries": mine["auto_retries"]}
     save_failures(task_id, f, code, mine)
 
 
@@ -403,6 +420,130 @@ def record_start(tid):
         pass
 
 
+# ------------------------------------------------------------------ GPU check
+# A task uses all GPUs of the node together, so one broken GPU or link makes the node unusable. v9lib/gpu_check.py (the
+# same file in every cluster project) really computes on each GPU, with a time limit. It runs as a script with the
+# interpreter of a cohort: the worker's own may have a torch without CUDA.
+NODE = {"fault": None}
+GPU_FAULT = "GPU fault"      # first words of the node record; status_view tells it from failures in a row by them
+# The check has its own limits; this one is for a check that hangs itself.
+CHECK_SECONDS = 4 * (gpu_check.IMPORT_SECONDS + gpu_check.GPU_SECONDS) + 300
+# These words are about the GPU whatever torch says them. Another error (for example a torch built for a newer driver) is
+# believed only when no other interpreter of this node can compute on the GPUs.
+SURE_FAULT = re.compile(r"no answer in|wrong result|is wrong:|memory gives back|launch failure|illegal memory access")
+
+
+def gpu_ids():
+    """The GPUs a task gets (as _run_child sets them); [] when CUDA_VISIBLE_DEVICES is set and empty (CPU tests)."""
+    ids = [x.strip() for x in os.environ.get("CUDA_VISIBLE_DEVICES", "0,1,2,3").split(",")]
+    ids = [x for x in ids if x and x != "-1"]
+    nproc = os.environ.get("V9_NPROC", "4")
+    return ids[:int(nproc)] if nproc.isdigit() else ids
+
+
+def interpreters(first=()):
+    cohorts = [*first, *env.X1_COHORTS, "gemma_math", "gemma_mbpp"]
+    return list(dict.fromkeys([env.cohort_python(c, sys.executable) for c in cohorts] + [sys.executable]))
+
+
+def run_gpu_check(py, ids, *, idle):
+    """(broken: [text], tested: bool) by gpu_check.py under one interpreter. No answer, or a check that fails itself,
+    is ([], False): it says nothing about the GPUs."""
+    cmd = [py, str(env.V9_DIR / "v9lib" / "gpu_check.py"), "--ids", ",".join(ids), "--group"] + (["--idle"] if idle else [])
+    # the NCCL dump settings belong to the task: its trace must not be overwritten by the check
+    child_env = {k: v for k, v in os.environ.items() if not k.startswith("TORCH_NCCL_")}
+    with tempfile.TemporaryFile("w+", errors="replace") as out:
+        # a session of its own: a closed terminal must not end the check before its GPU processes
+        proc = subprocess.Popen(cmd, env=child_env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=out,
+                                start_new_session=True)
+        end = time.monotonic() + CHECK_SECONDS
+        while proc.poll() is None:
+            if STOP["flag"] or time.monotonic() > end:
+                end_check(proc)
+                return [], False
+            time.sleep(0.2)
+        out.seek(0)
+        lines = [ln.strip()[:600] for ln in out if ln.strip()]
+    for line in lines[-12:]:
+        say(f"GPU check: {line}")
+    broken = [ln[len("BROKEN "):] for ln in lines if ln.startswith(("BROKEN GPU ", "BROKEN NODE "))]
+    return broken, proc.returncode == 0 and not any("not tested (" in ln for ln in lines)
+
+
+def end_check(proc):
+    """Kill the check with its GPU processes (each in its own session). Stopped first, so that it starts no more."""
+    try:
+        os.kill(proc.pid, signal.SIGSTOP)
+        found = descendants(proc.pid)
+        proc.kill()
+        kill_left(found)
+        proc.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def gpu_fault(*, idle=False, cohort=None):
+    """Why the GPUs of this node cannot run a task, else None. Never raises. `idle`: nothing of ours is on them now."""
+    try:
+        ids, doubt, began = gpu_ids(), None, time.monotonic()
+        for py in interpreters((cohort,) if cohort else ()) if ids else ():
+            if doubt is None and time.monotonic() - began > gpu_check.IMPORT_SECONDS:
+                say("GPU check gave no result in time (slow shared disk?); the node stays in use")
+                return None                  # the next interpreters read from the same disk, up to 15 min each
+            try:
+                broken, tested = run_gpu_check(py, ids, idle=idle)
+            except OSError as exc:           # this interpreter does not start
+                say(f"GPU check not possible with {py}: {exc}")
+                continue
+            if STOP["flag"]:
+                return None
+            if broken:
+                doubt = doubt or "; ".join(broken)
+                if any(SURE_FAULT.search(b) or gpu_check.hardware_error(b) for b in broken):
+                    return "; ".join(broken)
+            elif tested:
+                return None
+        return doubt
+    except Exception as exc:  # noqa: BLE001 - an error of the check says nothing about the GPUs
+        try:
+            say(f"GPU check failed itself, the node stays in use: {type(exc).__name__}: {exc}")
+        except OSError:
+            pass
+        return None
+
+
+PEER_SECONDS = 150.0
+
+
+def local_workers():
+    """Pids of other live V9 workers on this host."""
+    return [r["pid"] for r in live_workers() if r.get("host") == socket.gethostname()
+            and r.get("pid") != os.getpid() and Path(f"/proc/{r.get('pid')}").exists()]
+
+
+def node_unusable(stages):
+    """Before the first task: why this node must take none, else None."""
+    ids, nproc = gpu_ids(), os.environ.get("V9_NPROC", "4")
+    if not ids or not set(stages) - {"freeze-tau", "collect"}:
+        return None
+    if nproc.isdigit() and len(ids) < int(nproc):
+        return f"a task needs {nproc} GPUs and CUDA_VISIBLE_DEVICES names {len(ids)}"
+    if BEAT["beat"] is not None:
+        BEAT["beat"].rec["stages"] = []      # other nodes leave no task to this one yet
+    beat(state="checking", doing="testing the GPUs")
+    end_orphans()
+    say(f"testing GPU {','.join(ids)}")
+    fault = gpu_fault(idle=True)
+    if fault and "another program holds" in fault and local_workers():
+        # a worker whose terminal was closed is still saving: this start is not a second one
+        say(f"another V9 worker of this node is on the GPUs; waiting up to {PEER_SECONDS:.0f} s for it to end")
+        end = time.monotonic() + PEER_SECONDS
+        while local_workers() and time.monotonic() < end and not STOP["flag"]:
+            time.sleep(0.5)
+        fault = gpu_fault(idle=True)
+    return fault
+
+
 # ------------------------------------------------------------------ launching one GPU task
 def launch(stage, it):
     from switching.common import Busy, atomic_write_json, file_lock
@@ -428,6 +569,15 @@ def launch(stage, it):
                 rc = _run_child(stage, cohort, tid, tfile)
                 if rc == 0:
                     record_done_time(stage, it, tid, time.time() - t0)
+                elif rc != RESUMABLE and not STOP["flag"]:
+                    # still under the lease: no other node starts the task before its failure is judged
+                    beat(state="working", doing="testing the GPUs after a failure", task_id=tid, stage=stage,
+                         cohort=cohort, key=it.get("key"), task_started=t0)
+                    fault = gpu_fault(cohort=cohort)
+                    if fault is None and CRASH.get("hardware"):
+                        fault = f"the error names the GPU: {CRASH['hardware']}"
+                    # a stop during the check: nothing is known about the node, so the failure is not counted
+                    CRASH.update(judged=fault is not None or not STOP["flag"], fault=fault)
                 return rc
             finally:
                 record.unlink(missing_ok=True)
@@ -466,17 +616,19 @@ def _run_child(stage, cohort, tid, tfile):
     with open(say.path or log_path(), "a") as fh:
         if STOP["flag"]:
             return RESUMABLE
-        proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         STOP["child"] = proc
         if STOP["flag"]:  # the worker was stopped while Popen was creating torchrun
             _on_signal(signal.SIGTERM, None)
         crashes, saved, error, native, dumped = [], None, None, [], []
-        exits, summary_rank = [], None
+        exits, summary_rank, hardware = [], None, None
         heard = {"at": time.time()}
         threading.Thread(target=watch_silence, args=(proc, heard, tid), daemon=True).start()
         watchdog = threading.Thread(target=watch_end, args=(proc, heard, tid, progress), daemon=True)
         watchdog.start()
-        for line in proc.stdout:
+        cleaner = threading.Thread(target=end_left, args=(proc, token, heard), daemon=True)
+        cleaner.start()
+        for line in output_lines(proc.stdout, heard):
             heard["at"] = time.time()
             sys.stdout.write(line)
             fh.write(line)
@@ -485,6 +637,8 @@ def _run_child(stage, cohort, tid, tfile):
                 error = m.group(1)[:300]
             if len(native) < 3 and NATIVE_LINE.search(line):
                 native.append(line.strip()[:300])
+            if hardware is None and (m or NATIVE_LINE.search(line)):
+                hardware = gpu_check.hardware_error(line)
             if WATCHDOG_TIMEOUT.search(line) and not dumped:
                 dumped = dump_rank_stacks(proc.pid)
                 say(f"collective timeout: asked {len(dumped)} rank process(es) for their stacks (SIGUSR1)")
@@ -502,6 +656,8 @@ def _run_child(stage, cohort, tid, tfile):
                 saved = int(m.group(1))
         rc = proc.wait()
         STOP["child"] = None
+        cleaner.join(timeout=LEFT_SECONDS + RANK_EXIT_WAIT + 10)
+        proc.stdout.close()
         if heard.get("ended"):
             # A rank can close the pipe before it finishes exiting. Keep this task's lease during cleanup.
             watchdog.join(timeout=1.0 + RANK_EXIT_WAIT)
@@ -514,6 +670,7 @@ def _run_child(stage, cohort, tid, tfile):
     exit_file.unlink(missing_ok=True)
     rc, CRASH["why"] = classify_exit(rc, child_code, crashes, STOP["flag"], exits)
     CRASH["error"] = error if rc != 0 else None
+    CRASH["hardware"] = hardware if rc != 0 else None
     CRASH["native"] = " / ".join(native) if rc != 0 and native else None
     if CRASH["why"]:
         where = crash_place(env.v9_root() / ".state" / "progress" / tid, token)
@@ -556,7 +713,7 @@ SUMMARY_RANK = re.compile(r"^\s*rank\s*:\s*(\d+) \(local_rank")
 RANK_EXIT = re.compile(r"^\s*exitcode\s*:\s*(-?\d+) \(pid")
 RESUMABLE = 75
 STOP_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP")
-CRASH = {"why": None, "error": None, "native": None}
+CRASH = {"why": None, "error": None, "native": None, "hardware": None, "judged": False, "fault": None}
 # 12-21: what a native abort says before it dies (C++ terminate, NCCL or CUDA error, watchdog); the first lines are
 # kept with the failure record, so the status says why a rank aborted "in a thread with no Python frame".
 NATIVE_LINE = re.compile(r"terminate called|what\(\):|NCCL (?:error|WARN)|ncclInternalError|ncclSystemError|"
@@ -612,7 +769,7 @@ def child_pids(pid):
         if not entry.name.isdigit():
             continue
         try:
-            stat = (entry / "stat").read_text()
+            stat = (entry / "stat").read_text(errors="replace")
         except OSError:
             continue
         if int(stat.rsplit(")", 1)[1].split()[1]) == pid:
@@ -674,12 +831,12 @@ def newest_file(directory):
 
 
 def process_table():
-    """{pid: (parent pid, start time)} from /proc."""
+    """{pid: (parent pid, start time)} from /proc. A process name is cut at 15 bytes, so it may not be valid UTF-8."""
     out = {}
     for entry in Path("/proc").iterdir():
         if entry.name.isdigit():
             try:
-                f = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+                f = (entry / "stat").read_text(errors="replace").rsplit(")", 1)[1].split()
             except (OSError, IndexError):
                 continue
             if f[0] not in "ZX":
@@ -718,6 +875,99 @@ def kill_left(found):
         if waiting:
             time.sleep(0.05)
     return left
+
+
+LEFT_SECONDS = 10.0      # after torchrun ended, for what it started to end by itself
+
+
+def with_environment(match):
+    """{pid: start time} of the other processes whose environment (bytes, as they were started) fulfils `match`. Finds
+    a rank also after torchrun was killed, when it is no longer below any process of this worker."""
+    out = {}
+    for pid, (_, began) in process_table().items():
+        try:
+            if pid != os.getpid() and match(Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")):
+                out[pid] = began
+        except OSError:
+            continue
+    return out
+
+
+def end_left(proc, token, heard):
+    """When torchrun has ended, end what is left of its task: it would keep the GPU memory, and the output pipe with it
+    the worker. heard["gone"] then lets the worker go on also when a process hangs in the driver and cannot be killed."""
+    mark = f"V8_FAILURE_TOKEN={token}".encode()
+    try:
+        proc.wait()
+        end = time.monotonic() + LEFT_SECONDS
+        found = with_environment(lambda e: mark in e)
+        while found and time.monotonic() < end:
+            time.sleep(0.2)
+            found = with_environment(lambda e: mark in e)
+        if found:
+            say(f"ended {len(kill_left(found))} process(es) of the task that torchrun left behind")
+    except OSError:
+        pass
+    finally:
+        heard["gone"] = True
+
+
+def output_lines(pipe, heard):
+    """Lines of the task's output until the pipe closes, or until heard["gone"] and nothing more is there."""
+    decode = io.IncrementalNewlineDecoder(codecs.getincrementaldecoder("utf-8")("replace"), translate=True).decode
+    rest = ""
+    while True:
+        gone = heard.get("gone")
+        if select.select([pipe], [], [], 0.0 if gone else 1.0)[0]:
+            data = os.read(pipe.fileno(), 65536)
+            *lines, rest = (rest + decode(data, final=not data)).split("\n")
+            for line in lines:
+                yield line + "\n"
+            if data:
+                continue
+        elif not gone:
+            continue
+        if rest:
+            yield rest
+        return
+
+
+ORPHAN_SECONDS = 60.0     # for the ranks of a killed worker to save and end
+
+
+def end_orphans():
+    """A worker that was killed (SIGKILL) leaves its torchrun and ranks on the GPUs. Its lease is free, so another node may
+    already run the task: stop them (SIGTERM saves), else this node would look occupied for ever."""
+    folder = re.escape(f"{env.v9_root()}/.state/exit/{socket.gethostname()}-")
+    mark = re.compile(rb"V8_EXIT_FILE=" + folder.encode() + rb"(\d+)\.json")
+
+    def orphan(environment):
+        pid = next((int(m.group(1)) for m in map(mark.fullmatch, environment) if m), None)
+        if pid is None or pid == os.getpid():
+            return pid is not None           # the number of the dead worker was given to this one
+        try:
+            return b"orchestrate" not in Path(f"/proc/{pid}/cmdline").read_bytes()
+        except OSError:
+            return True
+    try:
+        found = with_environment(orphan)
+        if not found:
+            return
+        say(f"stopping {len(found)} process(es) that a killed worker left on this node")
+        table = process_table()
+        for pid in found:
+            if pid in table and table[pid][0] not in found:      # torchrun passes it on to its ranks
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+        end = time.monotonic() + ORPHAN_SECONDS
+        while found and time.monotonic() < end and not STOP["flag"]:
+            time.sleep(0.2)
+            found = with_environment(orphan)
+        kill_left(found)
+    except OSError:
+        pass
 
 
 def end_silent(proc, *, grace=120.0):
@@ -896,15 +1146,22 @@ def work(stages):
         """Run one task; True when it finished."""
         tid = task_id(it["task"])
         attempted.add(tid)
+        CRASH.update(judged=False, fault=None)
         rc = launch(stage, it)
         if rc == 0:
             health.success()
             return True
-        if rc == 75 or STOP["flag"]:
+        if rc == 75 or (STOP["flag"] and not CRASH["judged"]):
             say(f"{stage}: {tid} busy on another node or interrupted (resumable)")
             return False
-        record_failure(tid, failure_text(rc))
+        fault = CRASH["fault"]
+        record_failure(tid, failure_text(rc), node_fault=fault)
         failed.append(f"{stage}:{tid}")
+        if fault:
+            health.fault = NODE["fault"] = fault
+            say(f"{stage}: task {tid} failed rc={rc} because of this node: {fault}. Not counted against the task; it goes "
+                f"on from its last save on another node")
+            return False
         health.failure(tid, it["cohort"])
         say(f"{stage}: task {tid} FAILED rc={rc}{(' (' + CRASH['why'] + ')') if CRASH.get('why') else ''} (attempt kept; rerunning resumes)")
         return False
@@ -999,7 +1256,10 @@ def work(stages):
         nap(WAIT_SECONDS)
         after_wait = True
         attempted.clear()   # busy or failed-once tasks may be ready again
-    if health.broken() and not STOP["flag"]:
+    if health.fault:
+        record_stage_failure("node", f"{GPU_FAULT}: {health.fault}")
+        say(f"NODE STOPPED: {health.fault}. This worker takes no more work; use another node")
+    elif health.broken() and not STOP["flag"]:
         text = (f"{len(health.failed)} different tasks failed in a row on {socket.gethostname()}, nothing finished in "
                 f"between: this node takes no more work (broken GPU or environment?). Tasks: {', '.join(health.failed)}")
         record_stage_failure("node", text)
@@ -1048,6 +1308,17 @@ def _main_work(word, stages):
     if word in ("freeze-tau", "collect"):
         ok = run_freeze_tau() if word == "freeze-tau" else run_collect()
         return RESUMABLE if STOP["flag"] else (0 if ok else 3)
+    NODE["fault"] = None
+    fault = node_unusable(stages)
+    if STOP["flag"]:
+        say("stopped by signal before a task was started")
+        return RESUMABLE
+    if fault:
+        here = socket.gethostname()
+        if not local_workers():
+            record_stage_failure("node", f"{GPU_FAULT}: {fault}")
+        say(f"NODE BROKEN: {fault}. A task needs all its GPUs together, so no task was started on {here}. Use another node")
+        return gpu_check.NODE_FAULT_EXIT
     failed = work(stages)
     collected = True
     if "collect" in stages and not STOP["flag"]:
@@ -1074,6 +1345,9 @@ def _main_work(word, stages):
     if left or unplanned:
         say(f"INCOMPLETE: unfinished stages: {', '.join(sorted(left)) or '-'}; "
             f"planning errors: {', '.join(sorted(unplanned)) or '-'} (see status --full)")
+    if NODE["fault"]:
+        say(f"NODE STOPPED: {NODE['fault']}. Use another node")
+        return gpu_check.NODE_FAULT_EXIT
     if failed or unplanned:
         return 1
     return 3 if left else 0

@@ -27,6 +27,8 @@ bash scripts/run.sh
 
 고장 난 노드: 서로 다른 작업 3개가 연달아 실패하고 그 사이 끝낸 작업이 없으면 그 노드의 worker는 `NODE STOPPED`를 남기고 끝난다. status의 `needs attention`에 노드 이름과 `NODE STOPPED`로 24시간 나온다. 실패한 작업은 그 노드가 다른 작업을 하나 끝낼 때까지 살아 있는 다른 노드에 맡기고, 연달아 실패 중인 노드는 자동 재시작 횟수를 쓰지 않는다(다른 정상 노드가 없고 실패한 작업이 하나뿐이면 예외). 같은 모델 묶음에서 2개가 연달아 실패하면 다른 묶음의 작업을 먼저 시도한다.
 
+GPU 검사: worker는 첫 작업 전에, 그리고 작업이 실패하거나 멈춰서 끝낸 뒤마다 이 노드의 GPU 4개와 GPU 사이 연결을 실제 계산으로 검사한다(`v9lib/gpu_check.py`, 시간 제한 있음). 고장이면 작업을 가져가지 않거나 worker가 끝나고(종료 코드 5, `NODE BROKEN`·`NODE STOPPED`), 그 실패는 `node_fault`로 기록만 하고 작업의 실패로 세지 않는다. 서로 다른 노드 3곳에서 그러면 작업이 원인일 수 있으므로 센다. torchrun이 죽거나 worker가 강제 종료돼 남은 GPU 프로세스는 작업이 끝날 때와 다음 시작 때 정리한다.
+
 X6 ledger(`x6_ledger.txt`)의 `# prefix …`, `# cache …` 줄은 비용 칸이 `pending`인 이유를 적는다: 영수증 폴더 없음, 끝나지 않은 phase 수(중단된 시도, 그 시간은 알 수 없음), 끝난 것만 더한 하한. 값의 규칙은 그대로다(중단된 시간은 0으로 치지 않고 모름으로 둔다).
 
 환경 변수는 V8 런처와 같다: `OM_WORK`/`GROUP_VOLUME`/`OM_USER`(기본 `/group-volume/minsoo3.kim/offpolicy-misranking`), 인터프리터 `V8_PYTHON_<COHORT>`·`QWEN_PYTHON`·`PAIR_PYTHON`(MATH)·`SWITCH_PYTHON`(MBPP)·`V8_PYTHON`, 기본은 `$WORK/.venv-cu126/bin/python`. 학습기 checkout은 `V8_CODE_ROOT`, 없으면 V8 locator에 기록된 경로, 없으면 이 checkout.

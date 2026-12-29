@@ -187,7 +187,8 @@ def describe(i, out):
             if code != f.get("code") and (v.get("count") or v.get("auto_retries")):
                 out(f"  under code {code}: count {v.get('count', 0)}, automatic restarts {len(v.get('auto_retries', []))}")
         for e in (f.get("errors") or [])[-3:]:
-            out(_clip(f"  {e.get('at')} {e.get('host')}: {e.get('error')}"))
+            out(_clip(f"  {e.get('at')} {e.get('host')}: "
+                      + (f"[node fault, not the task: {e['node_fault']}] " if e.get("node_fault") else "") + str(e.get("error"))))
     files = _files(env.v9_root() / ".state" / "progress" / tid)
     if files:
         out("progress folder (newest first): " + "; ".join(files))
