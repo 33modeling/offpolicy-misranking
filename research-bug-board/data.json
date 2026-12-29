@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-12-30T01:19:37+09:00",
+  "recorded_at": "2026-12-30T01:27:53+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
-    "source_commit": "0d39329294de03cd8c9c47a769c28a4d6f9566ab",
-    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/0d39329294de03cd8c9c47a769c28a4d6f9566ab",
-    "all_available_commits": 1585,
-    "fix_commit_records": 169,
+    "source_commit": "65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0",
+    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0",
+    "all_available_commits": 1587,
+    "fix_commit_records": 171,
     "gemma_named_commits": 52,
     "first_commit": "510ceca0aa2f840ae78a401d3328efa7c82af2c2",
     "first_commit_at": "2026-08-07T05:56:48+09:00",
@@ -42,7 +42,7 @@
       "refs/heads/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/heads/hang-fix-20261108:f1bb211e57dd6ba9f0972a96107d4d180e6934e4",
       "refs/heads/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/heads/master:f903e19345ae6a1b2bef5310d2f07e38dbd19000",
+      "refs/heads/master:65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0",
       "refs/heads/status-fix-1113:a39dc1174b345ee4434fda59f4331199caf62fe2",
       "refs/heads/v8-coord-fixes-20261108:377c256e55f80c64b484d82ef812064ed9e7c8a3",
       "refs/heads/v8-modes:6821c9c09292662008eb4f933c74bae7490358ed",
@@ -86,7 +86,7 @@
       "refs/remotes/origin/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
       "refs/remotes/origin/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/remotes/origin/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/remotes/origin/master:f903e19345ae6a1b2bef5310d2f07e38dbd19000",
+      "refs/remotes/origin/master:65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0",
       "refs/remotes/origin/sync/2026-12-07-feat-pair-hash-txt:4a0260a0c1ffaaced5d1e82c75cd6bb01a7cafa3",
       "refs/remotes/origin/sync/2026-12-07-master:366860dbe4471e9484154ce4278a6f5412341db4",
       "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523",
@@ -13478,6 +13478,59 @@
           "text": "해당 단계의 고정본이 있으면 SHA-256과 단계 번호를 대조한 뒤 별도 파일로 복사한다. 50단계에서 바로 재개해 53단계까지 실행했다. 기존 스냅샷 기록이 그대로 남았고 연속 실행과 모델·옵티마이저·선택기 상태, 보상 이력, 전환 결정이 일치했다. 고정본이 없는 switch-v9 4단계 손상 시험에서는 정상인 3단계부터 6단계까지 이어갔다. 실제 H100과 공유 볼륨은 미검증이다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/offpolicy-misranking/commit/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0"
+        }
+      ]
+    },
+    {
+      "id": "V9-020",
+      "title": "저장 파일 작성 후 목록을 바꾸기 전에 종료되면 한 단계 전부터 다시 학습함",
+      "area": "switch-v9·10 학습 재개",
+      "severity": "high",
+      "first_reported": "2026-12-30",
+      "introduction_commit": null,
+      "cause": "첫 저장 이후에는 새 파일의 해시와 직전 목록을 따로 기록하지 않았다. 작업자가 파일 작성 후 목록을 교체하기 전에 종료되면 다음 작업자가 새 파일을 확인할 근거가 없었다.",
+      "impact": "CPU 모의 학습에서 1단계와 2단계의 온전한 파일이 모두 남았지만 다음 작업자는 1단계만 복원했다. 이 경우 2단계를 다시 실행해야 한다.",
+      "attribution": "강제 종료 시험에서 확인했다. 실제 H100의 중단 사유와 손실 시간은 확인하지 못했다.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "수정 전 파일 작성과 목록 교체 순서",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/e0f8c37e419aab64e7a73cfe6e81d32da92efaf0/v9/v9lib/checkpoints.py#L157"
+        },
+        {
+          "kind": "source",
+          "label": "임시 파일과 저장 예정 해시 대조",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0/v9/v9lib/checkpoints.py#L99"
+        },
+        {
+          "kind": "source",
+          "label": "저장 중 네 가지 강제 종료 조건",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0/v9/tests/test_recovery_edges.py#L38"
+        },
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-30",
+          "actor": "개발",
+          "type": "reported",
+          "status": "open",
+          "text": "e0f8c37에서 2단계 파일 작성을 끝내고 목록 교체 직전에 자식 프로세스에 SIGKILL을 보냈다. 저장 파일 두 개를 읽어 각각 1단계와 2단계임을 확인했다. 재개 시점은 1단계였다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0/v9/tests/test_recovery_edges.py#L38"
+        },
+        {
+          "at": "2026-12-30",
+          "actor": "개발",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "새 파일을 쓰기 전에 기존 목록과 설정, 단계, SHA-256을 기록한다. CPU 강제 종료 시험에서 파일이 절반만 기록되면 1단계를 복원했다. 임시 파일을 전부 썼거나 이름을 바꾼 뒤에는 2단계를 복원했다. 기존 1단계 파일까지 손상시킨 경우에도 검증을 통과한 2단계에서 이어갔다. 실제 H100과 공유 볼륨의 동작은 미확인이다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0"
         }
       ]
     }

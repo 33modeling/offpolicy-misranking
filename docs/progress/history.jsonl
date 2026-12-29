@@ -19,3 +19,4 @@
 {"at": "2026-12-30 00:45 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "V9-019에 switch-v10 50단계의 비용 기록 충돌 재현, 고정 스냅샷 검증 후 53단계까지의 CPU 대조 결과를 기록했다. 원장 보존 시험 6건 통과. 원격 학습 실측과 종료 원인 미확인."}
 {"at": "2026-12-30 01:19 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "해결 안 된 버그 12건 재조사: 오류 위치 기록, OOM 반복 작업 배정, 노드 잠금 이름 수정"}
 {"at": "2026-12-30 01:27 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v9·10 저장 도중 종료 복구, 분산 난수와 통신 대기 추적, 메모리 부족 시 순전파 분할, 노드 속도·남은 시간 배정과 보상·측정값 대조를 연결했다. CPU 시험 143건 통과. 실제 H100과 공유 저장소는 미확인."}
+{"at": "2026-12-30 01:28 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "V9-020 저장 파일과 목록 교체 사이의 강제 종료를 재현하고 복구 시험을 기록했다. 원장 273건과 보존 검사 6건을 확인했다. H100 현황은 미확인."}

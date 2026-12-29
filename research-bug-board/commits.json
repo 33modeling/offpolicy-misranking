@@ -16562,6 +16562,26 @@
       "attribution": [],
       "is_fix": true,
       "gemma": false
+    },
+    {
+      "hash": "e0f8c37e419aab64e7a73cfe6e81d32da92efaf0",
+      "at": "2026-12-30T01:22:07+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] 해결 안 된 버그 12건의 재조사 결과를 원장에 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/e0f8c37e419aab64e7a73cfe6e81d32da92efaf0",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0",
+      "at": "2026-12-30T01:27:18+09:00",
+      "author": "33modeling",
+      "title": "Switch 저장 중단 복구와 분산 난수 인계, 통신 정체 감시와 결과 대조를 연결",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/65c8df0b739cb4b0ae951701fa1dc7ed27cd98c0",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
     }
   ]
 }
