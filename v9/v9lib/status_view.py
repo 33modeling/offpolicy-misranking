@@ -978,6 +978,8 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     for line in _box().screen(details=details if full else (), **top, **parts):
         final(line)
     write_progress(by_stage, stages, parts["attention"], now)
+    # The worker exits from this same snapshot. Aliases and closed gates were removed above.
+    return items, errors
 
 
 def write_progress(by_stage, stages, attention, now):

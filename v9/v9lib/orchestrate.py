@@ -990,20 +990,13 @@ def work(stages):
         record_stage_failure("node", text)
         say(f"NODE STOPPED: {text}")
         say("check this node's GPUs, or start on another node; the same command here tries again")
-    if "collect" in stages and not STOP["flag"]:
-        try:
-            run_collect()
-        except Exception as exc:  # noqa: BLE001
-            record_stage_failure("collect", f"{type(exc).__name__}: {exc}")
-            failed.append("collect")
-            say(f"collect FAILED: {type(exc).__name__}: {exc}")
     return failed
 
 
 # ------------------------------------------------------------------ status
 def status():
     from .status_view import render
-    render(plan, task_id)
+    return render(plan, task_id)
 
 
 def main(argv=None):
@@ -1037,19 +1030,38 @@ def main(argv=None):
 def _main_work(word, stages):
     say(f"worker start host={socket.gethostname()} stages={','.join(stages)} v8_root={env.v8_root()} "
         f"v9_root={env.v9_root()} code_root={env.code_root()}")
-    if word == "freeze-tau":
-        ok = run_freeze_tau()
-        return 0 if ok else 3
-    if word == "collect":
-        return 0 if run_collect() else 3
+    if word in ("freeze-tau", "collect"):
+        ok = run_freeze_tau() if word == "freeze-tau" else run_collect()
+        return RESUMABLE if STOP["flag"] else (0 if ok else 3)
     failed = work(stages)
+    collected = True
+    if "collect" in stages and not STOP["flag"]:
+        try:
+            collected = run_collect()
+        except Exception as exc:  # noqa: BLE001
+            record_stage_failure("collect", f"{type(exc).__name__}: {exc}")
+            failed.append("collect")
+            say(f"collect FAILED: {type(exc).__name__}: {exc}")
     if STOP["flag"]:
         say("stopped by signal; running tasks resume from their latest.pt on the next start")
         return 75
     say("nothing more is ready on this node" + (f"; failures this run: {sorted(set(failed))}" if failed else ""))
     say("status:")
-    status()
-    return 1 if failed else 0
+    items, errors = status()
+    if STOP["flag"]:
+        return RESUMABLE
+    # No work on this host does not imply that the requested stages finished.
+    # A previous results.json can still exist when this collection was blocked.
+    left = {i["stage"] for i in items if i["stage"] in stages and i["state"] != "done"}
+    unplanned = {stage for stage, _ in errors if stage in stages}
+    if not collected:
+        left.add("collect")
+    if left or unplanned:
+        say(f"INCOMPLETE: unfinished stages: {', '.join(sorted(left)) or '-'}; "
+            f"planning errors: {', '.join(sorted(unplanned)) or '-'} (see status --full)")
+    if failed or unplanned:
+        return 1
+    return 3 if left else 0
 
 
 if __name__ == "__main__":
