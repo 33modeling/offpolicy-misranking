@@ -16492,6 +16492,56 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "0c797f30be509cb04a9dfd6e71d1969d81a2cdd1",
+      "at": "2026-12-29T23:52:03+09:00",
+      "author": "33modeling",
+      "title": "Switch 결과 수집 직전 강제 종료와 프로세스 수 변경에 대한 CPU 검증 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/0c797f30be509cb04a9dfd6e71d1969d81a2cdd1",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "76f5b727f157aaa1678d34265b4496ceddf4d519",
+      "at": "2026-12-30T00:02:29+09:00",
+      "author": "33modeling",
+      "title": "OPD·TailSFT·SFT-Diffusion의 연속 중단과 설치 잠금 등 장애 11건 및 CPU 검증 근거 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/76f5b727f157aaa1678d34265b4496ceddf4d519",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "d05bf99b38533056ced522d8599822db1655a634",
+      "at": "2026-12-30T00:41:34+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v9~11: 작업 전에 노드의 GPU를 모두 시험하고, GPU 고장은 작업의 실패로 세지 않음",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/d05bf99b38533056ced522d8599822db1655a634",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "01d336d902a66e7804e379272edb9549862edd88",
+      "at": "2026-12-30T00:42:57+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] 작업 지침과 진행 기록 갱신",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/01d336d902a66e7804e379272edb9549862edd88",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "557233dc0f7f5c0fe5c2dba1d169627a603e0cd0",
+      "at": "2026-12-30T00:44:27+09:00",
+      "author": "33modeling",
+      "title": "Switch 재시작 시 검증된 저장본을 복구하고 작업 배정과 완주 검사를 연결",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
     }
   ]
 }

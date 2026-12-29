@@ -13212,5 +13212,68 @@
         "url": "https://github.com/33modeling/opd-multilingual/commit/35bdfcbf5ec7f557acf9a3b1eebdb535504df259"
       }
     ]
+  },
+  {
+    "id": "V9-019",
+    "title": "최신 저장본 손상 후 이미 고정한 단계를 다시 계산하면 비용 기록이 충돌함",
+    "area": "switch-v9·10 학습 재개",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "새 복구 코드를 처음 시험할 때 최신 저장본이 손상되면 바로 직전 단계로 돌아갔다. 고정 스냅샷이 있던 단계를 다시 실행하면서 같은 단계 번호로 다른 소요 시간을 쓰려 했다.",
+    "impact": "switch-v10 CPU 시험에서 50단계의 최신본을 손상시키자 49단계부터 이어간 학습이 50단계에서 멈췄다. 고정 스냅샷과 기존 비용 기록은 남아 있었다.",
+    "attribution": "중단 대비 기능을 개발하는 과정에서 배포 전 CPU 시험으로 발견했다. 실제 H100 중단 원인인지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "변경하지 않은 고정 스냅샷 기록 방식",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/76f5b727f157aaa1678d34265b4496ceddf4d519/v8/experiments/switching/runner.py#L586"
+      },
+      {
+        "kind": "source",
+        "label": "이미 기록한 단계의 다른 비용을 거부하는 코드",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/76f5b727f157aaa1678d34265b4496ceddf4d519/v8/experiments/switching/common.py#L187"
+      },
+      {
+        "kind": "source",
+        "label": "고정본 검증과 재개용 파일 복구",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v9/v9lib/checkpoints.py#L75"
+      },
+      {
+        "kind": "source",
+        "label": "switch-v10의 50단계 손상 재현과 53단계 비교",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v10/tests/test_h100_switch_resume.py#L9"
+      },
+      {
+        "kind": "source",
+        "label": "switch-v9의 종료 신호와 저장본 손상 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v9/tests/test_h100_switch.py#L127"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "CPU 모의 학습의 시드 5에서 25단계부터 시작해 50단계에서 중단했다. latest.pt 손상 후 직전 단계로 돌아가자 snapshots.jsonl에 conflicting record for key ('50',) 오류가 발생했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v10/tests/test_h100_switch_resume.py#L9"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "해당 단계의 고정본이 있으면 SHA-256과 단계 번호를 대조한 뒤 별도 파일로 복사한다. 50단계에서 바로 재개해 53단계까지 실행했다. 기존 스냅샷 기록이 그대로 남았고 연속 실행과 모델·옵티마이저·선택기 상태, 보상 이력, 전환 결정이 일치했다. 고정본이 없는 switch-v9 4단계 손상 시험에서는 정상인 3단계부터 6단계까지 이어갔다. 실제 H100과 공유 볼륨은 미검증이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0"
+      }
+    ]
   }
 ]

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "title": "논문 코드 버그 현황판",
-  "recorded_at": "2026-12-30T00:02:09+09:00",
+  "recorded_at": "2026-12-30T00:45:09+09:00",
   "repository": "https://github.com/33modeling/offpolicy-misranking",
   "coverage": {
-    "source_commit": "ed953efbed8396242104233363a3318b3a00665d",
-    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/ed953efbed8396242104233363a3318b3a00665d",
-    "all_available_commits": 1578,
-    "fix_commit_records": 166,
+    "source_commit": "557233dc0f7f5c0fe5c2dba1d169627a603e0cd0",
+    "source_url": "https://github.com/33modeling/offpolicy-misranking/commit/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0",
+    "all_available_commits": 1583,
+    "fix_commit_records": 167,
     "gemma_named_commits": 52,
     "first_commit": "510ceca0aa2f840ae78a401d3328efa7c82af2c2",
     "first_commit_at": "2026-08-07T05:56:48+09:00",
@@ -42,7 +42,7 @@
       "refs/heads/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/heads/hang-fix-20261108:f1bb211e57dd6ba9f0972a96107d4d180e6934e4",
       "refs/heads/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/heads/master:ed953efbed8396242104233363a3318b3a00665d",
+      "refs/heads/master:557233dc0f7f5c0fe5c2dba1d169627a603e0cd0",
       "refs/heads/status-fix-1113:a39dc1174b345ee4434fda59f4331199caf62fe2",
       "refs/heads/v8-coord-fixes-20261108:377c256e55f80c64b484d82ef812064ed9e7c8a3",
       "refs/heads/v8-modes:6821c9c09292662008eb4f933c74bae7490358ed",
@@ -86,7 +86,7 @@
       "refs/remotes/origin/fix/mbpp-queue-readiness:09c95b9b954d0aa47a1ee60b11f2037ce6a6f615",
       "refs/remotes/origin/fix/selector-pair-branch-queue:db7f0c25282d9ef1d4ea71a35ce9410f3c31d742",
       "refs/remotes/origin/hotfix/valgrads-memory:d36ce61a4735ee9c2b86552c8b3a6021902b7ee4",
-      "refs/remotes/origin/master:ed953efbed8396242104233363a3318b3a00665d",
+      "refs/remotes/origin/master:557233dc0f7f5c0fe5c2dba1d169627a603e0cd0",
       "refs/remotes/origin/sync/2026-12-07-feat-pair-hash-txt:4a0260a0c1ffaaced5d1e82c75cd6bb01a7cafa3",
       "refs/remotes/origin/sync/2026-12-07-master:366860dbe4471e9484154ce4278a6f5412341db4",
       "refs/remotes/origin/sync/2026-12-07-offpolicy-misranking-master-wip:d66a524fea1e47f0f99f184cce71e299734af523",
@@ -13305,6 +13305,69 @@
           "text": "복구한 단계의 메타데이터를 다시 기록하고 불일치한 원본은 보존한다. CPU 자식 프로세스를 두 번째 가중치 교체 후와 세 번째 메타데이터 저장 후 각각 강제 종료했다. 두 번의 종료를 거쳐 남은 네 단계만 실행했다. 별도로 세 번 연속 강제 종료한 경우까지 두 시험 모두 최종 가중치 해시와 갱신 이력이 연속 실행과 같았다. H100의 실제 종료 사유와 재개 여부는 미확인이다.",
           "evidence_kind": "code_test_and_limitation",
           "url": "https://github.com/33modeling/opd-multilingual/commit/35bdfcbf5ec7f557acf9a3b1eebdb535504df259"
+        }
+      ]
+    },
+    {
+      "id": "V9-019",
+      "title": "최신 저장본 손상 후 이미 고정한 단계를 다시 계산하면 비용 기록이 충돌함",
+      "area": "switch-v9·10 학습 재개",
+      "severity": "high",
+      "first_reported": "2026-12-30",
+      "introduction_commit": null,
+      "cause": "새 복구 코드를 처음 시험할 때 최신 저장본이 손상되면 바로 직전 단계로 돌아갔다. 고정 스냅샷이 있던 단계를 다시 실행하면서 같은 단계 번호로 다른 소요 시간을 쓰려 했다.",
+      "impact": "switch-v10 CPU 시험에서 50단계의 최신본을 손상시키자 49단계부터 이어간 학습이 50단계에서 멈췄다. 고정 스냅샷과 기존 비용 기록은 남아 있었다.",
+      "attribution": "중단 대비 기능을 개발하는 과정에서 배포 전 CPU 시험으로 발견했다. 실제 H100 중단 원인인지는 확인하지 못했다.",
+      "evidence": [
+        {
+          "kind": "source",
+          "label": "변경하지 않은 고정 스냅샷 기록 방식",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/76f5b727f157aaa1678d34265b4496ceddf4d519/v8/experiments/switching/runner.py#L586"
+        },
+        {
+          "kind": "source",
+          "label": "이미 기록한 단계의 다른 비용을 거부하는 코드",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/76f5b727f157aaa1678d34265b4496ceddf4d519/v8/experiments/switching/common.py#L187"
+        },
+        {
+          "kind": "source",
+          "label": "고정본 검증과 재개용 파일 복구",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v9/v9lib/checkpoints.py#L75"
+        },
+        {
+          "kind": "source",
+          "label": "switch-v10의 50단계 손상 재현과 53단계 비교",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v10/tests/test_h100_switch_resume.py#L9"
+        },
+        {
+          "kind": "source",
+          "label": "switch-v9의 종료 신호와 저장본 손상 시험",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v9/tests/test_h100_switch.py#L127"
+        },
+        {
+          "kind": "source",
+          "label": "수정 커밋",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-30",
+          "actor": "개발",
+          "type": "reported",
+          "status": "open",
+          "text": "CPU 모의 학습의 시드 5에서 25단계부터 시작해 50단계에서 중단했다. latest.pt 손상 후 직전 단계로 돌아가자 snapshots.jsonl에 conflicting record for key ('50',) 오류가 발생했다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/blob/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0/v10/tests/test_h100_switch_resume.py#L9"
+        },
+        {
+          "at": "2026-12-30",
+          "actor": "개발",
+          "type": "code_fix_verified",
+          "status": "remote_verification_pending",
+          "text": "해당 단계의 고정본이 있으면 SHA-256과 단계 번호를 대조한 뒤 별도 파일로 복사한다. 50단계에서 바로 재개해 53단계까지 실행했다. 기존 스냅샷 기록이 그대로 남았고 연속 실행과 모델·옵티마이저·선택기 상태, 보상 이력, 전환 결정이 일치했다. 고정본이 없는 switch-v9 4단계 손상 시험에서는 정상인 3단계부터 6단계까지 이어갔다. 실제 H100과 공유 볼륨은 미검증이다.",
+          "evidence_kind": "code_test_and_limitation",
+          "url": "https://github.com/33modeling/offpolicy-misranking/commit/557233dc0f7f5c0fe5c2dba1d169627a603e0cd0"
         }
       ]
     }
