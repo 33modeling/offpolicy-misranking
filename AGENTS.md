@@ -485,6 +485,14 @@ errors:   <lines of a failed collect or export, or "none">
 
 Tests run on the CPU; they say nothing about results on H100.
 
+<!-- guide-maintenance:begin -->
+## Maintaining this guide
+
+- When the workflow changes, check `scripts/progress.py`, `scripts/progress_plan.py`, `PROGRESS.md`. Check that the task plan and the progress record use the same task identifiers. Keep historical results and their source revisions intact.
+- Update the affected paths, generated outputs, verification command and pass criteria here. Record any change to the release procedure.
+- For a new repository, inspect its own code and configuration first. Include a root `AGENTS.md` with its purpose, editable sources, build, checks and release steps in the first commit. Verify the file on the remote branch after pushing.
+<!-- guide-maintenance:end -->
+
 <!-- local-model:begin -->
 ## 로컬 모델에 맡겨 볼 일
 

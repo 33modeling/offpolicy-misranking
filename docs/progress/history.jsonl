@@ -14,3 +14,4 @@
 {"at": "2026-12-29 23:52 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "Switch 결과 수집 직전 강제 종료와 프로세스 수 변경에 대한 CPU 검증 기록. H100 종료 사유와 실제 재개 상태는 미확인."}
 {"at": "2026-12-30 00:02 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "OPD·TailSFT·SFT-Diffusion의 연속 중단과 설치 잠금 등 장애 11건 및 CPU 검증 근거 기록. H100 종료 사유와 실제 재개 상태는 미확인."}
 {"at": "2026-12-30 00:41 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "작업 전 GPU 시험과 GPU 고장 구분을 추가"}
+{"at": "2026-12-30 00:42 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "저장소 지침 갱신 기준을 추가했다. 실험 코드와 측정값은 그대로 유지했다."}
