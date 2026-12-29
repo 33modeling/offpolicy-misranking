@@ -3,3 +3,4 @@
 {"at": "2026-12-29 19:20 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "AGENTS.md: 멈춘 작업은 고친 코드로 새 노드에서 run.sh만 실행"}
 {"at": "2026-12-29 19:47 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "AGENTS.md lists tasks to try with a local model on a new computer"}
 {"at": "2026-12-29 21:56 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "V9-V11 worker ends a task after 3 silent hours, counts a failure and leaves the next try to another live node"}
+{"at": "2026-12-29 22:12 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "Ending a hung task also ends the ranks torchrun started in their own sessions, which kept the GPU memory"}

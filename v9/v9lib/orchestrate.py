@@ -657,9 +657,46 @@ def newest_file(directory):
     return newest
 
 
+def process_table():
+    """{pid: (parent pid, start time)} from /proc."""
+    out = {}
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit():
+            try:
+                f = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            if f[0] not in "ZX":
+                out[int(entry.name)] = (int(f[1]), f[19])
+    return out
+
+
+def descendants(pid):
+    """{pid: start time} of every process below pid. torchrun starts each rank in a session of its own, so a signal to
+    torchrun's process group does not reach the ranks, and they keep the GPU memory after torchrun is gone."""
+    table, out, level = process_table(), {}, {pid}
+    while level:
+        level = {p for p, (parent, _) in table.items() if parent in level and p not in out}
+        out.update({p: table[p][1] for p in level})
+    return out
+
+
+def kill_left(found):
+    """SIGKILL to the processes of descendants() that still run (same pid and start time); returns them."""
+    table = process_table()
+    left = [p for p, began in found.items() if p in table and table[p][1] == began]
+    for p in left:
+        try:
+            os.kill(p, signal.SIGKILL)
+        except OSError:
+            pass
+    return left
+
+
 def end_silent(proc, *, grace=120.0):
-    """SIGTERM to torchrun (it ends its ranks, by SIGKILL after its own 30 s), then SIGKILL to whatever is left."""
-    ranks = child_pids(proc.pid)
+    """SIGTERM to torchrun (it ends its ranks, by SIGKILL after its own 30 s), then SIGKILL to whatever is left below it.
+    A process left over keeps GPU memory and the output pipe this worker reads."""
+    found = descendants(proc.pid)
     try:
         proc.send_signal(signal.SIGTERM)
     except OSError:
@@ -668,11 +705,9 @@ def end_silent(proc, *, grace=120.0):
     while proc.poll() is None and time.time() < end:
         time.sleep(min(1.0, grace / 10))
     if proc.poll() is None:
-        for pid in [*ranks, proc.pid]:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except OSError:
-                pass
+        found.update(descendants(proc.pid))
+        proc.kill()
+    kill_left(found)
 
 
 def watch_end(proc, heard, tid, directory, *, limit=None, poll=None, grace=120.0):

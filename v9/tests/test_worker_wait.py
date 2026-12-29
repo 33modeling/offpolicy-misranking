@@ -260,6 +260,22 @@ def test_task_that_stays_silent_is_ended_and_one_that_writes_is_not(monkeypatch,
     assert proc.wait(5) == 0
 
 
+def test_ending_a_silent_task_leaves_no_rank_behind():
+    import subprocess
+    import sys
+    rank = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
+    for obey in (True, False):       # torchrun ends on SIGTERM without its ranks, or not at all
+        code = ("import signal, subprocess, sys, time\n"
+                + ("" if obey else "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n")
+                + f"p = subprocess.Popen([sys.executable, '-c', {rank!r}], start_new_session=True)\n"
+                "print(p.pid, flush=True); time.sleep(60)")
+        proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+        pid = int(proc.stdout.readline())
+        orchestrate.end_silent(proc, grace=0.5)
+        assert proc.stdout.read() == "" and proc.wait(5) != 0       # the pipe closes only when the rank is gone too
+        assert pid not in orchestrate.process_table()
+
+
 def test_silent_task_is_a_failure_even_when_rank_0_reports_an_interruption(monkeypatch, tmp_path):
     """The real _run_child with a stand-in for torchrun that hangs and answers SIGTERM with the resumable code 75."""
     import sys
