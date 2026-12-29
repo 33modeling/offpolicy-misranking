@@ -1,5 +1,6 @@
 """A torch without a GPU for the tests of gpu_check: FAKE_GPU="0:ok,1:hang,2:ecc" says how each GPU id behaves.
-once-*: the fault shows only the first time (FAKE_GPU_DIR holds the marks)."""
+nocopy: copies between this GPU and others are wrong. FAKE_GPU_COPY=wrong|hang|oom: the same for all GPUs. once-*: the fault shows only the first time (FAKE_GPU_DIR holds the marks). later-*: the
+GPU is good until the file FAKE_GPU_DIR/broken-<id> exists."""
 import os
 import time
 from pathlib import Path
@@ -10,6 +11,8 @@ if KIND.startswith("once-"):
     mark = Path(os.environ["FAKE_GPU_DIR"]) / f"seen-{GPU}"
     KIND = "ok" if mark.exists() else KIND[5:]
     mark.touch()
+if KIND.startswith("later-"):
+    KIND = KIND[6:] if (Path(os.environ["FAKE_GPU_DIR"]) / f"broken-{GPU}").exists() else "ok"
 if KIND == "noimport":
     raise ImportError("libtorch_cuda.so: cannot open shared object file")
 if KIND == "slowimport":
@@ -35,6 +38,10 @@ class cuda:
         return ((8 if KIND == "held" else 0.2 if KIND == "full" else 79) * 2 ** 30, 80 * 2 ** 30)
 
     @staticmethod
+    def device_count():
+        return len(GPU.split(","))
+
+    @staticmethod
     def synchronize():
         pass
 
@@ -58,7 +65,7 @@ class Tensor:
         return Tensor(self.n, "product")
 
     def __eq__(self, other):
-        return Flag(not (KIND == "wrong" and self.role == "product" or KIND == "weak" and self.role == "product" and self.n > 2000 or KIND == "badmemory" and self.role == "memory"
+        return Flag(not (self.role == "copied" or KIND == "wrong" and self.role == "product" or KIND == "weak" and self.role == "product" and self.n > 2000 or KIND == "badmemory" and self.role == "memory"
                          or KIND == "badsum" and self.role == "sum"))
 
     def __getitem__(self, k):
@@ -66,6 +73,15 @@ class Tensor:
 
     def __float__(self):
         return -1.0
+
+    def to(self, device):
+        kinds = dict(x.split(":") for x in os.environ.get("FAKE_GPU", "").split(",") if x)
+        how = "wrong" if any(kinds.get(i) == "nocopy" for i in GPU.split(",")) else os.environ.get("FAKE_GPU_COPY")
+        if how == "hang":
+            time.sleep(600)
+        if how == "oom":
+            raise RuntimeError("CUDA error: out of memory")
+        return Tensor(self.n, "copied" if how == "wrong" else self.role)
 
     def bitwise_xor_(self, k):
         return self
@@ -84,6 +100,8 @@ def zeros(n, device):
         raise RuntimeError("No CUDA GPUs are available")
     if KIND == "crash":
         os.kill(os.getpid(), 11)
+    if KIND == "ctxoom":
+        raise RuntimeError("CUDA error: out of memory")
     if KIND == "oom":
         raise cuda.OutOfMemoryError("CUDA out of memory")
     return Tensor(n)

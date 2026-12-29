@@ -195,6 +195,14 @@ def main():
     ap.add_argument("--task-file", required=True, type=Path)
     ap.add_argument("--root", required=True, help="V9 root ($WORK/v9)")
     args = ap.parse_args()
+    from v9lib import source
+    if not source.child_is_current():        # git pull between the start of the worker and this task
+        if os.environ.get("RANK", "0") == "0":
+            from switching.runner import write_exit_marker
+            write_exit_marker(75, "code_changed")
+            print("V9 child: the checkout no longer holds the files the worker was started from; the worker starts again "
+                  "from the new ones, then this task", flush=True)
+        raise SystemExit(75)
     task = json.loads(args.task_file.read_text())["tasks"][0]
     task_id = task.get("task_id") or task["run_id"]
     loc = json.loads((Path(args.root) / args.cohort / "locator.json").read_text())

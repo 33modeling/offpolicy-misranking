@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from v9lib import env
-from v9lib.common import Blocked, bank, eval_records, is_complete, read_json, v8c, v9c
+from v9lib.common import Blocked, bank, eval_records, is_complete, measurement, read_json, v8c, v9c
 
 from . import added, after, decision, rules, runs, simulate, spec, stages
 from .split import spearman
@@ -34,6 +34,7 @@ def forget():
     _updates.cache_clear()
     _group.cache_clear()
     _PLANS.clear()
+    NOT_USED.clear()
 
 
 def evals(cohort):
@@ -339,10 +340,23 @@ def _read(path, stamp):
     return read_json(Path(path))
 
 
+def _state(g, seed, u):
+    key = ("state", g.cohort, seed, u)
+    if key not in _PLANS:
+        try:
+            _PLANS[key] = stages._dev_state(g, seed, u)
+        except Exception:  # noqa: BLE001 - the state is not there (any more): nothing to compare a result with
+            _PLANS[key] = None
+    return _PLANS[key]
+
+
 def gram(g, seed, u):
     for kind in ("wide", "split"):
         p = Path(g.root) / f"v11/split/s{seed}/{kind}-u{u:03d}/summary.json"
-        if p.is_file():
+        if p.parent.is_dir() and (snap := _state(g, seed, u)) is not None:
+            _, p, note = measurement(g.root, stages._gram_task(g, seed, u, snap, kind == "wide"))
+            NOT_USED.update([note] if note else [])
+        if p is not None and p.is_file():
             return _read(str(p), p.stat().st_mtime_ns)
     return None
 
@@ -852,12 +866,14 @@ def _repeat_gain(g):
 
 
 _PLANS = {}
+NOT_USED = set()         # results that lie in the folder of another task (measurement() of v9lib.common), named in the report
 
 
 def _done(stage):
     if stage not in _PLANS:
         try:
-            _PLANS[stage] = [i for i in stages.PLANNERS[stage]() if i["state"] == "done"]
+            _PLANS[f"all {stage}"] = stages.PLANNERS[stage]()
+            _PLANS[stage] = [i for i in _PLANS[f"all {stage}"] if i["state"] == "done"]
         except Exception:  # noqa: BLE001
             _PLANS[stage] = []
     out = []
@@ -883,6 +899,14 @@ def _done_v9(stage):
 def after_values(g, seed):
     rid, s, us = after.blocks(g, seed)
     return s, [(u, after.probe(g, seed, rid, u)) for u in us], [(u, after.drift(g, seed, rid, u)) for u in us]
+
+
+def whole_family(ps, members):
+    """Holm over all planned settings: one that is not measured yet counts as p = 1, so a report made while runs are
+    waiting never shows a value adjusted for a smaller family. With every setting measured nothing changes."""
+    p = {k: (ps.get(k) or {}).get("p") for k in members}
+    adj = decision.holm({k: 1.0 if v is None else v for k, v in p.items()})
+    return {k: adj[k] for k, v in p.items() if v is not None}
 
 
 def e10(res):
@@ -925,13 +949,27 @@ def e10(res):
             if pairs:
                 out[g.key]["cached_path_vs_alignment_path"] = pairs
                 L.append(f"      same update, D on the Cached path against the Alignment path: same sign in {sum(sign(a) == sign(b) for _, a, b in pairs)} of {len(pairs)}, mean difference {np.mean([a - b for _, a, b in pairs]):+.4g}")
-    adj = decision.holm({k: p["p"] for k, p in ps.items()})
+    adj = whole_family(ps, [g.key for g in groups()])
     better = [k for k, p in ps.items() if p["low"] is not None and p["low"] > 0]
     out["tests"] = {k: {**p, "holm_p": adj.get(k)} for k, p in ps.items()}
     L.append(f"  REV-S3 at equal time: {len(ps)} settings complete; lower 95% bound above 0 in {better or 'none'}; after Holm {[k for k in better if (adj.get(k) or 1) < 0.05] or 'none'}"
              + ("" if better or len(ps) < len(out) - 1 else "  -> no gain of a return was found"))
     res["E10"] = out
     return L
+
+
+def _initial_cache_file(g):
+    """The second cache of the initial model of this cohort (one per cohort, measured by its DEV or CONF-M group)."""
+    for h in groups():
+        if h.cohort == g.cohort and h.name != "CONF-S":
+            try:
+                i = stages._initial_cache(h)
+            except Exception:  # noqa: BLE001 - the input of the measurement is not there: nothing to compare a result with
+                p = Path(g.root) / "v11/initial-cache/summary.json"
+                return p if p.is_file() else None
+            NOT_USED.update([i["reason"]] if i.get("reason") else [])
+            return Path(i["summary"]) if i["state"] == "done" else None
+    return None
 
 
 def e11(res):
@@ -941,9 +979,9 @@ def e11(res):
     out["threshold"] = read_json(p) if p.is_file() else None
     L.append(f"  frozen threshold (75th percentile of the DEV blocks): {num(out['threshold']['threshold'], 4) if out['threshold'] else 'pending'}")
     for g in groups():
-        noise = Path(g.root) / "v11/initial-cache/summary.json"
+        noise = _initial_cache_file(g)
         base = None
-        if noise.is_file():
+        if noise is not None:
             a, b = read_json(noise)["rate"], after.initial_rates(g, g.seeds[0])
             base = float(np.mean([abs(a[i] - b[i]) for i in a]))
             q = spearman([-abs(a[i] - .5) for i in sorted(a)], [-abs(b[i] - .5) for i in sorted(a)])
@@ -1061,11 +1099,10 @@ def e13(res):
     try:
         g = _group(f"DEV:{m['cohort']}")
         v = {}
-        for arm in ("A", "C", "F50", "S3"):
-            for s in m["seeds"]:
-                p = Path(g.root) / f"v11/math500/s{s}/{arm}/summary.json"
-                if p.is_file():
-                    v.setdefault(arm, {})[s] = 100 * float(np.mean(list(read_json(p)["rate"].values())))
+        for i in _done("f11"):
+            if i.get("summary") and i.get("arm") and i["cohort"] == g.cohort:
+                v.setdefault(i["arm"], {})[i["seed"]] = 100 * float(np.mean(list(read_json(i["summary"])["rate"].values())))
+        NOT_USED.update(i["reason"] for i in _PLANS.get("all f11", ()) if "result of another task" in (i.get("reason") or ""))
         out["math500"] = v
         L.append("  MATH-500 as test: " + "  ".join(f"{a} {num(avg(v.get(a, {}), m['seeds']))}" for a in ("A", "C", "F50", "S3")))
         for a in ("A", "C", "F50"):
@@ -1173,6 +1210,14 @@ def theory(res):
     return L
 
 
+def not_used(res):
+    """Last, after every reader ran. No line when there is nothing to say."""
+    if not NOT_USED:
+        return []
+    res["not_used"] = sorted(NOT_USED)
+    return [*head("RESULTS OF ANOTHER SETTING  in no table above"), *(f"  {n}" for n in sorted(NOT_USED))]
+
+
 SECTIONS = (("decision", verdict), ("E00", e00), ("E01", e01), ("E02", e02), ("E03", e03), ("E04", e04), ("E05", e05), ("E06", e06), ("E07", e07), ("E08", e08),
-            ("E09", e09), ("E10", e10), ("E11", e11), ("E12", e12), ("E13", e13), ("E14", e14), ("E15", e15), ("E16", e16), ("FRESH", fresh), ("theory", theory), ("E17", added.e17), ("E18", added.e18))
+            ("E09", e09), ("E10", e10), ("E11", e11), ("E12", e12), ("E13", e13), ("E14", e14), ("E15", e15), ("E16", e16), ("FRESH", fresh), ("theory", theory), ("E17", added.e17), ("E18", added.e18), ("not used", not_used))
 

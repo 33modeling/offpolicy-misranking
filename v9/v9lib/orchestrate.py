@@ -30,13 +30,13 @@ import tempfile
 import threading
 import time
 
-from . import env, gpu_check
+from . import env, gpu_check, node, source, storage
 
 env.activate()
 
 from . import collective_watch, operations  # noqa: E402
 
-from .common import Blocked, item, v9c  # noqa: E402
+from .common import Blocked, item, read_record, v9c  # noqa: E402
 
 MAX_FAILURES = 2
 STOP = {"flag": False, "child": None}
@@ -70,7 +70,7 @@ class Beat:
         self.thread = None
 
     def set(self, **fields):
-        for k in ("task_id", "stage", "cohort", "key", "task_started", "after_wait"):
+        for k in ("task_id", "stage", "cohort", "key", "task_started", "after_wait", "progress_from"):
             self.rec.pop(k, None)
         self.rec.update(fields)
         self.write()
@@ -79,7 +79,7 @@ class Beat:
         from switching.common import atomic_write_json
         try:
             self.rec.update(at=time.time(), log=str(say.path) if say.path else None)
-            atomic_write_json(self.path, self.rec)
+            atomic_write_json(self.path, dict(self.rec))     # a copy: the main thread adds fields meanwhile
         except OSError:
             pass   # a status aid only; never stops the worker
 
@@ -108,6 +108,7 @@ def beat(**fields):
         BEAT["beat"].set(**fields)
 
 
+@storage.patient
 def live_workers(now=None):
     """Heartbeat records of live V9 workers (this one included)."""
     now = time.time() if now is None else now
@@ -115,11 +116,11 @@ def live_workers(now=None):
     d = workers_dir()
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
         try:
-            r = json.loads(p.read_text())
-        except (OSError, ValueError):
+            r = read_record(p)
+            if now - float(r.get("at", 0)) < LIVE_SECONDS:
+                out.append(r)
+        except (OSError, ValueError, TypeError):
             continue
-        if now - float(r.get("at", 0)) < LIVE_SECONDS:
-            out.append(r)
     return out
 
 
@@ -193,6 +194,7 @@ def healthy_nodes():
     return [r for r in other_nodes() if not r.get("failed_in_a_row")]
 
 
+@storage.patient
 def v8_live():
     """Cohorts whose V8 queue has a worker heartbeat younger than V8_LIVE_SECONDS."""
     out = []
@@ -229,16 +231,29 @@ def log_path():
 
 
 class Out:
+    """The worker's own lines: to the screen and the log, or to the log only (`log_only`: v9lib/node.py runs the worker
+    without a terminal). A screen that is gone or a volume that is full loses the line, never the worker."""
+
     def __init__(self):
-        self.path = None
+        self.path, self.log_only = None, False
 
     def __call__(self, text):
-        line = f"[v9] {text}"
-        print(line, flush=True)
         if self.path is None:
             self.path = log_path()
-        with open(self.path, "a") as fh:
-            fh.write(line + "\n")
+        self.lines(f"[v9] {text}\n")
+
+    def lines(self, text):
+        try:
+            sys.stdout.write(text)
+            sys.stdout.flush()
+        except (OSError, ValueError):
+            pass
+        if not self.log_only:
+            try:
+                with open(self.path, "a") as fh:
+                    fh.write(text)
+            except OSError:
+                pass
 
 
 say = Out()
@@ -260,20 +275,33 @@ def code_version():
     return CODE["commit"]
 
 
+@storage.patient
 def failure_record(task_id):
     """The stored record, with `by_code` = {commit: {"count", "auto_retries"}}. The top-level `code`, `count` and
     `auto_retries` are those of the last writer: the whole record in files written before 12-25 and by nodes that
     still run such code, so they always replace the entry of that commit."""
     p = failure_file(task_id)
-    f = json.loads(p.read_text()) if p.is_file() else {"count": 0, "errors": []}
-    by = f["by_code"] = {c: {"count": int(v.get("count", 0)), "auto_retries": list(v.get("auto_retries", []))}
-                         for c, v in (f.get("by_code") or {}).items()}
+    try:
+        f = read_record(p) if p.is_file() else {"count": 0, "errors": []}
+        if not isinstance(f.setdefault("errors", []), list):
+            raise ValueError("errors is not a list")
+        by = {c: {"count": int(v.get("count", 0)), "auto_retries": list(v.get("auto_retries", []))}
+              for c, v in (f.get("by_code") or {}).items()}
+        int(f.get("count", 0)), list(f.get("auto_retries", []))
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        if storage.is_fault(exc):
+            raise
+        from .status_view import UNREADABLE          # the count starts again; status names the file
+        UNREADABLE[str(p)] = f"{type(exc).__name__}: {exc}"
+        f, by = {"count": 0, "errors": []}, {}
+    f["by_code"] = by
     if f.get("code") or f.get("count") or f.get("auto_retries"):
         by[f.get("code") or "unrecorded"] = {"count": int(f.get("count", 0)),
                                              "auto_retries": list(f.get("auto_retries", []))}
     return f
 
 
+@storage.patient
 def save_failures(task_id, f, code, mine):
     from switching.common import atomic_write_json
     f["by_code"][code] = mine
@@ -334,8 +362,11 @@ def record_failure(task_id, error, node_fault=None):
 
 def record_stage_failure(stage, error):
     from switching.common import JsonlLog, utc_now
-    JsonlLog(env.v9_root() / ".state" / "stage-failures.jsonl", ("at", "host", "stage")).append(
-        {"at": utc_now(), "host": socket.gethostname(), "stage": stage, "error": str(error)[:2000]})
+    row = {"at": utc_now(), "host": socket.gethostname(), "stage": stage, "error": str(error)[:2000]}
+    try:
+        storage.patient(lambda: JsonlLog(env.v9_root() / ".state" / "stage-failures.jsonl", ("at", "host", "stage")).append(row))()
+    except OSError as exc:               # the log has the text; this file is for the status screen
+        say(f"{stage}: failure not recorded for the status screen: {exc}")
 
 
 def retry_failed():
@@ -393,6 +424,7 @@ def auto_retry(items):
 
 
 # ------------------------------------------------------------------ planning
+@storage.patient
 def plan(stage):
     from . import stages, tau
     if stage == "freeze-tau":
@@ -440,7 +472,10 @@ def record_start(tid):
 # A task uses all GPUs of the node together, so one broken GPU or link makes the node unusable. v9lib/gpu_check.py (the
 # same file in every cluster project) really computes on each GPU, with a time limit. It runs as a script with the
 # interpreter of a cohort: the worker's own may have a torch without CUDA.
-NODE = {"fault": None}
+NODE = {"fault": None, "env": None, "reload": False}     # env: why no interpreter here can run a task
+NO_TORCH = {}                # {interpreter: why it cannot run a task}, from the GPU check
+NO_PYTHON = {}               # {cohort: why}: its tasks are not started by this worker
+NOT_TESTED = re.compile(r"not tested \((cannot import torch: .*|this torch has no CUDA support)\); it stays in use")
 GPU_FAULT = "GPU fault"      # first words of the node record; status_view tells it from failures in a row by them
 # The check has its own limits; this one is for a check that hangs itself.
 CHECK_SECONDS = 4 * (gpu_check.IMPORT_SECONDS + gpu_check.GPU_SECONDS) + 300
@@ -451,10 +486,7 @@ SURE_FAULT = re.compile(r"no answer in|wrong result|is wrong:|memory gives back|
 
 def gpu_ids():
     """The GPUs a task gets (as _run_child sets them); [] when CUDA_VISIBLE_DEVICES is set and empty (CPU tests)."""
-    ids = [x.strip() for x in os.environ.get("CUDA_VISIBLE_DEVICES", "0,1,2,3").split(",")]
-    ids = [x for x in ids if x and x != "-1"]
-    nproc = os.environ.get("V9_NPROC", "4")
-    return ids[:int(nproc)] if nproc.isdigit() else ids
+    return node.gpu_ids()
 
 
 def interpreters(first=()):
@@ -482,6 +514,9 @@ def run_gpu_check(py, ids, *, idle):
         lines = [ln.strip()[:600] for ln in out if ln.strip()]
     for line in lines[-12:]:
         say(f"GPU check: {line}")
+    no_torch = [m.group(1) for m in map(NOT_TESTED.search, lines) if m]
+    if len(no_torch) >= len(ids) and not storage.TEXT.search(no_torch[0]):     # a volume that did not answer is no verdict
+        NO_TORCH[py] = no_torch[0]
     broken = [ln[len("BROKEN "):] for ln in lines if ln.startswith(("BROKEN GPU ", "BROKEN NODE "))]
     return broken, proc.returncode == 0 and not any("not tested (" in ln for ln in lines)
 
@@ -510,6 +545,7 @@ def gpu_fault(*, idle=False, cohort=None):
                 broken, tested = run_gpu_check(py, ids, idle=idle)
             except OSError as exc:           # this interpreter does not start
                 say(f"GPU check not possible with {py}: {exc}")
+                NO_TORCH[py] = f"does not start: {exc}"
                 continue
             if STOP["flag"]:
                 return None
@@ -537,6 +573,19 @@ def local_workers():
             and r.get("pid") != os.getpid() and Path(f"/proc/{r.get('pid')}").exists()]
 
 
+def without_python():
+    """Fills NO_PYTHON and returns why no cohort has an interpreter that can run its tasks, else None. An import that was
+    only slow is not in NO_TORCH."""
+    missing = os.environ.get("V9_NO_VENV")       # v9/run.sh: this worker runs under the system's python3 instead
+    pythons = {c: env.cohort_python(c, sys.executable) for c in (*env.X1_COHORTS, "gemma_math", "gemma_mbpp")}
+    why = {c: f"no Python at {missing}" if missing and py == sys.executable else NO_TORCH.get(py) and f"{py}: {NO_TORCH[py]}"
+           for c, py in pythons.items()}
+    if all(why.values()):
+        return "; ".join(dict.fromkeys(why.values()))
+    NO_PYTHON.update({c: w for c, w in why.items() if w})
+    return None
+
+
 def node_unusable(stages):
     """Before the first task: why this node must take none, else None."""
     ids, nproc = gpu_ids(), os.environ.get("V9_NPROC", "4")
@@ -557,10 +606,16 @@ def node_unusable(stages):
         while local_workers() and time.monotonic() < end and not STOP["flag"]:
             time.sleep(0.5)
         fault = gpu_fault(idle=True)
+    if fault is None and not STOP["flag"]:
+        NODE["env"] = without_python()
     return fault
 
 
 # ------------------------------------------------------------------ launching one GPU task
+class NoInterpreter(Exception):
+    """The Python of a cohort does not start on this node: nothing is wrong with the task."""
+
+
 def launch(stage, it):
     from switching.common import Busy, atomic_write_json, file_lock
     cohort, task = it["cohort"], it["task"]
@@ -583,8 +638,9 @@ def launch(stage, it):
                  task_started=t0)
             try:
                 rc = operations.monitored(_run_child, stage, it, tid, tfile, code_version(), CRASH)
+                CRASH["seconds"] = time.time() - t0
                 if rc == 0:
-                    record_done_time(stage, it, tid, time.time() - t0)
+                    pass                     # attempt() asks the planner whether the output counts
                 elif rc != RESUMABLE and not STOP["flag"]:
                     # still under the lease: no other node starts the task before its failure is judged
                     beat(state="working", doing="testing the GPUs after a failure", task_id=tid, stage=stage,
@@ -596,10 +652,64 @@ def launch(stage, it):
                     CRASH.update(judged=fault is not None or not STOP["flag"], fault=fault)
                 return rc
             finally:
-                record.unlink(missing_ok=True)
+                try:
+                    record.unlink(missing_ok=True)
+                except OSError:
+                    pass                     # the exit code matters more; the record of an ended worker is not shown
                 beat(state="choosing", doing="choosing the next task")
     except Busy:
         return 75
+
+
+class TaskLog:
+    """The task's output: to the log, and to the screen unless the log is all there is. Lines can be lost (closed terminal,
+    full volume); the task goes on."""
+
+    def __init__(self):
+        try:
+            self.fh = None if say.log_only else open(say.path or log_path(), "a")
+        except OSError:
+            self.fh = None
+
+    def write(self, line):
+        for out in (sys.stdout, self.fh):
+            try:
+                if out is not None:
+                    out.write(line)
+            except (OSError, ValueError):
+                pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            if self.fh is not None:
+                self.fh.close()
+        except OSError:
+            pass
+
+
+def exit_marker(path):
+    """exit code that rank 0 wrote for this task, else None."""
+    try:
+        return storage.patient(read_record)(path).get("exit_code")
+    except (OSError, ValueError):
+        return None
+
+
+# {"question/300": [first number seen, when]} of the running task: the time left is counted from here, because a task that
+# continues begins at the number it had saved
+def note_progress(line):
+    from .status_view import PROGRESS
+    found = PROGRESS.findall(line)
+    if not found or BEAT["beat"] is None:
+        return
+    word, n, m = found[-1][0].lower(), int(found[-1][1]), int(found[-1][2])
+    first = BEAT["beat"].rec.get("progress_from") or {}
+    key = f"{word}/{m}"
+    if key not in first or n < first[key][0]:        # n smaller: the next block of the same kind
+        BEAT["beat"].rec["progress_from"] = {**first, key: [n, time.time()]}
 
 
 def _run_child(stage, cohort, tid, tfile):
@@ -632,10 +742,15 @@ def _run_child(stage, cohort, tid, tfile):
     if left is not None:  # a new child must not restart the worker's allocation clock
         child_env["H100_DEADLINE_EPOCH"] = str(time.time() + left)
     say(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {socket.gethostname()} stage={stage} cohort={cohort} task={tid}")
-    with open(say.path or log_path(), "a") as fh:
+    with TaskLog() as fh:
         if STOP["flag"]:
             return RESUMABLE
-        proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            proc = subprocess.Popen(cmd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as exc:
+            if storage.is_fault(exc):
+                raise
+            raise NoInterpreter(f"{py} does not start: {exc}") from exc
         STOP["child"] = proc
         if STOP["flag"]:  # the worker was stopped while Popen was creating torchrun
             _on_signal(signal.SIGTERM, None)
@@ -651,8 +766,8 @@ def _run_child(stage, cohort, tid, tfile):
             heard["at"] = time.time()
             collective_watch.observe(heard, line)
             operations.observe(line)
-            sys.stdout.write(line)
             fh.write(line)
+            note_progress(line)
             m = ERROR_LINE.match(line.strip())
             if m and not (error and "ChildFailedError" in line):   # torchrun's own error comes after the rank's
                 error = m.group(1)[:300]
@@ -682,19 +797,20 @@ def _run_child(stage, cohort, tid, tfile):
         if heard.get("ended"):
             # A rank can close the pipe before it finishes exiting. Keep this task's lease during cleanup.
             watchdog.join(timeout=1.0 + RANK_EXIT_WAIT)
-    child_code = None
-    if exit_file.is_file():
-        try:
-            child_code = json.loads(exit_file.read_text()).get("exit_code")
-        except ValueError:
-            pass
-    exit_file.unlink(missing_ok=True)
+    child_code = exit_marker(exit_file)
+    try:
+        exit_file.unlink(missing_ok=True)
+    except OSError:
+        pass                     # removed before the next task starts
     rc, CRASH["why"] = classify_exit(rc, child_code, crashes, STOP["flag"], exits)
     CRASH["error"] = error if rc != 0 else None
     CRASH["hardware"] = hardware if rc != 0 else None
     CRASH["native"] = " / ".join(native) if rc != 0 and native else None
     if CRASH["why"]:
-        where = crash_place(env.v9_root() / ".state" / "progress" / tid, token)
+        try:
+            where = crash_place(env.v9_root() / ".state" / "progress" / tid, token)
+        except OSError:
+            where = None
         CRASH["why"] += (f"; on {socket.gethostname()}" + (f", last saved update {saved}" if saved is not None else "")
                          + (f"; {where}" if where else "; no fault dump was written"))
     if heard.get("ended") and rc != 0 and not STOP["flag"]:   # rank 0 may have written 75 for the worker's own SIGTERM
@@ -1060,6 +1176,7 @@ def failure_text(rc):
 
 def _on_signal(signum, frame):  # noqa: ARG001
     STOP["flag"] = True
+    node.mark(stopping=True)
     child = STOP.get("child")
     if child is not None and child.poll() is None:
         try:
@@ -1156,8 +1273,49 @@ def nap(seconds):
         time.sleep(min(5.0, max(0.0, end - time.time())))
 
 
+NOT_ACCEPTED = 70
+STORAGE_ENDS = 3         # per task and worker: so often a storage error of a task is not counted
+
+
+def accepted(stage, tid):
+    """After exit code 0: does the planner agree that the task is done? Without this a task whose output is missing or
+    rejected was started again without end, with no failure counted (50 starts in a test). A plan that cannot be made
+    now says nothing."""
+    try:
+        return not any(it.get("task") and task_id(it["task"]) == tid and it["state"] in ("ready", "failed")
+                       for it in plan(stage))
+    except Exception:  # noqa: BLE001 - the next round plans this stage again and records the error
+        return True
+
+
+def reload_needed():
+    """True when the files of the checkout are no longer those this worker was started from (v9lib/source.py)."""
+    src = CODE.get("source")
+    if src is not None and not NODE["reload"] and src.changed():
+        NODE["reload"] = True
+    return NODE["reload"]
+
+
 def work(stages):
+    def sleep(seconds):
+        nap(seconds)
+        return not STOP["flag"]
+    storage.HOOKS.update(sleep=sleep, say=say)
+    try:
+        return _work(stages)
+    except OSError as exc:       # a storage fault that was being waited out when the worker was asked to stop
+        if not (STOP["flag"] and storage.is_fault(exc)):
+            raise
+        return []
+    finally:
+        storage.HOOKS.update(sleep=None, say=None)
+
+
+def _work(stages):
     attempted, failed = set(), []
+    again = set()                # attempted, but not at fault: held by another node, or the volume was full
+    full = []                    # tasks that the storage ended in this round
+    storage_ends = []            # every such end in this worker
     progressed_once = False
     last_wait, passes, rounds, after_wait = None, 0, -1, False
     health = NodeHealth()
@@ -1168,20 +1326,54 @@ def work(stages):
     def attempt(stage, it):
         """Run one task; True when it finished."""
         tid = task_id(it["task"])
-        if not schedule.ready([it]):  # estimates can expire while the previous task was running
+        if reload_needed() or not schedule.ready([it]):  # estimates can expire while the previous task was running
             return False
         it["_estimate_seconds"] = schedule.estimate(it)
         attempted.add(tid)
-        CRASH.update(judged=False, fault=None)
-        rc = launch(stage, it)
+        CRASH.update(judged=False, fault=None, seconds=0.0)
+        while True:
+            try:
+                rc = launch(stage, it)
+                break
+            except NoInterpreter as exc:
+                NO_PYTHON[it["cohort"]] = str(exc)
+                record_stage_failure(stage, f"{it['cohort']}: {exc}")
+                failed.append(f"{stage}:{it['cohort']}")
+                say(f"{stage}: no task of {it['cohort']} is started on this node: {exc}")
+                return False
+            except OSError as exc:           # before the task started, or while its records were written
+                if not storage.is_fault(exc):
+                    record_stage_failure(stage, f"{tid} could not be started: {type(exc).__name__}: {exc}")
+                    failed.append(f"{stage}:{tid}")
+                    say(f"{stage}: task {tid} could not be started: {type(exc).__name__}: {exc}")
+                    return False
+                if not storage.wait(exc):
+                    return False
+        if rc == 0 and not accepted(stage, tid):
+            rc = NOT_ACCEPTED
+            CRASH.update(why="the task ended without an error, but its output is missing or not accepted", error=None, native=None)
         if rc == 0:
+            record_done_time(stage, it, tid, CRASH["seconds"])
             schedule.completed(it)
             health.success()
             return True
         if rc == 75 or (STOP["flag"] and not CRASH["judged"]):
+            again.add(tid)
             say(f"{stage}: {tid} busy on another node or interrupted (resumable)")
             return False
+        if reload_needed():
+            say(f"{stage}: task {tid} ended with rc={rc} while the files of the checkout changed; not counted")
+            return False
         fault = CRASH["fault"]
+        if (not fault and storage.TEXT.search(CRASH.get("error") or "")
+                and storage_ends.count(tid) < STORAGE_ENDS):     # more often with a volume that takes data: not the volume
+            storage_ends.append(tid)
+            say(f"{stage}: task {tid} ended because of the storage ({CRASH['error']}); not counted, it goes on from its last save")
+            again.add(tid)
+            full.append(tid)
+            health.failure(tid, it["cohort"])
+            storage.until_writable(env.v9_root() / ".state")
+            return False
         record_failure(tid, failure_text(rc), node_fault=fault)
         failed.append(f"{stage}:{tid}")
         if fault:
@@ -1193,17 +1385,17 @@ def work(stages):
         say(f"{stage}: task {tid} FAILED rc={rc}{(' (' + CRASH['why'] + ')') if CRASH.get('why') else ''} (attempt kept; rerunning resumes)")
         return False
 
-    while not STOP["flag"] and not health.broken():
+    while not STOP["flag"] and not health.broken() and not reload_needed():
         rounds += 1
         progressed = False
         seen, late, doubtful, others_take = [], [], [], []
         beat(state="choosing", doing="choosing the next task", **({"after_wait": True} if after_wait else {}))
         for stage in stages:
-            if STOP["flag"] or health.broken():
+            if STOP["flag"] or health.broken() or NODE["reload"]:
                 break
             if stage == "freeze-tau":
                 try:
-                    run_freeze_tau(quiet=progressed_once or rounds > 0)
+                    storage.patient(run_freeze_tau)(quiet=progressed_once or rounds > 0)
                 except Exception as exc:  # noqa: BLE001
                     record_stage_failure(stage, f"{type(exc).__name__}: {exc}")
                     failed.append(stage)
@@ -1214,19 +1406,23 @@ def work(stages):
             try:
                 items = plan(stage)
             except Exception as exc:  # noqa: BLE001 - this stage only
+                if STOP["flag"] or reload_needed():
+                    break
                 record_stage_failure(stage, f"{type(exc).__name__}: {exc}")
                 failed.append(stage)
                 say(f"{stage} planning FAILED (stage skipped): {type(exc).__name__}: {exc}")
                 continue
             seen += items
             ready = [it for it in items if it["state"] == "ready" and it.get("task") and
-                     task_id(it["task"]) not in attempted]
+                     task_id(it["task"]) not in attempted and it["cohort"] not in NO_PYTHON]
             ready = schedule.ready(ready)
             late += [(stage, it) for it in ready if it.get("late")]
             ready = [it for it in ready if not it.get("late")]
             for it in ready:
-                if STOP["flag"] or health.broken():
+                if STOP["flag"] or health.broken() or NODE["reload"]:
                     break
+                if it["cohort"] in NO_PYTHON:
+                    continue
                 if health.left_to_others(stage, task_id(it["task"])):
                     others_take.append(task_id(it["task"]))
                     continue
@@ -1241,10 +1437,10 @@ def work(stages):
         # late tasks (X1 Random) only when no other stage had a ready task this round; tasks of a cohort that just
         # failed twice in a row after every other one
         rest = [] if progressed else late + doubtful
-        while rest and not STOP["flag"] and not health.broken():
+        while rest and not STOP["flag"] and not health.broken() and not NODE["reload"]:
             n = next((i for i, (_, it) in enumerate(rest) if not health.doubtful_cohort(it["cohort"])), 0)
             stage, it = rest.pop(n)
-            if task_id(it["task"]) in attempted:
+            if task_id(it["task"]) in attempted or it["cohort"] in NO_PYTHON:
                 continue
             if health.left_to_others(stage, task_id(it["task"])):
                 others_take.append(task_id(it["task"]))
@@ -1252,10 +1448,18 @@ def work(stages):
             if attempt(stage, it):
                 progressed = progressed_once = True
                 break
-        if health.broken():
+        if health.broken() or NODE["reload"]:
             break
         if progressed or STOP["flag"]:
             last_wait, passes, after_wait = None, 0, False
+            attempted -= again       # time has passed: the node that held them may be gone, and they come first
+            again.clear()
+            continue
+        if full:
+            nap(storage.SECONDS)
+            attempted -= again
+            again.clear()
+            full.clear()
             continue
         if schedule.deferred:
             say(f"allocation too short for {len(schedule.deferred)} task(s); left available to other nodes")
@@ -1309,6 +1513,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     word = argv[0] if argv else "all"
     if word in ("-h", "--help", "help"):
+        from . import stages  # noqa: F401 - restart() tests with this word whether the new files can be loaded
         print(__doc__)
         return 0
     if word == "status":
@@ -1324,13 +1529,70 @@ def main(argv=None):
         signal.signal(getattr(signal, name), _on_signal)
     stages = (list(env.STAGES) if word == "all" else
               [*env.X23_X24_STAGES, "collect"] if word == "x23_x24" else [word])  # x23_x24: X23-X24 stages first, then collect
-    BEAT["beat"] = Beat()
-    BEAT["beat"].start()
+    if set(stages) - {"freeze-tau", "collect"}:
+        if not node.take():
+            print(f"[v9] a worker already runs on this node: {node.holder()}; nothing was started", flush=True)
+            return node.BUSY
+        CODE["source"] = source.Source()
+        os.environ[source.ENV] = CODE["source"].sha
+    code = 1
     try:
-        return _main_work(word, stages)
+        if os.environ.pop("V9_DETACHED", None) == "1":
+            say.path, say.log_only = Path(os.environ.pop("V9_WORKER_LOG", None) or log_path()), True
+            node.log_only(say.path)
+            node.mark(log=str(say.path), word=word)
+        NODE["reload"] = False
+        BEAT["beat"] = Beat()
+        BEAT["beat"].start()
+        try:
+            code = _main_work(word, stages)
+        finally:
+            BEAT["beat"].close()
+            BEAT["beat"] = None
+        if NODE["reload"] and not STOP["flag"]:
+            code = restart(word)
+        return code
     finally:
-        BEAT["beat"].close()
-        BEAT["beat"] = None
+        CODE.pop("source", None)
+        node.mark(exit=code)
+        node.release()
+
+
+SETTLE_SECONDS = float(os.environ.get("V9_SETTLE_SECONDS", "20"))
+
+
+def restart(word):
+    """The checkout has other files now: this worker goes on as the same process, with the same log and screen, from the
+    new files, once they no longer change and can be loaded. Returns only when it was asked to stop."""
+    if not say.log_only:
+        say("the files of this checkout changed (git pull): give the same command again")
+        return RESUMABLE
+    say("the files of this checkout changed (git pull): the worker starts again from the new files before the next task")
+    py, told = os.environ.get("V9_PYTHON") or sys.executable, None
+    cmd = [py, "-m", "v9lib.orchestrate"]
+    while not STOP["flag"]:
+        try:
+            src = source.Source()
+            nap(SETTLE_SECONDS)
+            if src.changed() or STOP["flag"]:
+                continue
+            test = subprocess.run([*cmd, "--help"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.PIPE, text=True, errors="replace", timeout=900)
+            why = None if test.returncode == 0 else (test.stderr.strip().splitlines() or [f"exit code {test.returncode}"])[-1]
+        except (OSError, subprocess.SubprocessError) as exc:
+            why = f"{type(exc).__name__}: {exc}"
+        if why is None:
+            os.environ.update(V9_DETACHED="1", V9_WORKER_LOG=str(say.path))
+            left = operations.ops.remaining_seconds()
+            if left is not None:             # the allocation goes on; the new files must not count it from the start again
+                os.environ["H100_DEADLINE_EPOCH"] = str(time.time() + left)
+            node.release()
+            os.execvp(py, [*cmd, word])
+        if why != told:
+            told = why
+            say(f"the new files cannot be loaded ({why[:300]}); waiting for the next change of the checkout")
+        nap(storage.SECONDS)
+    return RESUMABLE
 
 
 def _main_work(word, stages):
@@ -1339,7 +1601,9 @@ def _main_work(word, stages):
     if word in ("freeze-tau", "collect"):
         ok = run_freeze_tau() if word == "freeze-tau" else run_collect()
         return RESUMABLE if STOP["flag"] else (0 if ok else 3)
-    NODE["fault"] = None
+    NODE.update(fault=None, env=None)
+    NO_TORCH.clear()
+    NO_PYTHON.clear()
     fault = node_unusable(stages)
     if STOP["flag"]:
         say("stopped by signal before a task was started")
@@ -1350,7 +1614,14 @@ def _main_work(word, stages):
             record_stage_failure("node", f"{GPU_FAULT}: {fault}")
         say(f"NODE BROKEN: {fault}. A task needs all its GPUs together, so no task was started on {here}. Use another node")
         return gpu_check.NODE_FAULT_EXIT
+    if NODE["env"]:
+        say(f"CANNOT START: no Python on this node can run a task: {NODE['env']}. No task was started and nothing was counted")
+        return 2
+    for cohort, why in NO_PYTHON.items():
+        say(f"no task of {cohort} is started on this node: {why}")
     failed = work(stages)
+    if NODE["reload"]:
+        return RESUMABLE
     collected = True
     if "collect" in stages and not STOP["flag"]:
         try:

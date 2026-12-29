@@ -7,8 +7,11 @@
 #   sh v9/run.sh retry-failed   clear the failure count of stopped tasks (they also restart by themselves, 3 times)
 # V8 results are read from $WORK/v8 (never written); V9 writes only to $WORK/v9.
 # Tasks are leased per node, finished work is skipped, a stopped run resumes from its latest.pt.
+# The worker writes to its log file and this command shows it (v9/v9lib/node.py): Ctrl-C stops the worker, a closed terminal
+# does not. The same command on a node whose worker still runs shows that worker instead of starting a second one.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export OM_ORIGIN="${OM_ORIGIN-${OM_WORK:+OM_WORK }${OM_USER:+OM_USER }${V8_ROOT:+V8_ROOT }${V9_ROOT:+V9_ROOT }}"   # report calls this file again
 WORK=${OM_WORK:-${GROUP_VOLUME:-/group-volume}/${OM_USER:-minsoo3.kim}/offpolicy-misranking}
 export OM_WORK="$WORK"
 . "$HERE/../scripts/v9_cluster_env.sh"   # group-volume check, runs/ warning, HOME/TMPDIR only if not writable
@@ -18,7 +21,16 @@ export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:Tr
 # Worker interpreter: the existing SRGC venv (same default as the V8 launchers); GPU children use the
 # cohort's own interpreter (PAIR_PYTHON / SWITCH_PYTHON / QWEN_PYTHON / V8_PYTHON_<COHORT>).
 PY=${V9_PYTHON:-${V8_PYTHON:-${VENV_DIR:-$WORK/.venv-cu126}/bin/python}}
-if ! command -v "$PY" >/dev/null 2>&1; then PY=python3; fi
+unset V9_NO_VENV
+if ! command -v "$PY" >/dev/null 2>&1; then
+  # status, report and collect need no torch. A worker under python3 takes only cohorts with an interpreter of their own.
+  echo "[v9] no Python at $PY; python3 of the system runs this command" >&2
+  export V9_NO_VENV="$PY"; PY=python3
+fi
 if [ "${1:-}" = report ]; then exec sh "$HERE/export_text.sh"; fi
 cd "$HERE"
-exec "$PY" -m v9lib.orchestrate "$@"
+case "${1:-all}" in
+  status|collect|freeze-tau|retry-failed|help|-h|--help) exec "$PY" -m v9lib.orchestrate "$@" ;;
+esac
+export V9_PYTHON="$PY"
+exec "$PY" -m v9lib.node "$@"

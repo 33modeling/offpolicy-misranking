@@ -35,6 +35,14 @@ def read_json(path):
     return json.loads(Path(path).read_text())
 
 
+def read_record(path):
+    """A status record (heartbeat, failure count, ...): always a dict; ValueError for valid JSON of another kind."""
+    rec = json.loads(Path(path).read_text())
+    if not isinstance(rec, dict):
+        raise ValueError(f"{path} holds {type(rec).__name__}, not a record")
+    return rec
+
+
 def tau_path():
     return env.v9_root() / "frozen" / "tau.json"
 
@@ -119,6 +127,41 @@ def eval_file_for(cohort, task):
             check_reward(read_json(path), task)
             return path
     return None
+
+
+def measurement(root, task):
+    """(task, path of its finished summary.json or None, note) of a measurement task.
+
+    The folder of a measurement names cohort, seed and update, not the measured state or the settings, so a result of
+    another task can lie there. It is kept and named in the note, never taken for this one; this task then has a folder
+    of its own (suffix from its id and snapshot). A record without these fields (older code) counts as this task's."""
+    from switching.common import sha256_json
+
+    def other(folder):
+        """Id of the other task whose result (or started work) is in the folder, else None."""
+        path = Path(root) / folder / "summary.json"
+        if path.is_file():
+            doc = read_json(path)
+            if any(k in doc and doc[k] != task.get(k) for k in ("task_id", "snapshot_sha256")):
+                return str(doc.get("task_id"))
+            return None
+        events = Path(root) / folder / "events.jsonl"
+        if events.is_file():
+            with open(events) as fh:
+                try:
+                    first = json.loads(fh.readline())
+                except ValueError:
+                    return None
+            if isinstance(first, dict) and first.get("run_id", task["task_id"]) != task["task_id"]:
+                return str(first["run_id"])
+        return None
+
+    note, foreign = None, other(task["out_dir"])
+    if foreign is not None:
+        note = f"{task['out_dir']} holds the result of another task ({foreign}): kept, not used"
+        task = dict(task, out_dir=f"{task['out_dir']}-{sha256_json([task['task_id'], task.get('snapshot_sha256')])[:8]}")
+    path = Path(root) / task["out_dir"] / "summary.json"
+    return task, path if path.is_file() else None, note
 
 
 @lru_cache(maxsize=None)

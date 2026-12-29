@@ -1,7 +1,7 @@
 """Does every GPU of this node really compute? The same file in every cluster project (only the standard library here;
 torch is imported in child processes, so a GPU that hangs cannot hang the caller).
 
-    python -m <package>.gpu_check [--ids 0,1,2,3] [--idle] [--group]
+    python -m <package>.gpu_check [--ids 0,1,2,3] [--idle] [--group [copy]]
 
 prints the usable GPU ids (comma separated) on stdout and one line per broken GPU on stderr. Exit code 0: all usable,
 3: some are broken, 4: none is usable.
@@ -9,7 +9,8 @@ prints the usable GPU ids (comma separated) on stdout and one line per broken GP
 A GPU is called broken only on evidence: it gave no answer, a wrong result or a GPU error, twice. What says nothing about
 the GPU (torch cannot be imported, no memory left next to a running program) is a note and the GPU stays in use.
 --idle: no program of ours should be on the GPUs now, so memory held by something else also excludes a GPU.
---group: tasks use all GPUs together (torchrun), so an NCCL sum over all of them must work too."""
+--group: tasks use all GPUs together (torchrun), so an NCCL sum over all of them must work too.
+--group copy: a task places one model over the GPUs in one process, without NCCL; copies between them must arrive."""
 from __future__ import annotations
 
 import argparse
@@ -54,11 +55,19 @@ try:
 except Exception as e:
     say("NOTE", f"cannot import torch: {type(e).__name__}: {e}"); sys.exit(0)
 say("READY")
-idle, group = os.environ["GPUCHECK_IDLE"] == "1", os.environ.get("GPUCHECK_GROUP") == "1"
+idle, group = os.environ["GPUCHECK_IDLE"] == "1", os.environ.get("GPUCHECK_GROUP", "")
 try:
     if not getattr(torch.version, "cuda", None):
         say("NOTE", "this torch has no CUDA support"); sys.exit(0)
     torch.zeros(1, device="cuda:0")          # the driver's own error text when CUDA does not start
+    if group == "copy":
+        n = torch.cuda.device_count()
+        for i in range(n):
+            x = torch.arange(1 << 22, device=f"cuda:{i}")
+            for j in range(n):
+                if not bool((x.to(f"cuda:{j}").to(f"cuda:{i}") == x).all()):
+                    say("BAD", f"a copy from the GPU at place {i} to the one at place {j} and back changes the values"); sys.exit(0)
+        say("OK"); os._exit(0)
     if group:
         import datetime
         import torch.distributed as dist
@@ -101,7 +110,10 @@ try:
 except torch.cuda.OutOfMemoryError as e:
     say("BUSY" if idle else "NOTE", f"out of memory during the check: {e}")
 except Exception as e:
-    say("BAD", f"{type(e).__name__}: {e}")
+    if "out of memory" in str(e).lower():      # no room even for the CUDA context: a plain error, not OutOfMemoryError
+        say("BUSY" if idle else "NOTE", f"out of memory during the check: {e}")
+    else:
+        say("BAD", f"{type(e).__name__}: {e}")
 os._exit(0)
 '''
 
@@ -207,7 +219,10 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _group(ids, **limits):
+def _group(ids, how, **limits):
+    if how == "copy":
+        word, text = _probe({"all": {"CUDA_VISIBLE_DEVICES": ",".join(ids), "GPUCHECK_GROUP": "copy"}}, idle=False, **limits)["all"]
+        return text[:600] if word in ("BAD", "HANG") else None
     port = str(_free_port())
     ranks = {i: {"CUDA_VISIBLE_DEVICES": i, "GPUCHECK_GROUP": "1", "RANK": str(k), "LOCAL_RANK": "0", "WORLD_SIZE": str(len(ids)),
                  "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": port} for k, i in enumerate(ids)}
@@ -217,7 +232,8 @@ def _group(ids, **limits):
 
 
 def check(ids=None, *, idle=False, group=False, seconds=None, import_seconds=None, again=None, log=None):
-    """{"good": [ids], "bad": {id: reason}, "notes": {id: text}, "group": reason or None}. Without a GPU all are empty."""
+    """{"good": [ids], "bad": {id: reason}, "notes": {id: text}, "group": reason or None}. Without a GPU all are empty.
+    group: True = NCCL over all GPUs, "copy" = copies between them inside one process."""
     ids = list(dict.fromkeys(str(i) for i in (visible() if ids is None else ids)))
     limits = {"seconds": GPU_SECONDS if seconds is None else seconds,
               "import_seconds": IMPORT_SECONDS if import_seconds is None else import_seconds}
@@ -241,12 +257,12 @@ def check(ids=None, *, idle=False, group=False, seconds=None, import_seconds=Non
             if word == "NOTE":
                 out["notes"][i] = text
     if group and len(ids) > 1 and not out["bad"] and not out["notes"]:
-        out["group"] = _group(ids, **limits)
+        out["group"] = _group(ids, group, **limits)
         if out["group"]:
             if log:
                 log(f"GPU check, all GPUs together: {out['group']}; second try")
             time.sleep(again)
-            out["group"] = _group(ids, **limits)
+            out["group"] = _group(ids, group, **limits)
     return out
 
 
@@ -255,7 +271,9 @@ def node_fault(error="", ids=None, *, group=False, **limits):
     processes ended or its models were dropped."""
     try:
         result = check(ids, group=group, **limits)
-    except Exception as e:      # full disk, no more processes: says nothing about the GPU and must not end the worker
+    except (OSError, subprocess.SubprocessError, MemoryError) as e:
+        # full disk, no more processes: says nothing about the GPU and must not end the worker. Nothing wider: a signal
+        # handler of the caller may raise here to stop the worker.
         print(f"the GPU check itself failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         result = {"bad": {}, "group": None}
     if result["bad"]:
@@ -278,7 +296,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="gpu_check", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ids", help="comma or space separated; default: CUDA_VISIBLE_DEVICES, else all GPUs of the node")
     ap.add_argument("--idle", action="store_true")
-    ap.add_argument("--group", action="store_true")
+    ap.add_argument("--group", nargs="?", const="nccl", choices=("nccl", "copy"))
     ap.add_argument("--list", action="store_true", help="only print the GPU ids of the node, space separated; no check")
     a = ap.parse_args(argv)
     if argv is None:

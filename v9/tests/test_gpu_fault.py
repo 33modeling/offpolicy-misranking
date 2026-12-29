@@ -31,6 +31,9 @@ WORKER = """#!{python}
 import os, sys
 sys.argv = sys.argv[2:]
 sys.path.insert(0, os.getcwd())
+if sys.argv[0] == "v9lib.node":                          # the display; it starts this script again as the worker
+    import runpy
+    runpy.run_module("v9lib.node", run_name="__main__", alter_sys=True)
 from pathlib import Path
 from v9lib import orchestrate as o, stages
 from v9lib.common import item
@@ -72,7 +75,7 @@ class Node:
                 "V9_PYTHON": str(self.path / "worker-python"), "V8_PYTHON": str(self.path / "cohort-python"),
                 "V8_CODE_ROOT": str(REPO), "V9_AUTO_RETRIES": "0", "V9_WAIT_SECONDS": "1",
                 "FAKE_DIR": str(self.path), "FAKE_GPU_DIR": str(self.path), "FAKE_GPU": gpus, "GPU_CHECK_SECONDS": "2",
-                "GPU_CHECK_AGAIN": "0", **extra}
+                "GPU_CHECK_AGAIN": "0", "V9_NODE_LOCK_DIR": str(self.path / "lock"), **extra}
 
     def run(self, gpus="", *args, **extra):
         p = subprocess.run(["bash", str(REPO / "scripts" / "run.sh"), *(args or ("x1",))], env=self.env(gpus, **extra),
@@ -86,6 +89,12 @@ class Node:
     def record(self, tid):
         f = self.v9 / ".state" / "failures" / f"{tid}.json"
         return json.loads(f.read_text()) if f.exists() else None
+
+    def worker(self):
+        """Pid of the live worker (not of the display, which is scripts/run.sh)."""
+        rec = json.loads((self.path / "lock" / "gpu-0.lock").read_text())
+        assert rec["exit"] is None
+        return rec["pid"]
 
     def left(self):
         """Processes of this test that still run."""
@@ -134,7 +143,7 @@ def test_fewer_gpus_than_a_task_needs_is_refused(node):
 
 
 # ---------------------------------------------------------------- D: what says nothing about a GPU
-@pytest.mark.parametrize("gpus", ["0:cpu,1:cpu,2:cpu,3:cpu", "0:noimport", "1:once-ecc", "3:once-hang"])
+@pytest.mark.parametrize("gpus", ["0:cpu,1:cpu", "0:noimport", "1:once-ecc", "3:once-hang"])
 def test_a_good_node_is_not_refused(node, gpus):
     node.torchrun("done()")
     code, out = node.run(gpus)
@@ -282,8 +291,8 @@ def test_a_new_start_removes_what_a_killed_worker_left(node):
     while not (node.path / "up").exists():
         assert worker.poll() is None
         time.sleep(0.1)
-    worker.kill()                                        # run.sh is the worker itself (exec)
-    worker.wait()
+    os.kill(node.worker(), signal.SIGKILL)
+    assert worker.wait(timeout=20) == 128 + signal.SIGKILL
     old = set(node.left())
     assert len(old) == 2
     node.torchrun("done()")
@@ -323,7 +332,7 @@ def test_a_stop_during_the_check_leaves_no_gpu_process(node):
     while sum(b"GPUCHECK" in c for c in node.left().values()) < 2:
         assert worker.poll() is None
         time.sleep(0.1)
-    worker.send_signal(signal.SIGHUP)
+    worker.send_signal(signal.SIGTERM)
     out = worker.communicate(timeout=30)[0]
     assert worker.returncode == 75 and node.launches() == 0 and node.left() == {}, out
 

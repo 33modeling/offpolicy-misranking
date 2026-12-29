@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from . import env
 from .common import (Blocked, bank, cfg, ensure_locator, eval_item, eval_records, eval_task, frozen_tau, is_complete,
-                     item, read_json, run_state, v8c, v9c)
+                     item, read_json, run_state, v8c, v9c, measurement)
 
 
 # ================================================================ X1 (Staged on six cohorts)
@@ -505,10 +505,11 @@ def _measure_items(stage, targets, updates):
                         "beta": {"policy": "pretrained base model without the LoRA adapter (theta_0, the SR-cache policy)",
                                  "evidence": "srgc_rebuttal/build_cache.py docstring; srgc_rebuttal/import_pair_inputs.py "
                                              "'initial-policy behavior rollouts'", "log_prob": "peft disable_adapter()"}}
-                if (v9c(cohort) / task["out_dir"] / "summary.json").is_file():
-                    out.append(item(stage, cohort, key, "done", seed=seed, update=u))
+                task, summary, note = measurement(v9c(cohort), task)
+                if summary is not None:
+                    out.append(item(stage, cohort, key, "done", note, seed=seed, update=u, summary=str(summary)))
                 else:
-                    out.append(item(stage, cohort, key, "ready", task=task, seed=seed, update=u))
+                    out.append(item(stage, cohort, key, "ready", note, task=task, seed=seed, update=u))
     return out
 
 

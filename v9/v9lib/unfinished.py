@@ -17,6 +17,7 @@ import json
 import time
 
 from . import env, eval_resume
+from .common import read_record
 from .status_view import (LOG_NAME, STAGE_TITLES, TASK_LINE, _tail_lines, collect_items, kst, not_needed, starts, task_name,
                           train_saved)
 
@@ -74,7 +75,7 @@ def task_log(tid, rows):
 def attempts(cohort_root, task):
     """Start update of every recorded attempt of a training run (manifest.json), oldest first; None if unreadable."""
     try:
-        m = json.loads((cohort_root / "runs" / task["run_id"] / "manifest.json").read_text())
+        m = read_record(cohort_root / "runs" / task["run_id"] / "manifest.json")
         return m.get("status"), [a.get("start_update") for a in m.get("attempts", [])], m.get("interruptions", [])
     except (OSError, ValueError, KeyError, TypeError):
         return None, None, []
@@ -82,7 +83,7 @@ def attempts(cohort_root, task):
 
 def failure_record(tid):
     try:
-        return json.loads((env.v9_root() / ".state" / "failures" / f"{tid}.json").read_text())
+        return read_record(env.v9_root() / ".state" / "failures" / f"{tid}.json")
     except (OSError, ValueError):
         return None
 
@@ -127,7 +128,7 @@ def rank_progress(tid, limit=16):
     rows = []
     for path in paths[:limit]:
         try:
-            rec = json.loads(path.read_text())
+            rec = read_record(path)
         except (OSError, ValueError):
             continue
         at = rec.pop("updated", None)
@@ -139,6 +140,8 @@ def rank_progress(tid, limit=16):
         try:
             lines = path.read_text().splitlines()
             last = json.loads(lines[-1]) if lines else {}
+            if not isinstance(last, dict):
+                continue
         except (OSError, ValueError):
             continue
         rows.append(_clip(f"{path.stem}: {len(lines)} verifier call(s) over {last.get('limit_seconds', '?')}s, last "

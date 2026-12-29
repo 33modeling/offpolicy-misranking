@@ -21,7 +21,7 @@ import json
 from pathlib import Path
 
 from . import env
-from .common import Blocked, cfg, ensure_locator, eval_item, frozen_tau, is_complete, item, v9c
+from .common import Blocked, cfg, ensure_locator, eval_item, frozen_tau, is_complete, item, measurement, v9c
 
 SEEDS_STAGE = "x23"
 LR_STAGE = "x24"
@@ -213,9 +213,13 @@ def _lr_measure_items(cohort, traj, tag, seed, root):
                 "responses_half": HALF, "validation_responses": 8, "out_dir": f"x24lr/{tag}/s{seed}/u{u:03d}",
                 "beta": {"policy": "pretrained base model without the LoRA adapter (theta_0, the SR-cache policy)",
                          "log_prob": "peft disable_adapter()"}}
-        state = "done" if (v9c(cohort) / task["out_dir"] / "summary.json").is_file() else "ready"
-        out.append(item(LR_STAGE, cohort, key, state, task=None if state == "done" else task, seed=seed, update=u,
-                        lr_tag=tag, late=True, measure=True))
+        task, summary, note = measurement(v9c(cohort), task)
+        if summary is not None:
+            out.append(item(LR_STAGE, cohort, key, "done", note, seed=seed, update=u, lr_tag=tag, late=True, measure=True,
+                            summary=str(summary)))
+        else:
+            out.append(item(LR_STAGE, cohort, key, "ready", note, task=task, seed=seed, update=u, lr_tag=tag, late=True,
+                            measure=True))
     return out
 
 
@@ -370,11 +374,8 @@ def tables(tau, items_seeds, items_lr, x1, x5_rows):
         # drift of the rate's Alignment trajectory against the cache policy (X5 summary fields)
         r["drift"] = {}
         for u in env.X24_MEASURE_UPDATES:
-            got = []
-            for s in old:
-                p = v9c(cohort) / "x24lr" / tag / f"s{s}" / f"u{u:03d}" / "summary.json"
-                if p.is_file():
-                    got.append(json.loads(p.read_text()))
+            got = [json.loads(Path(it["summary"]).read_text()) for it in items_lr if it.get("measure") and it["state"] == "done"
+                   and it.get("lr_tag") == tag and it.get("update") == u and it.get("seed") in old]
             r["drift"][u] = {"n_seeds": len(got), "status": "measured" if len(got) == len(old) else "unmeasured",
                              **{k: (mean([g.get(k) for g in got]) if len(got) == len(old) else None)
                                 for k in ("abs_p_shift_mean", "kl_seq_mean", "rho_on_split_half_pearson",

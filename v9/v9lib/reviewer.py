@@ -339,10 +339,10 @@ def x22_tables(tau0):
                         ps.append(pt)
                         ds.append({"tau": tt, "mean_pp": sum(d) / len(d), "p_t": pt, "p_signflip": pf})
                     else:
-                        ps.append(None)
+                        ps.append(1.0)           # not measured yet: still a member of the family
                         ds.append({"tau": tt, "mean_pp": None, "p_t": None, "p_signflip": None})
                 for d, h in zip(ds, holm(ps)):
-                    d["p_t_holm"] = h
+                    d["p_t_holm"] = None if d["p_t"] is None else h
                 adj.setdefault(cohort, {})[ref] = ds
                 got = [d for d in ds if d["p_t_holm"] is not None]
                 if got:

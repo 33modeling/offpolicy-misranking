@@ -208,7 +208,8 @@ def test_holm_family_and_heldout_rows_keep_unmeasured_apart(tmp_path, monkeypatc
            "z": collect.contrast(a, {5: 0.1}, seeds, "z")}
     fam = revision._family(con)
     assert fam["measured"] == ["x", "y"] and not fam["complete"]
-    assert con["x"]["p_t_holm"] == pytest.approx(min(1.0, 2 * con["x"]["p_t"]))
+    assert con["x"]["p_t_holm"] == pytest.approx(min(1.0, 3 * con["x"]["p_t"]))   # z counts as p = 1
+    assert revision._p(con["x"]) == f"{con['x']['p_t']:.3f} ({3 * con['x']['p_t']:.3f})"
     assert con["y"]["p_t_holm"] >= con["y"]["p_t"] and "p_t_holm" not in con["z"]
     rows = revision.heldout_rows({
         "x28": [item("x28", "olmo_math", "s5.mopps.eval", "done", value=0.4, seed=5, arm="mopps"),

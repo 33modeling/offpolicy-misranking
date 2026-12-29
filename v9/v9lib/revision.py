@@ -433,7 +433,8 @@ def _mean(xs):
 
 
 def _family(contrasts):
-    """Holm step-down over a family of measured paired contrasts (paired-t p from the per-seed differences)."""
+    """Holm step-down over a family of paired contrasts (paired-t p from the per-seed differences). A contrast that is not
+    measured yet counts as p = 1: the adjusted values are for the whole family from the first one on."""
     from .reviewer import holm, paired_p
     names = [n for n, r in contrasts.items() if r.get("status") == "measured"]
     ps = []
@@ -442,7 +443,7 @@ def _family(contrasts):
         pt, pf = paired_p(d)
         contrasts[n]["p_t"], contrasts[n]["p_signflip"] = pt, pf
         ps.append(pt)
-    for n, h in zip(names, holm(ps)):
+    for n, h in zip(names, holm(ps + [1.0] * (len(contrasts) - len(names)))):
         contrasts[n]["p_t_holm"] = h
     return {"members": list(contrasts), "measured": names,
             "complete": len(names) == len(contrasts)}

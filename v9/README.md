@@ -31,6 +31,8 @@ GPU 검사: worker는 첫 작업 전에, 그리고 작업이 실패하거나 멈
 
 X6 ledger(`x6_ledger.txt`)의 `# prefix …`, `# cache …` 줄은 비용 칸이 `pending`인 이유를 적는다: 영수증 폴더 없음, 끝나지 않은 phase 수(중단된 시도, 그 시간은 알 수 없음), 끝난 것만 더한 하한. 값의 규칙은 그대로다(중단된 시간은 0으로 치지 않고 모름으로 둔다).
 
+worker는 로그 파일에만 쓰고 화면은 그 파일을 보여 준다(`v9lib/node.py`). 터미널이 닫혀도 worker는 계속 돌고, Ctrl-C는 worker를 멈춘다. 같은 노드에서 명령을 다시 실행하면 새 worker를 띄우지 않고 돌고 있는 worker를 보여 준다. 없는 폴더를 가리키는 `OM_USER`, `OM_WORK`, `V8_ROOT`, `V9_ROOT`는 거부한다(종료 코드 2).
+
 환경 변수는 V8 런처와 같다: `OM_WORK`/`GROUP_VOLUME`/`OM_USER`(기본 `/group-volume/minsoo3.kim/offpolicy-misranking`), 인터프리터 `V8_PYTHON_<COHORT>`·`QWEN_PYTHON`·`PAIR_PYTHON`(MATH)·`SWITCH_PYTHON`(MBPP)·`V8_PYTHON`, 기본은 `$WORK/.venv-cu126/bin/python`. 학습기 checkout은 `V8_CODE_ROOT`, 없으면 V8 locator에 기록된 경로, 없으면 이 checkout.
 
 ## X23-X24 (2026-12-08)

@@ -121,7 +121,7 @@ Run from the repository root. `$WORK` is `$OM_WORK`, else `${GROUP_VOLUME:-/grou
 
 | Command | What it does |
 |---|---|
-| `bash scripts/run.sh` | The worker. Same line on every 4xH100 node, no arguments. Takes one ready task at a time (4 GPUs), in stage order; after each task it starts again from the first stage. Stays in the foreground and prints its log. Exits when nothing can start any more (then runs `collect` and prints the status). Exit code 0 = fine, 1 = some task or stage failed in this run, 3 = unfinished work that cannot start, 5 = a GPU of this node is broken or held by another program (last line `NODE BROKEN` or `NODE STOPPED`; use another node), 75 = stopped by a signal (resumable). |
+| `bash scripts/run.sh` | The worker. Same line on every 4xH100 node, no arguments. Takes one ready task at a time (4 GPUs), in stage order; after each task it starts again from the first stage. Stays in the foreground and shows the worker's log file. Ctrl-C stops the worker (it saves first); a closed terminal does not. On a node whose worker still runs, the same command shows that worker and starts no second one. Exits when nothing can start any more (then runs `collect` and prints the status). Exit code 0 = fine, 1 = some task or stage failed in this run, 2 = nothing was started: no Python here can run a task, or a folder named in the shell (`OM_USER`, `OM_WORK`, `V8_ROOT`, `V9_ROOT`) does not exist, 3 = unfinished work that cannot start, 5 = a GPU of this node is broken or held by another program (last line `NODE BROKEN` or `NODE STOPPED`; use another node), 75 = stopped by a signal (resumable). |
 | `bash scripts/run.sh status` | The status screen (section 3). CPU only, starts nothing. `--full` adds every detail section; `--watch [SECONDS]` redraws (default 3 s) until Ctrl-C. |
 | `bash scripts/run.sh collect` | Rewrites the result files in `$WORK/v9/paper/` from what is measured so far. CPU only. |
 | `bash scripts/run.sh report` | Runs `collect`, then writes one text file with the status screen, every unfinished task (start count, saved update, the update each attempt started from, failure record, last 50 lines of its worker log, end of its rank stack dumps; 30 tasks in full, the rest one line each) and every `paper/` file: `$WORK/v9-export/v9-results-<node>-<time>.txt` (+ `.sha256`). |
@@ -252,10 +252,14 @@ Your part is only to make sure a worker is running.
 
 | What happens | What the workers do |
 |---|---|
-| a worker or node stops by SIGTERM, SIGINT or SIGHUP (pod shutdown, Ctrl-C) | no failure is counted; the next `bash scripts/run.sh` continues the task from what it saved (section 8.1) |
+| a worker or node stops by SIGTERM or SIGINT (pod shutdown, Ctrl-C) | no failure is counted; the next `bash scripts/run.sh` continues the task from what it saved (section 8.1) |
 | a task fails once | the next try goes to another live node until this one has finished a task (`left to another live node` in the log is normal); with no other live node this one tries again |
 | a task fails twice | it is started again when nothing else is ready or running anywhere, at most 3 times per task; then it is `STOPPED` |
 | `hung` or `silent` task | its own worker ends it after 3 hours without output or a progress file (`V9_SILENT_END_SECONDS`) and counts a failure; the next try continues from what it saved, on another live node first. When its worker is gone, a free worker takes it |
+| a task ends with exit code 0 but its output is missing or not accepted | counts as a failure (`exit code 70`), so it cannot start again without end |
+| the shared volume is full or does not answer | the worker logs `storage fault` once, waits and tries again; no failure is counted. The same task ended by a storage error more than 3 times in one worker, while the volume takes 256 MB, counts as failed: the cause is the node or a damaged file |
+| the Python of one cohort does not start or has no torch with CUDA on a node | that worker takes no task of this cohort and goes on with the others; no failure is counted |
+| the checkout changes under a live worker (`git pull`) | before its next task the worker starts itself again from the new files (same process, same log); a task never runs newer files than its worker, and a failure during the change is not counted |
 | a node looks broken: 3 different tasks failed in a row on it and none finished in between | its worker ends with `NODE STOPPED`; other nodes go on |
 | a GPU, or the link between GPUs, does not compute | tested before the first task and after every failed or ended task (`v9/v9lib/gpu_check.py`). The node takes no task, or its worker ends (exit code 5); the failure is recorded with `node_fault` and not counted, and the task goes on from its last save on another node. Such faults of one task on 3 different hosts count, since the task may be the cause |
 
@@ -273,6 +277,8 @@ Your part is only to make sure a worker is running.
 | `no node is working · start: nothing can start now, ...` | Section 6.1. Start nothing. |
 | `no node is working · start: sh v9/run.sh ...` and LEFT > 0 | Check section 5, then start `bash scripts/run.sh` on this node. Report that other nodes have no worker. |
 | `NODE STOPPED` | Report the host: its GPUs need a check. Start nothing there. |
+| `unreadable record` | Report the file and the reason; the screen counts without it. |
+| `older result not used` | A finished measurement of another state or setting lies in the folder of this task. It is kept; the task gets a folder of its own. Report the line. |
 | `STOPPED` | Do not retry. Report the task, the error and the log path. After the fix is pushed, `bash scripts/run.sh` on a new node tries it again by itself. |
 | `✗` line (`planning error`, `screen counts disagree`, `summary does not add up`) | Report the exact line. Change nothing. |
 | Row `other code version (git pull)` | Report which nodes; they run a different commit than this checkout. |
@@ -483,6 +489,7 @@ errors:   <lines of a failed collect or export, or "none">
 |---|---|---|
 | commands | `scripts/run.sh`, `v9/run.sh` | `test_status_view.py` |
 | queue, broken node, restarts | `v9/v9lib/orchestrate.py`, `stages.py` | `test_broken_node.py`, `test_worker_wait.py` |
+| worker without a terminal, node lock, one worker per node, start checks, `git pull` under a live worker, storage faults | `v9/run.sh`, `scripts/v9_cluster_env.sh`, `v9/v9lib/node.py`, `source.py`, `storage.py`, `orchestrate.py` | `test_node_display.py`, `test_queue_gaps.py` |
 | GPU check, processes left on a GPU | `v9/v9lib/gpu_check.py` (the same file in every cluster project: change all together), `orchestrate.py` | `test_gpu_fault.py` |
 | status screen | `v9/v9lib/status_view.py`, `unfinished.py` | `test_status_view.py`, `test_unfinished.py` |
 | save and continue | `v9/v9lib/eval_resume.py`, `step_resume.py`, `checkpoints.py` | `test_eval_resume.py`, `test_step_resume.py`, `test_x15_resume.py` |

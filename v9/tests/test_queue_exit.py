@@ -14,7 +14,8 @@ def test_blocked_command_is_incomplete_but_read_only_status_succeeds(tmp_path):
     # No V8 inputs or frozen tau. X1 cannot start any GPU task.
     root = Path(__file__).resolve().parents[2]
     env = dict(os.environ, CUDA_VISIBLE_DEVICES="", OM_ALLOW_ANY_WORK="1", OM_WORK=str(tmp_path),
-               V8_ROOT=str(tmp_path / "v8"), V9_ROOT=str(tmp_path / "v9"), V9_PYTHON=sys.executable)
+               V8_ROOT=str(tmp_path / "v8"), V9_ROOT=str(tmp_path / "v9"), V9_PYTHON=sys.executable,
+               V9_NODE_LOCK_DIR=str(tmp_path / "lock"))
     for action, code in (("x1", 3), ("status", 0)):
         result = subprocess.run(["bash", "scripts/run.sh", action], cwd=root, env=env,
                                 text=True, capture_output=True, timeout=30)

@@ -6,7 +6,7 @@ import copy
 from pathlib import Path
 
 from v9lib import env
-from v9lib.common import Blocked, bank, eval_file_for, eval_item, is_complete, item, read_json, seed_bundle, v9c
+from v9lib.common import Blocked, bank, eval_file_for, eval_item, is_complete, item, measurement, read_json, seed_bundle, v9c
 
 from . import after, runs, spec, tasks
 
@@ -85,11 +85,18 @@ def _seeds(stage, g, fn, seeds=None):
     return out
 
 
-def _measure(stage, g, task, key, **extra):
-    p = Path(g.root) / task["out_dir"] / "summary.json"
-    if p.is_file():
-        return item(stage, g.cohort, key, "done", summary=str(p), **extra)
-    return item(stage, g.cohort, key, "ready", task=task, **extra)
+def _measure(stage, g, task, key, *, one_folder=False, **extra):
+    """one_folder: the readers of this result know only its plain folder, so with another task's result in it the
+    measurement is not repeated elsewhere: it is blocked and named."""
+    plain = task
+    task, path, note = measurement(g.root, task)
+    if note and one_folder:
+        if (Path(g.root) / plain["out_dir"] / "summary.json").is_file():
+            return item(stage, g.cohort, key, "blocked", note, **extra)
+        task, path, note = plain, None, None
+    if path is not None:
+        return item(stage, g.cohort, key, "done", note, summary=str(path), **extra)
+    return item(stage, g.cohort, key, "ready", note, task=task, **extra)
 
 
 def _dev_eval(stage, g, root, rid, u, key, responses, purpose, **extra):
@@ -258,13 +265,13 @@ def _after_measures(stage, g, seed):
                  "which": "cached", "rule_sha256": body["rule"], "out_dir": after.folder("probe", seed, rid, u), **common}
         if block:
             probe["v11"] = block
-        out.append(_measure(stage, g, probe, f"{label}.D.u{u:03d}", seed=seed, update=u))
+        out.append(_measure(stage, g, probe, f"{label}.D.u{u:03d}", one_folder=True, seed=seed, update=u))
         groups = after.rate_groups(g, seed, rid, u)
         ids = list(dict.fromkeys([*groups["selected"], *groups["uniform"]]))
         out.append(_measure(stage, g, {
             "kind": "v11_rates", "task_id": tasks.measure_id("v11f4r", g.cohort, seed, f"{g.name}-u{u:03d}", snap["sha256"], {"ids": ids}),
             "prompt_ids": ids, "groups": groups, "responses": 8, "purpose": "v11-rates",
-            "out_dir": after.folder("rates", seed, rid, u), **common}, f"{label}.rates.u{u:03d}", seed=seed, update=u))
+            "out_dir": after.folder("rates", seed, rid, u), **common}, f"{label}.rates.u{u:03d}", one_folder=True, seed=seed, update=u))
     return out
 
 
@@ -583,7 +590,19 @@ def standard_bundle(g, seed, rates=None):
     folder = Path(g.root) / "inputs"
     path = folder / f"v11-math500-{'cached' if rates else 'pool'}-s{seed}.json"
     if path.is_file():
-        return path
+        # the file has the split and the success rates it was made with; another split_seed or another cache is another
+        # bundle and gets a file of its own
+        have = read_json(path)
+        ids = sorted(i for i in have["records"] if i.startswith("mathrest-"))
+        cand = [ids[k] for k in np.random.default_rng(spec.load()["standard_math"]["split_seed"]).permutation(len(ids))][:400]
+        want = rewards_from_means(rates, 8) if rates and set(have["candidate_ids"]) <= set(rates) else None
+        if ((not ids or cand == have["candidate_ids"])
+                and (not rates or want and all([int(x) for x in want[i]] == have["cached_rewards"][i] for i in have["candidate_ids"]))):
+            return path
+        tag = sha256_json([spec.load()["standard_math"]["split_seed"], rates])[:8]
+        path = path.with_name(f"{path.stem}-{tag}.json")
+        if path.is_file():
+            return path
     old = seed_bundle(g.cohort, seed, g.s.loc)
     if g.s.loc["seeds"][str(seed)].get("fake"):          # local CPU check: the toy model knows its own prompts only
         records, cand, val, test = old["records"], old["candidate_ids"], old["validation_pool_ids"], old["evaluation_ids"]
@@ -627,7 +646,7 @@ def f11_items():
         out = [_measure("f11", g, cache, "cache")]
         if out[0]["state"] != "done":
             return [*out, item("f11", g.cohort, "all", "blocked", "waiting for the success rates of the new pool")]
-        rates = read_json(Path(g.root) / cache["out_dir"] / "summary.json")["rate"]
+        rates = read_json(out[0]["summary"])["rate"]
 
         def seed_items(seed):
             bundle = str(standard_bundle(g, seed, rates))

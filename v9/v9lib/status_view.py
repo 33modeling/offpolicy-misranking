@@ -22,6 +22,7 @@ import subprocess
 import time
 
 from . import env, eval_resume
+from .common import read_record
 
 KST = timezone(timedelta(hours=9))
 STALE_SECONDS = 1800
@@ -60,6 +61,31 @@ def code_commit():
         return "?"
 
 
+UNREADABLE = {}      # {path: why} of the records of this screen; listed under needs attention
+
+
+def record(path):
+    """One status record, {} when it is gone, damaged or not a record (then named on the screen)."""
+    try:
+        return read_record(path)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        UNREADABLE[str(path)] = f"{type(exc).__name__}: {exc}"
+        return {}
+
+
+def number(rec, key, path):
+    """A number of a record, None when it is missing or no number."""
+    try:
+        return float(rec[key])
+    except KeyError:
+        return None
+    except (TypeError, ValueError):
+        UNREADABLE[str(path)] = f"{key} is {rec[key]!r}, not a number"
+        return None
+
+
 def running_dir():
     return env.v9_root() / ".state" / "running"
 
@@ -77,7 +103,9 @@ def starts(tid):
     try:
         for line in (starts_dir() / f"{tid}.jsonl").read_text().splitlines():
             try:
-                rows.append(json.loads(line))
+                row = json.loads(line)
+                if isinstance(row, dict):
+                    rows.append(row)
             except ValueError:
                 continue
     except OSError:
@@ -230,12 +258,13 @@ def heartbeats(now=None):
     d = env.v9_root() / ".state" / "workers"
     out = []
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
-        try:
-            r = json.loads(p.read_text())
-            age = now - float(r.get("at", 0))
-        except (OSError, ValueError, TypeError):
-            continue
+        r = record(p)
+        age = now - (number(r, "at", p) or 0)
         if age < BEAT_LIVE_SECONDS:
+            for k in ("task_started", "pid"):
+                if r.get(k) is not None and number(r, k, p) is None:
+                    r.pop(k)
+            r["host"] = str(r.get("host") or "?")
             r.update(beat_age=age, live=True)
             out.append(r)
     return out
@@ -254,7 +283,7 @@ def workers():
                    state=b.get("state"), doing=b.get("doing"), task=None)
         if b.get("state") == "working" and b.get("task_id"):
             rec.update(task_id=b["task_id"], stage=b.get("stage"), cohort=b.get("cohort"), key=b.get("key"),
-                       started_at=float(b.get("task_started") or b.get("at")), task=True)
+                       started_at=float(b.get("task_started") or b.get("at")), task=True, progress_from=b.get("progress_from"))
         rows[(rec["host"], rec["pid"])] = rec
     for w in worker_logs():
         if (w["host"], w["pid"]) in rows:
@@ -277,10 +306,13 @@ def running_records():
             out[rec["task_id"]] = rec
     d = running_dir()
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
-        try:
-            r = json.loads(p.read_text())
-        except (OSError, ValueError):
+        r = record(p)
+        if not r:
             continue
+        r["host"] = str(r.get("host") or "?")
+        started = number(r, "started_at", p)
+        if started is None:
+            r.pop("started_at", None)
         tid = r.get("task_id") or p.stem
         if tid in out:
             continue
@@ -288,7 +320,7 @@ def running_records():
         try:
             quiet = time.time() - log.stat().st_mtime
         except OSError:
-            quiet = time.time() - float(r.get("started_at", 0))
+            quiet = time.time() - (started or 0)
         live = quiet < STALE_SECONDS
         if r.get("host") == socket.gethostname() and r.get("pid"):
             try:
@@ -296,7 +328,7 @@ def running_records():
                 live = True
             except PermissionError:
                 live = True
-            except (OSError, ValueError):
+            except (OSError, ValueError, TypeError):
                 live = False
         r.update(quiet=quiet, live=live)
         out[tid] = r
@@ -372,9 +404,12 @@ def stage_failures(limit=3):
     p = env.v9_root() / ".state" / "stage-failures.jsonl"
     try:
         rows = [json.loads(ln) for ln in p.read_text().splitlines() if ln.strip()]
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return []
-    return rows[-limit:]
+    except (OSError, ValueError) as exc:
+        UNREADABLE[str(p)] = f"{type(exc).__name__}: {exc}"
+        return []
+    return [r for r in rows if isinstance(r, dict)][-limit:]
 
 
 def stopped_nodes(now=None):
@@ -493,7 +528,9 @@ PROGRESS = re.compile(r"(question|update|step|prompt|batch)\D{0,4}?(\d+)\s*(?:/|
 
 
 def progress(rec):
-    """'update 120 of 275 · ~3h10m left' from the newest progress line in the worker log (V8 status wording)."""
+    """'update 120 of 275 · ~3h10m left' from the newest progress line in the worker log (V8 status wording). The time
+    left is the pace since this start (`progress_from` of the heartbeat: the first number it printed): a continued task
+    starts at its saved number, and counting from 0 said '~0m left' while hours remained. Unknown until it has moved."""
     try:
         lines = _tail_lines(rec.get("log", ""), 262144)
     except OSError:
@@ -505,11 +542,26 @@ def progress(rec):
             if not 0 < n <= m:
                 continue
             text = f"{word} {n} of {m}"
-            elapsed = time.time() - rec.get("started_at", time.time())
-            if n < m and elapsed > 60:
-                text += f" · ~{span(elapsed * (m - n) / n)} left"
+            done, since = progress_start(rec, lines, word, m)
+            if done is not None and done < n < m and time.time() - since > 60:
+                text += f" · ~{span((time.time() - since) * (m - n) / (n - done))} left"
             return text
     return ""
+
+
+def progress_start(rec, lines, word, m):
+    """(number, when) at which the running task began to count up to m, (None, None) when it is not known."""
+    try:
+        done, since = rec["progress_from"][f"{word}/{m}"]
+        return int(done), float(since)
+    except (KeyError, TypeError, ValueError):
+        pass
+    # a worker of older code: the lines after the start of this task, when the part of the log read here holds it
+    at = next((k for k in range(len(lines) - 1, -1, -1) if TASK_LINE.match(lines[k].strip())), None)
+    if at is None or not rec.get("started_at"):
+        return None, None
+    nums = [int(f[1]) for ln in lines[at:] for f in PROGRESS.findall(ln) if f[0].lower() == word and int(f[2]) == m]
+    return (nums[0], rec["started_at"]) if nums else (None, None)
 
 
 def done_times():
@@ -517,11 +569,9 @@ def done_times():
     d = env.v9_root() / ".state" / "done-times"
     out = {}
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
-        try:
-            r = json.loads(p.read_text())
-            out.setdefault((r["stage"], r["cohort"]), []).append(float(r["seconds"]))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
+        r = record(p)
+        if number(r, "seconds", p) is not None and isinstance(r.get("stage"), str):
+            out.setdefault((r["stage"], str(r.get("cohort"))), []).append(float(r["seconds"]))
     return out
 
 
@@ -604,10 +654,9 @@ def last_done_at():
     d = env.v9_root() / ".state" / "done-times"
     at = []
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
-        try:
-            at.append(float(json.loads(p.read_text())["at"]))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
+        when = number(record(p), "at", p)
+        if when is not None:
+            at.append(when)
     return max(at) if at else None
 
 
@@ -715,6 +764,9 @@ def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, count
                   for i in tasks if i.get("stale") and i["state"] not in ("failed", "retrying")]
     attention += restarted(tasks)
     attention += stopped_nodes()
+    attention += [(task_name(i), None, "older result not used", i["reason"]) for i in tasks
+                  if "holds the result of another task" in (i.get("reason") or "")]
+    attention += [(Path(p).name, None, "unreadable record", f"{why[:200]} · {p}") for p, why in sorted(UNREADABLE.items())]
     working = working_rows
     if gpus and not any(u >= 10 for u in gpus):
         attention += [(task_name(i), here, "hung", "no output > 30 min and this node's GPUs are idle")
@@ -733,6 +785,7 @@ def bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, count
 def render(plan, task_id, out=print, gpus=None, full=False):
     """Default: the short screen (title, box, stage table, needs attention, running, red lines). full: everything."""
     now = time.time()
+    UNREADABLE.clear()
     items, errors, running = collect_items(plan, task_id)
     for i in items:   # V8 rule: a task the worker restarts by itself is not drawn as a dead end
         if (i["state"] == "failed" and "no more automatic retries" not in (i.get("reason") or "")) or \

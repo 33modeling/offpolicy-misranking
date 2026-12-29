@@ -924,8 +924,8 @@ def x5_prompt_rows(path):
 def x5_tables(items):
     rows, prompts = [], []
     for i in items:
-        d = v9c(i["cohort"]) / "x5" / f"s{i.get('seed')}" / f"u{i.get('update', 0):03d}"
-        p = d / "summary.json"
+        p = Path(i.get("summary") or v9c(i["cohort"]) / "x5" / f"s{i.get('seed')}" / f"u{i.get('update', 0):03d}" / "summary.json")
+        d = p.parent
         if i["state"] == "done" and p.is_file():
             s = read_json(p)
             extra = {}

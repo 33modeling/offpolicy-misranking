@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import statistics
 
-from . import env, h100_ops as ops
+from . import env, h100_ops as ops, storage
 
 from . import h100_recovery as rec
 
@@ -123,7 +123,7 @@ def monitored(call, stage, it, tid, tfile, code, failure):
         rc = call(stage, it["cohort"], tid, tfile)
         if rc == 0:
             try:
-                verify_child(it["cohort"], task)
+                storage.patient(verify_child)(it["cohort"], task)
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 failure["why"] = f"incomplete output: {exc}"
                 print(f"V9 INCOMPLETE {tid}: {exc}", flush=True)
