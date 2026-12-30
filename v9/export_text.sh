@@ -22,19 +22,26 @@ OUT="$OUTDIR/v9-results-$HOST-$(date +%Y%m%d-%H%M%S).txt"
 [ -d "$V9" ] || { echo "[v9-text] no V9 results yet at $V9 (nothing to export; start: sh v9/run.sh)"; exit 0; }
 echo "[v9-text] collect ..."
 LOG="$OUT.collect.log"
-sh "$HERE/run.sh" collect > "$LOG" 2>&1
+# Status and collect side by side. The count of re-scored code answers (up to 5 minutes) runs after the report; the
+# report holds the last table of it.
+sh "$HERE/run.sh" status > "$OUT.status" 2>&1 &
+SPID=$!
+sh "$HERE/run.sh" status --unfinished > "$OUT.unfinished" 2>&1 &
+UPID=$!
+V9_RESCORE_SECONDS=0 sh "$HERE/run.sh" collect > "$LOG" 2>&1
 CRC=$?
+wait $SPID; wait $UPID; URC=$?
 {
     echo "===== V9 RESULTS host=$HOST at=$(date '+%Y-%m-%d %H:%M:%S %Z') v9_root=$V9"
     echo "code=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown) collect_exit=$CRC"
     echo "===== COLLECT LOG (last 40 lines) ====="
     tail -40 "$LOG"
     echo "===== STATUS ====="
-    sh "$HERE/run.sh" status 2>&1
+    cat "$OUT.status"
     echo "===== PROGRESS ====="   # read on the PC by scripts/progress.py import
     cat "$V9/progress/lines.txt" 2>/dev/null || echo "(no progress record)"
     echo "===== UNFINISHED TASKS (starts, saved update, failure record, last 50 log lines, rank stacks) ====="
-    sh "$HERE/run.sh" status --unfinished 2>&1 || echo "[v9-text] the unfinished-task section failed (exit $?)"
+    cat "$OUT.unfinished"; [ "$URC" -eq 0 ] || echo "[v9-text] the unfinished-task section failed (exit $URC)"
     for f in "$V9"/paper/*; do
         [ -f "$f" ] || continue
         n=$(basename "$f")
@@ -44,10 +51,14 @@ CRC=$?
     done
     echo "===== END ====="
 } > "$OUT"
-rm -f "$LOG"
+rm -f "$LOG" "$OUT.status" "$OUT.unfinished"
 (cd "$OUTDIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 echo "[v9-text] collect exit=$CRC"
 echo "[v9-text] file: $OUT ($(du -h "$OUT" | cut -f1))"
 echo "[v9-text] $(python3 "$REPO/scripts/short_report.py" "$OUT" || echo "(no short copy; the full file is complete)")"
+# one run in the background for the next report; it goes on where it stopped
+if [ "${V9_RESCORE_SECONDS:-300}" != 0 ]; then
+    nohup sh "$HERE/run.sh" rescore-code > /dev/null 2>&1 < /dev/null &
+fi
 [ "$CRC" -eq 0 ] || { echo "[v9-text] collect failed, the file holds the previous tables"; exit 1; }
 echo "[v9-text] ok"

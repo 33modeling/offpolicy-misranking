@@ -22,3 +22,4 @@
 {"at": "2026-12-30 01:28 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "V9-020 저장 파일과 목록 교체 사이의 강제 종료를 재현하고 복구 시험을 기록했다. 원장 273건과 보존 검사 6건을 확인했다. H100 현황은 미확인."}
 {"at": "2026-12-30 03:23 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "과거 사고와 대조해 찾은 빈틈을 막음. CPU 시험만 했고 H100 실측은 미확인"}
 {"at": "2026-12-30 12:42 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "short report: 결과 표를 먼저 담고 현황·실패 줄은 10%로 제한"}
+{"at": "2026-12-30 13:12 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "report: 수집과 현황을 동시에 처리하고 재채점은 보고 뒤로 이동"}

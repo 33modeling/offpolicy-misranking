@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from functools import lru_cache
@@ -94,15 +95,25 @@ def ensure_locator(cohort):
     return v9
 
 
+EVALS = None   # {folder: index} during one collect: every stage asks for the same folders (network disk)
+
+
 def eval_records(root):
     """(run_id, completed_update, split) -> (record, path): first committed record (V8 rule)."""
+    if EVALS is not None and str(root) in EVALS:
+        return dict(EVALS[str(root)])
     idx = {}
     d = Path(root) / "evaluations"
-    for p in sorted(d.glob("*.json")) if d.is_dir() else []:
-        r = read_json(p)
+    paths = sorted(d.glob("*.json")) if d.is_dir() else []
+    with ThreadPoolExecutor(16) as pool:
+        records = list(pool.map(read_json, paths))
+    for p, r in zip(paths, records):
         key = (r["run_id"], r["completed_update"], r["split"])
         if key not in idx or r["evaluated_at"] < idx[key][0]["evaluated_at"]:
             idx[key] = (r, p)
+    if EVALS is not None:
+        EVALS[str(root)] = idx
+        return dict(idx)
     return idx
 
 

@@ -1231,7 +1231,8 @@ def run_code_rescore():
 
 
 def run_collect():
-    from . import collect
+    from . import collect, common
+    common.EVALS = {}
     try:
         res = collect.collect()
         say(f"collect: wrote {res['written']} (measured cells {res['measured']}, pending cells {res['pending']})")
@@ -1240,6 +1241,7 @@ def run_collect():
         say(f"collect: not ready: {exc}")
         return False
     finally:
+        common.EVALS = None
         run_v10_report()
         run_v11_report()
         run_code_rescore()

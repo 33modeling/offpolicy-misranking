@@ -30,6 +30,7 @@ fi
 if [ "${1:-}" = report ]; then exec sh "$HERE/export_text.sh"; fi
 cd "$HERE"
 case "${1:-all}" in
+  rescore-code) exec "$PY" -c "from v9lib import rescore_code; print(rescore_code.run())" ;;   # started by report
   status|collect|freeze-tau|retry-failed|help|-h|--help) exec "$PY" -m v9lib.orchestrate "$@" ;;
 esac
 export V9_PYTHON="$PY"
