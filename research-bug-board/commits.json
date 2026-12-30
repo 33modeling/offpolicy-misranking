@@ -16712,6 +16712,16 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "72b1822790782e0ddf7a83e9323755d7feefe1cb",
+      "at": "2026-12-30T20:24:45+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] OPD 학습 재개 버그를 현황판에 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/72b1822790782e0ddf7a83e9323755d7feefe1cb",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
     }
   ]
 }

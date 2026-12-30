@@ -14150,5 +14150,43 @@
         "url": "https://github.com/33modeling/opd-multilingual/commit/d25f573e63047cfffaabf5fab9bb10d6c6e62c6e"
       }
     ]
+  },
+  {
+    "id": "OPD-GPU-IDLE-011",
+    "title": "GPU 2장짜리 작업자가 1장짜리 작업을 할 때 나머지 GPU가 놀았음",
+    "area": "OPD 작업 배분",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": "fbc3eb3",
+    "cause": "노드마다 작업자 하나에 GPU 두 장을 준다. 이 작업자는 GPU 두 장이 필요한 작업이 없으면 한 장짜리 작업을 했고, 그동안 다른 한 장에는 작업을 주지 않았다. 두 장짜리 작업이 있으면 실험 순서와 관계없이 먼저 잡았다.",
+    "impact": "4장짜리 노드마다 작업이 3개만 돌았다. 2026-12-30 10:35 KST 보고서에서 28장에 21개, 19:42 KST 보고서에서 8장에 6개였다. 측정값에는 영향이 없다.",
+    "attribution": "두 보고서의 실행 중 작업 수와 GPU 수를 작업자 배정 코드와 대조해 확인했다. 배정 방식은 처음 실행 코드(fbc3eb3)부터 있었다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/opd-multilingual/commit/7a3df1f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "사용자",
+        "type": "reported",
+        "status": "open",
+        "text": "지금 너무 오래 걸리는 거 같아",
+        "evidence_kind": "user_report",
+        "url": "https://github.com/33modeling/opd-multilingual/commit/7a3df1f"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "한 장짜리 작업을 하는 동안 다른 GPU에서 두 번째 작업자를 돌리고, 두 장짜리 작업 앞에서는 그 작업이 끝나기를 기다린다. 앞 순서 실험을 먼저 잡는다. 가짜 GPU로 CPU 시험만 했다. 실제 H100에서 작업이 노드마다 4개 도는지는 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/opd-multilingual/commit/7a3df1f"
+      }
+    ]
   }
 ]
