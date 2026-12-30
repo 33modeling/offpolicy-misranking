@@ -16662,6 +16662,16 @@
       "attribution": [],
       "is_fix": true,
       "gemma": false
+    },
+    {
+      "hash": "83f0d35c504ab1565ec432e91a5f4d88cc51d466",
+      "at": "2026-12-30T16:03:24+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] V11-004에 측정 재개 검증 결과 추가",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/83f0d35c504ab1565ec432e91a5f4d88cc51d466",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }

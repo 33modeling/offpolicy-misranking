@@ -13591,5 +13591,521 @@
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/e623a12fed0ae97ff95d63cf8479f8c932f04da9"
       }
     ]
+  },
+  {
+    "id": "V9-021",
+    "title": "작업이 결과 없이 정상 종료하면 끝없이 다시 시작함",
+    "area": "switch-v9 작업 배정",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "종료 코드 0이면 완료 시각을 적고 끝냈지만, 결과 파일이 있는지 다시 묻지 않았다. 계획은 결과가 없으니 같은 작업을 또 내놓았다.",
+    "impact": "같은 작업이 실패로 세어지지 않은 채 GPU를 계속 쓸 수 있다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L24"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 종료 코드 0이면 완료 시각을 적고 끝냈지만, 결과 파일이 있는지 다시 묻지 않았다. 계획은 결과가 없으니 같은 작업을 또 내놓았다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L24"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "종료 코드 0 뒤에도 결과가 받아들여지는지 확인한다. 없으면 실패(70)로 세어 첫 시도와 자동 재시작 3회로 끝난다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-022",
+    "title": "터미널을 닫으면 노드 작업자가 함께 종료됨",
+    "area": "switch-v9 노드 실행",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "작업자가 run.sh의 터미널 세션에 붙어 있고 화면에도 직접 출력했다.",
+    "impact": "SSH가 끊기거나 화면을 읽지 않으면 작업이 멈출 수 있다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L49"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 작업자가 run.sh의 터미널 세션에 붙어 있고 화면에도 직접 출력했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L49"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "작업자를 별도 세션으로 띄우고 로그 파일에만 쓴다. run.sh는 그 로그를 보여 준다. Ctrl-C와 SIGTERM은 전처럼 노드를 멈춘다. 신호로 죽은 작업자를 run.sh가 다시 띄우지는 않는다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-023",
+    "title": "일부 비교만 끝난 보고서에서 Holm 보정 p값이 작게 나옴",
+    "area": "switch-v9·v11 보고서",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "측정이 끝난 비교의 개수로만 보정했다. 아직 측정하지 않은 비교는 가족 크기에서 빠졌다.",
+    "impact": "중간 보고서의 보정값이 실제보다 작았다. 모든 비교가 끝난 표의 값은 같다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_holm_family.py#L16"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 측정이 끝난 비교의 개수로만 보정했다. 아직 측정하지 않은 비교는 가족 크기에서 빠졌다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_holm_family.py#L16"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "측정하지 않은 비교를 p=1로 세어 계획한 전체 개수로 보정한다. v9 revision, tau grid, v11 E10에 적용했다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-024",
+    "title": "공유 볼륨 오류를 작업 실패로 세거나 끝없이 다시 시작함",
+    "area": "switch-v9 저장소 오류",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "ENOSPC, EDQUOT, EIO, ESTALE을 코드 오류와 구분하지 않았다. 구분하는 첫 수정에서는 오류 문구가 늘 저장소를 가리키는 작업이 한도 없이 반복됐고, 확인용 쓰기가 1MB라 거의 찬 볼륨을 정상으로 보았다.",
+    "impact": "볼륨 장애 중 정상 작업이 정지되거나, 한 작업이 GPU를 계속 쓸 수 있다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L109"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. ENOSPC, EDQUOT, EIO, ESTALE을 코드 오류와 구분하지 않았다. 구분하는 첫 수정에서는 오류 문구가 늘 저장소를 가리키는 작업이 한도 없이 반복됐고, 확인용 쓰기가 1MB라 거의 찬 볼륨을 정상으로 보았다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L109"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "볼륨이 돌아올 때까지 기다리고 세지 않는다. 같은 작업에서 네 번째부터는 볼륨에 쓸 수 있으면 보통 실패로 센다. 확인용 쓰기는 256MB다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-025",
+    "title": "run.sh를 동시에 두 번 시작하면 GPU 하나에 작업자가 둘 생김",
+    "area": "switch-v9 노드 실행",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "GPU를 잡았다는 표시가 노드 안에 없었다.",
+    "impact": "두 작업자가 한 GPU의 메모리를 나눠 쓰다 실패할 수 있다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L122"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. GPU를 잡았다는 표시가 노드 안에 없었다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L122"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "GPU마다 노드 로컬 잠금을 GPU 시험 전에 잡고 작업자가 끝날 때까지 유지한다. 옛 코드의 작업자는 잠금이 없어 메모리 검사로만 알아본다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-026",
+    "title": "다른 노드가 놓은 작업을 같은 작업자가 다시 잡지 않음",
+    "area": "switch-v9 작업 배정",
+    "severity": "medium",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "다른 노드가 잡고 있던 작업도 이미 시도한 작업으로 기억했다.",
+    "impact": "먼저 할 작업이 비었는데 뒤 단계부터 진행한다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L46"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 다른 노드가 잡고 있던 작업도 이미 시도한 작업으로 기억했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L46"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "작업 하나를 끝낼 때마다 다시 확인하고 단계 순서대로 잡는다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-027",
+    "title": "학습 환경이 깨진 노드가 작업을 잡아 실패로 셈",
+    "area": "switch-v9 노드 실행",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "노드의 파이썬에 torch와 CUDA가 있는지 작업을 잡은 뒤에야 드러났다.",
+    "impact": "환경 문제로 여러 작업의 실패 횟수가 찬다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L131"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 노드의 파이썬에 torch와 CUDA가 있는지 작업을 잡은 뒤에야 드러났다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_queue_gaps.py#L131"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "쓸 수 있는 파이썬이 없으면 작업을 잡지 않고 종료 코드 2로 끝난다. 일부 모델의 환경만 깨졌으면 그 모델의 작업만 뺀다. 저장소 오류로 import가 실패한 경우는 환경 문제로 보지 않는다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-028",
+    "title": "실행 중 git pull을 하면 옛 작업자와 새 코드가 섞임",
+    "area": "switch-v9 코드 버전",
+    "severity": "medium",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "작업자는 시작할 때 읽은 코드로 돌고, 새로 띄우는 작업은 바뀐 파일을 읽었다.",
+    "impact": "한 노드 안에서 서로 다른 버전이 섞여 실패할 수 있다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L236"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 작업자는 시작할 때 읽은 코드로 돌고, 새로 띄우는 작업은 바뀐 파일을 읽었다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L236"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "코드가 바뀌면 다음 작업 전에 작업자가 새 코드로 다시 시작한다. 그 사이 실패는 세지 않는다. 이미 실행 중인 작업이 늦게 불러오는 모듈은 아직 새 파일을 읽을 수 있다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-029",
+    "title": "잘못 적은 결과 폴더를 새로 만들어 처음부터 실행함",
+    "area": "switch-v9 노드 실행",
+    "severity": "medium",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "V8_ROOT나 V9_ROOT가 없는 폴더여도 그대로 만들었다.",
+    "impact": "기존 결과를 찾지 못해 끝난 실험을 다시 돌릴 수 있다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L204"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. V8_ROOT나 V9_ROOT가 없는 폴더여도 그대로 만들었다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_node_display.py#L204"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "없는 폴더나 v8·v9 결과가 없는 작업 폴더는 만들기 전에 거절하고 찾은 폴더를 보여 준다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-030",
+    "title": "다른 상태에서 잰 결과를 완료로 셈",
+    "area": "switch-v10·v11 측정",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "요약 파일이 있으면 어느 작업과 스냅숏의 것인지 보지 않고 완료로 세었다.",
+    "impact": "다른 학습 상태의 측정이 표에 들어갈 수 있다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v11/tests/test_v11_folders.py#L31"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 요약 파일이 있으면 어느 작업과 스냅숏의 것인지 보지 않고 완료로 세었다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v11/tests/test_v11_folders.py#L31"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "작업 이름과 스냅숏 해시가 맞을 때만 완료로 센다. 다른 결과는 남기고 이름을 보여 준다. 이 값이 없는 옛 기록은 그대로 인정한다. f4 probe와 rates는 다시 재지 않고 멈춰 이름만 알린다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-031",
+    "title": "기록 파일 하나가 깨지면 상태 화면이나 작업자가 끝남",
+    "area": "switch-v9 상태 화면",
+    "severity": "medium",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "빈 값, 잘린 JSON, 읽을 수 없는 기록을 처리하지 않았다.",
+    "impact": "한 파일 때문에 모든 노드의 상황을 볼 수 없다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_status_records.py#L43"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 빈 값, 잘린 JSON, 읽을 수 없는 기록을 처리하지 않았다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_status_records.py#L43"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "화면은 끝까지 그리고 깨진 파일의 이름을 보여 준다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
+  },
+  {
+    "id": "V9-032",
+    "title": "이어서 시작한 작업의 남은 시간이 짧게 나옴",
+    "area": "switch-v9 상태 화면",
+    "severity": "low",
+    "first_reported": "2026-12-30",
+    "introduction_commit": null,
+    "cause": "이전 실행이 끝낸 양까지 이번 실행의 속도로 계산했다.",
+    "impact": "남은 시간을 실제보다 짧게 보여 준다.",
+    "attribution": "지난 H100 사고 기록과 코드를 대조해 찾았다. 이 문제로 실제 실행이 손실을 봤는지는 확인하지 못했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_status_records.py#L19"
+      },
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "reported",
+        "status": "open",
+        "text": "지난 사고와 코드를 대조한 점검에서 확인했다. 이전 실행이 끝낸 양까지 이번 실행의 속도로 계산했다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/blob/baa6d06d7e47b63502aab0f507b62c4bf482136f/v9/tests/test_status_records.py#L19"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "이번 실행이 시작한 지점부터 속도를 잰다. 진행이 없으면 남은 시간을 적지 않는다. CPU 시험만 했다. 실제 H100 노드와 공유 볼륨에서의 동작은 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
+      }
+    ]
   }
 ]
