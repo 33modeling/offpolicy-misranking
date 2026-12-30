@@ -182,3 +182,34 @@ def test_gather_saves_once_per_block_even_before_an_hour_has_passed(tmp_path, mo
     backend._v9_last -= 3601
     score(backend, ids, seed=12)
     assert len(path.read_text().splitlines()) == 28 and not backend._v9_waiting
+
+
+def test_bounded_host_copy_preserves_frozen_projection(tmp_path):
+    """Simulate the transfer boundary without needing CUDA."""
+    torch = pytest.importorskip("torch")
+    from srgc_rebuttal.torch_backend import TorchBackend
+
+    class FakeDevice:
+        is_cuda = True
+        copies = 0
+
+        def __init__(self, values):
+            self.values = values
+
+        def numel(self):
+            return self.values.numel()
+
+        def detach(self):
+            return self
+
+        def cpu(self):
+            self.copies += 1
+            return self.values
+
+    backend, _ = tiny()
+    values = torch.arange(262144 * 3 + 7, dtype=torch.float32)
+    expected = TorchBackend._project(backend, "probe", values)
+    backend.__class__ = step_resume.resumable_class(type(backend), tmp_path)
+    staged = FakeDevice(values)
+    assert np.array_equal(backend._project("probe", staged), expected)
+    assert staged.copies == 1

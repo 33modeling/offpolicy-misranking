@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 import math
+import zipfile
 from pathlib import Path
 
 from switching.common import atomic_write_json, read_json, read_jsonl, sha256_file, sha256_json
@@ -74,6 +75,39 @@ def check_train(folder, task, *, verify_bytes=False):
     return start, step
 
 
+def _check_v11(out, task, doc):
+    for field in ("task_id", "snapshot_sha256", "completed_update", "training_seed", "cohort_id"):
+        if doc[field] != task.get(field):
+            raise ValueError("V11 measurement identity changed: " + field)
+    if task["kind"] == "v11_rates":
+        rows = read_jsonl(out / "rows.jsonl")
+        rates = {row["prompt_id"]: row["rate"] for row in rows}
+        if (not rows or len(rows) != len(rates) or set(rates) != set(task["prompt_ids"])
+                or rates != doc["rate"] or doc["responses"] != task["responses"]
+                or any(row["responses"] != task["responses"] or not 0 <= row["rate"] <= 1 for row in rows)):
+            raise ValueError("V11 rate rows missing, duplicated or inconsistent")
+        return
+    candidates, vals = doc["candidate_ids"], doc["validation_ids"]
+    m = task.get("exact_prompts", 0)
+    if (len(set(candidates)) != len(candidates) or len(candidates) != task["candidates"]
+            or not vals or len(set(vals)) != len(vals) or not doc["statistics"]
+            or not set(task["dims"]).issubset(doc["dims"])
+            or set(doc["exact"] or {}) != set(candidates[:m])):
+        raise ValueError("incomplete V11 gradient summary")
+    for row in (doc["exact"] or {}).values():
+        if (not math.isfinite(row["exact"]) or set(row["sketched"]) != set(map(str, doc["dims"]))
+                or not all(map(math.isfinite, row["sketched"].values()))):
+            raise ValueError("invalid V11 exact check")
+    expected = {"cand_rewards", "val_rewards", "cand_lengths", "val_lengths"}
+    expected.update(f"{prefix}{d}" for prefix in ("cc", "cv", "vv") for d in doc["dims"])
+    try:
+        with zipfile.ZipFile(out / "grams.npz") as archive:
+            if any(archive.getinfo(k + ".npy").file_size == 0 for k in expected) or archive.testzip():
+                raise ValueError("damaged V11 matrices")
+    except (zipfile.BadZipFile, KeyError) as exc:
+        raise ValueError("incomplete V11 matrices") from exc
+
+
 def verify_child(cohort, task):
     root = v9c(cohort)
     kind = task["kind"]
@@ -95,6 +129,8 @@ def verify_child(cohort, task):
     else:
         out = root / task["out_dir"]
         doc = read_json(out / "summary.json")
+        if kind in ("v11_rates", "v11_grams"):
+            return _check_v11(out, task, doc)
         if any(doc[k] != task[k] for k in ("task_id", "snapshot_sha256")):
             raise ValueError("measurement identity changed")
         if kind == "measure":

@@ -16,7 +16,8 @@ from . import h100_recovery as rec
 NAME = "offpolicy-misranking"
 _PREFIX = "V9_PROGRESS "
 _ACTIVE = ContextVar("switch_worker_run", default=None)
-_KINDS = {"train", "evaluate", "bench", "measure", "v10_score"}
+_MEASUREMENTS = {"measure", "v11_rates", "v11_grams"}
+_KINDS = {"train", "evaluate", "bench", "v10_score"} | _MEASUREMENTS
 
 
 def workspace():
@@ -98,8 +99,8 @@ class Schedule:
                 # A 15 h evaluation on recurring 3 h allocations must still
                 # make partial progress. Defer it behind jobs that can finish.
                 if (left > 120 and sec and self.allocation and sec > self.allocation
-                        and task.get("kind") in ("train", "evaluate", "bench", "measure")
-                        and (task["kind"] == "measure" or os.getenv("V9_EVAL_RESUME", "1") != "0")):
+                        and task.get("kind") in ({"train", "evaluate", "bench"} | _MEASUREMENTS)
+                        and (task["kind"] in _MEASUREMENTS or os.getenv("V9_EVAL_RESUME", "1") != "0")):
                     candidates.append(((fit, cold, sec), it))
                 else:
                     self.deferred.add(tid)

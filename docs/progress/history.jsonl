@@ -24,3 +24,4 @@
 {"at": "2026-12-30 12:42 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "short report: 결과 표를 먼저 담고 현황·실패 줄은 10%로 제한"}
 {"at": "2026-12-30 13:12 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "report: 수집과 현황을 동시에 처리하고 재채점은 보고 뒤로 이동"}
 {"at": "2026-12-30 13:40 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "report 뒤 재채점의 종료 코드를 기록에 남김"}
+{"at": "2026-12-30 15:43 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v11 F2 첫 응답 재사용과 검산 재개, 묶음 미분, 측정 감시와 저장 검사, switch-v9 투영 전송 개선. CPU 모의시험에서 같은 통계와 행렬로 생성 호출 536→520회. 실제 H100 시간은 미측정."}

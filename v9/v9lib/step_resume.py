@@ -183,6 +183,11 @@ def resumable_class(base_class, directory, experiment=None):
             return sequences, rewards, start
 
         def _project(self, name, gradient):
+            # The frozen scorer reads 256K floats per iteration. Stage one bounded
+            # tensor per copy, preserving its NumPy RNG draws and reduction order.
+            if (getattr(gradient, "is_cuda", False)
+                    and 262144 < gradient.numel() <= 64 * 1024 * 1024):
+                gradient = gradient.detach().cpu()
             out = super()._project(name, gradient)
             s = self._v9_step
             if s is not None and s["open"] is not None:

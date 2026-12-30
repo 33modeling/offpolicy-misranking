@@ -122,3 +122,83 @@ def test_torch_sketch_and_gradients_equal_the_scorer():
             assert np.allclose(got, want[i], atol=1e-5 + 1e-4 * np.abs(want[i]).max())
     assert used and torch.is_grad_enabled()
     assert hooks.wanted({"kind": "v10_score"})
+
+
+def test_wide_exact_check_reuses_first_draw_and_survives_restarts(env, monkeypatch):
+    from pathlib import Path
+    from v9lib.completion import _check_v11
+    task = gram_task(env, env["prefix"], wide=WIDE, out_dir="wide_reuse")
+    task["exact_prompts"] = 8
+    original = measure.ToyGradients.responses
+    log = []
+    def observe(self, *args):
+        log.append(args)
+        return original(self, *args)
+    monkeypatch.setattr(measure.ToyGradients, "responses", observe)
+    ref = measure.execute(task, env["ctx"])
+    expected = json.loads(Path(ref["path"]).read_text())
+    assert len(log) == len(set(log)) == 520
+    assert len(expected["exact"]) == 8
+    _check_v11(Path(ref["path"]).parent, task, expected)
+    # Drop all process state during validation accumulation, candidate checking,
+    # and after the last prompt but before matrix assembly.
+    replay = dict(task, out_dir="wide_replay")
+    log.clear()
+    publish = measure._publish
+    targets = iter(["val-003.npz", "cand-005.npz", "cand-079.npz"])
+    stop = next(targets)
+    def interrupt(path, arrays):
+        publish(path, arrays)
+        if path.name == stop:
+            raise KeyboardInterrupt
+    monkeypatch.setattr(measure, "_publish", interrupt)
+    for _ in range(3):
+        with pytest.raises(KeyboardInterrupt):
+            measure.execute(replay, env["ctx"])
+        stop = next(targets, None)
+    assert measure.saved(env["root"], replay) == (180, 181)
+    result = measure.execute(replay, env["ctx"])
+    assert len(log) == len(set(log)) == 520
+    actual = json.loads(Path(result["path"]).read_text())
+    assert actual["exact"] == expected["exact"]
+    assert actual["statistics"] == expected["statistics"]
+    assert measure.saved(env["root"], replay) == (181, 181)
+    out = Path(result["path"]).parent
+    with np.load(Path(ref["path"]).parent/"grams.npz") as a, np.load(out/"grams.npz") as b:
+        for key in a.files:
+            assert np.array_equal(a[key], b[key])
+    (out/"grams.npz").write_bytes(b"torn")
+    with pytest.raises(ValueError, match="incomplete V11 matrices"):
+        _check_v11(out, replay, actual)
+
+
+def test_batched_derivatives_match_individual_ones_and_fall_back(monkeypatch):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("peft")
+    from switching import backends
+    records, data = backends.tiny_problem()
+    backend = backends.tiny_backend(records, projection_dim=16)
+    grad = measure.TorchGradients(backend, [16])
+    original = backend._logps_batch
+    sizes = []
+    def count(group, start):
+        sizes.append(len(group))
+        return original(group, start)
+    monkeypatch.setattr(backend, "_logps_batch", count)
+    with grad.scoring():
+        _, _, dense = grad.responses(data["candidate_ids"][0], 8, 19)
+        grad.batch = 1
+        ref = [grad.sketch(x)[16] for x in dense()]
+        assert sizes == [1] * 8
+        sizes.clear()
+        grad.batch = 2
+        current = [grad.sketch(x)[16] for x in dense()]
+        assert sizes == [2] * 4
+        np.testing.assert_allclose(current, ref, atol=1e-5, rtol=1e-4)
+        def unsupported(group, start):
+            if len(group) > 1:
+                raise RuntimeError("vmap unsupported")
+            return original(group, start)
+        monkeypatch.setattr(backend, "_logps_batch", unsupported)
+        np.testing.assert_array_equal([grad.sketch(x)[16] for x in dense()], ref)
+        assert grad.batch == 1

@@ -228,3 +228,35 @@ def test_restarted_worker_yields_to_another_host(monkeypatch):
     assert orchestrate.NodeHealth().left_to_others("x1", "r")
     monkeypatch.setattr(orchestrate, "other_nodes", lambda _: [])
     assert not orchestrate.NodeHealth().left_to_others("x1", "r")
+
+
+@pytest.mark.parametrize("kind", ["v11_rates", "v11_grams"])
+def test_v11_worker_records_progress_and_checks_output(tmp_path, monkeypatch, kind):
+    import numpy as np
+    task = dict(kind=kind, task_id="v11-m", cohort_id="olmo_math", out_dir="v11/m",
+                training_seed=5, completed_update=0, snapshot_sha256=None)
+    out = common.v9c("olmo_math") / task["out_dir"]
+    out.mkdir(parents=True)
+    if kind == "v11_rates":
+        task.update(prompt_ids=["p"], responses=8)
+        summary = dict(task, rate={"p": 0.5})
+    else:
+        task.update(candidates=1, dims=[2], exact_prompts=0)
+        summary = dict(task, candidate_ids=["a"], validation_ids=["b"], statistics={"D": 0.3}, exact=None)
+    atomic_write_json(out / "summary.json", summary)
+    it = common.item("f2", "olmo_math", kind, "ready", task=task)
+    def mock(*_):
+        operations.observe(f'V9_PROGRESS ["{kind}",1,2,true]')
+        return 0
+    def run():
+        return operations.monitored(mock, "f2", it, task["task_id"], None, "v11", {})
+    assert run() == 3
+    if kind == "v11_rates":
+        (out / "rows.jsonl").write_text('{"prompt_id":"p","responses":8,"rate":0.5}\n')
+    else:
+        np.savez(out/"grams.npz", **{k: np.ones(1) for k in
+                 ("cand_rewards", "val_rewards", "cand_lengths", "val_lengths", "cc2", "cv2", "vv2")})
+    assert run() == 0
+    rows = [read_json(p) for p in (tmp_path / ".h100-ops/attempts").rglob("*.json")]
+    assert sorted(r["state"] for r in rows) == ["done", "failed"]
+    assert all(r["saved_step"] == 1 and r["saved_stage"] == kind for r in rows)

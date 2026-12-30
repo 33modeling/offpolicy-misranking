@@ -10,12 +10,15 @@ v11_grams   per-response projected gradients of candidate and validation prompts
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
+
+from v9lib.operations import progress
 
 KINDS = ("v11_rates", "v11_grams")
 CHUNK = 20
@@ -61,12 +64,16 @@ def execute(task, ctx):
 
 # ---------------------------------------------------------------- success rates
 def saved(root, task):
-    """(finished prompts, all prompts) of a measurement that has not ended, for the status screen."""
+    """Saved work for status. F2 counts the final matrix publication separately."""
     out = Path(root) / task["out_dir"]
     if task["kind"] == "v11_rates":
         f = out / "rows.jsonl"
         return (sum(1 for _ in open(f, "rb")) if f.is_file() else 0), len(task["prompt_ids"])
-    return len(list((out / "parts").glob("[!.]*.npz"))), int(task["candidates"]) + 100
+    # The final matrix products and summary publication are a distinct safe point.
+    count = len(list((out / "parts").glob("[!.]*.npz")))
+    complete = int((out / "summary.json").is_file())
+    total = int(task["candidates"]) + 101
+    return (total if complete else count), total
 
 
 def execute_rates(task, ctx, summary):
@@ -91,6 +98,7 @@ def execute_rates(task, ctx, summary):
                 for i in chunk:
                     if i not in have:
                         log.append({"prompt_id": i, "rate": float(means[i]), "responses": n})
+                progress(min(k + CHUNK, len(ids)), len(ids), stage="v11_rates", saved=True)
                 print(f"rates: prompt {min(k + CHUNK, len(ids))} of {len(ids)}", flush=True)
             ctx.primary(write)
 
@@ -120,6 +128,7 @@ class TorchGradients:
         from srgc_rebuttal.srgc import stream_seed
         self.b, self.torch, self.dims = backend, torch, list(dims)
         self.params = [p for _, p in backend.score_parameters]
+        self.batch = min(2, max(1, int(getattr(backend, "logprob_micro_batch", 1))))
         self.maps = {}
         for d in self.dims:
             for name, p in backend.score_parameters:
@@ -146,17 +155,41 @@ class TorchGradients:
                 p.requires_grad_(r)
 
     def responses(self, prompt, n, seed):
-        """(rewards, lengths, iterator of dense gradients). A prompt whose rewards are all equal has no advantage under
-        any grouping, so its gradients are never used: the iterator is then None."""
+        """Keep the seed and rollout intact. Only batch the independent log-probability derivatives."""
         sequences, rewards, start = self.b._rollout(prompt, n, seed)
         lengths = [len(s) - start for s in sequences]
-        rewards = [float(r) for r in rewards]
 
         def dense():
-            for s in sequences:
-                lp = self.b._logps_batch([s], start)[0].sum()
-                yield self.torch.autograd.grad(lp, self.params, allow_unused=True)
-        return rewards, lengths, dense
+            offset = 0
+            while offset < len(sequences):
+                group = sequences[offset:offset + self.batch]
+                try:
+                    rows = self._derivatives(group, start)
+                except (RuntimeError, NotImplementedError) as exc:
+                    # Some model kernels do not implement batched vector-Jacobian products.
+                    msg = str(exc).lower()
+                    if len(group) == 1 or not any(t in msg for t in (
+                            "vmap", "batching rule", "batchedtensor", "out of memory")):
+                        raise
+                    self.batch = 1
+                    print("F2: using single-response derivatives for this backend", flush=True)
+                    continue
+                yield from rows
+                del rows
+                offset += len(group)
+        return [float(r) for r in rewards], lengths, dense
+
+    def _derivatives(self, group, start):
+        torch = self.torch
+        values = self.b._logps_batch(group, start)
+        if len(group) == 1:
+            return [torch.autograd.grad(values[0].sum(), self.params, allow_unused=True)]
+        # A sum over answers would destroy the individual gradients needed by split.analyse.
+        scores = torch.stack([value.sum() for value in values])
+        basis = torch.eye(len(group), device=scores.device, dtype=scores.dtype)
+        grads = torch.autograd.grad(scores, self.params, grad_outputs=basis,
+                                    is_grads_batched=True, allow_unused=True)
+        return [tuple(g[j] if g is not None else None for g in grads) for j in range(len(group))]
 
     def sketch(self, gradient):
         out = {}
@@ -166,8 +199,12 @@ class TorchGradients:
                 if g is not None:
                     index, sign = self.maps[d, name]
                     v.index_add_(0, index, (g.detach().reshape(-1).float() * sign).double())
-            out[d] = v.cpu().numpy()
-        return out
+            out[d] = v
+        # One transfer of the small sketches, irrespective of the number of projections.
+        if len(out) == 1:
+            return {d: v.cpu().numpy()}
+        packed = self.torch.cat(list(out.values())).cpu()
+        return {k: t.numpy() for k, t in zip(out, packed.split(list(out)))}
 
     def combine(self, acc, gradient, weight):
         if acc is None:
@@ -265,37 +302,8 @@ def execute_grams(task, ctx, summary):
     began = time.time()
     try:
         grads = cls(backend, dims)
-        # index order fixes the rank of a prompt and hence its draw seed, as in score_gradients(ids[rank::world])
-        work = [("val", j, i) for j, i in enumerate(vals)] + [("cand", j, i) for j, i in enumerate(cands)]
-        mine = [w for w in work if w[1] % world == rank]
         with _phase(backend, "evaluation", u), grads.scoring():
-            for done, (role, j, prompt) in enumerate(mine, 1):
-                path = parts / f"{role}-{j:03d}.npz"
-                if path.exists():
-                    continue
-                purpose = "selection" if role == "cand" else "validation"
-                rewards, lengths, blocks = [], [], []
-                count = int(task["candidate_responses" if role == "cand" else "validation_responses"])
-                for name, n in draws(count):
-                    blocks.append(grads.responses(prompt, n, srgc.stream_seed(seed, u, name or purpose)))
-                    rewards += blocks[-1][0]
-                    lengths += blocks[-1][1]
-                vectors = {d: np.zeros((count, d), dtype=np.float32) for d in dims}
-                if len(set(rewards)) > 1:
-                    row = 0
-                    for _, _, dense in blocks:
-                        for g in dense():
-                            for d, v in grads.sketch(g).items():
-                                vectors[d][row] = v
-                            row += 1
-                tmp = path.with_name(f".{path.stem}.{os.getpid()}.npz")
-                np.savez(tmp, rewards=np.asarray(rewards), lengths=np.asarray(lengths),
-                         **{f"d{d}": vectors[d] for d in dims})
-                os.replace(tmp, path)
-                if rank == 0:
-                    print(f"gradients: prompt {done} of {len(mine)} (rank 0; every finished prompt is saved)", flush=True)
-            exact = _exact(task, backend, grads, srgc, seed, u, vals, cands, dims, rank, world) \
-                if task.get("exact_prompts") else None
+            exact = _parts(task, ctx, grads, parts, vals, cands, dims, rank, world)
         backend.synchronize()
         peak = _peak_memory(backend)
 
@@ -327,6 +335,9 @@ def execute_grams(task, ctx, summary):
                 "mean_response_tokens": float(grams["cand_lengths"].mean()),
                 "wall_seconds_last_attempt": time.time() - began, "measurement_status": ctx.measurement_status,
                 "finished_at": utc_now()})
+            rank_steps = len(vals[::world]) + len(cands[::world]) + 1
+            progress(rank_steps, rank_steps, stage="v11_grams", saved=True)
+            print(f"gradients: step {rank_steps} of {rank_steps} (matrices published)", flush=True)
             for path in parts.glob("*.npz"):
                 path.unlink()
             for path in parts.glob(".*.npz"):
@@ -348,32 +359,129 @@ def _peak_memory(backend):
     return int(torch.cuda.max_memory_allocated(device))
 
 
-def _exact(task, backend, grads, srgc, seed, u, vals, cands, dims, rank, world):
-    """Exact inner products of a few dense gradients next to their sketched ones (minutes; not saved in parts)."""
-    from srgc_rebuttal.objectives import loo_advantages
-    m = int(task["exact_prompts"])
-    gather = getattr(backend, "_gather", lambda x: x)
+def _publish(path, arrays):
+    tmp = path.with_name(f".{path.stem}.{os.getpid()}.npz")
+    np.savez(tmp, **arrays)
+    os.replace(tmp, path)
 
-    def vector(prompt, purpose):
-        rewards, _, dense = grads.responses(prompt, PASS_RESPONSES, srgc.stream_seed(seed, u, purpose))
-        adv, acc = loo_advantages(np.asarray(rewards), PASS_RESPONSES), None
-        if any(adv):
-            for a, g in zip(adv, dense()):
-                acc = grads.combine(acc, g, a / PASS_RESPONSES)
-        return acc
-    total = None
-    for j in range(rank, min(m, len(vals)), world):
-        acc = vector(vals[j], "validation")
-        if acc is not None:
-            total = grads.combine(total, acc, 1.0 / m)
-    total = grads.reduce(total)
-    v = grads.sketch(total)
-    local = {}
-    for j in range(rank, min(m, len(cands)), world):
-        acc = vector(cands[j], "selection")
-        if acc is None:
-            local[cands[j]] = {"exact": 0.0, "sketched": {str(d): 0.0 for d in dims}}
+
+def _compute(grads, prompt, purpose, count, dims, draw, exact, legacy):
+    """The exact check uses precisely the first eight responses and their original order."""
+    from srgc_rebuttal.objectives import loo_advantages
+    blocks = [grads.responses(prompt, n, draw(name or purpose))
+              for name, n in draws(PASS_RESPONSES if legacy else count)]
+    rewards = np.asarray([r for block in blocks for r in block[0]])
+    lengths = np.asarray([n for block in blocks for n in block[1]])
+    if legacy:
+        if not (np.array_equal(legacy["rewards"][:PASS_RESPONSES], rewards)
+                and np.array_equal(legacy["lengths"][:PASS_RESPONSES], lengths)):
+            raise ValueError("first draw differs from the saved measurement")
+        arrays = legacy
+    else:
+        arrays = {"rewards": rewards, "lengths": lengths,
+                  **{f"d{d}": np.zeros((count, d), dtype=np.float32) for d in dims}}
+    acc = None
+    adv = loo_advantages(rewards[:PASS_RESPONSES], PASS_RESPONSES) if exact else None
+    mixed = exact and bool(np.any(adv))
+    if np.any(rewards != rewards[0]):
+        for b, (_, _, dense) in enumerate(blocks):
+            for k, g in enumerate(dense()):
+                if not legacy:
+                    for d, v in grads.sketch(g).items():
+                        arrays[f"d{d}"][b * PASS_RESPONSES + k] = v
+                if mixed and b == 0:
+                    acc = grads.combine(acc, g, adv[k] / PASS_RESPONSES)
+                del g
+    return arrays, acc
+
+
+def _save_sum(path, key, index, total, grads):
+    # A single rolling validation sum per rank, never a dense gradient per answer.
+    state = {"key": key, "index": index}
+    if total is not None:
+        if isinstance(grads, TorchGradients):
+            state.update({f"p{i}": x.detach().cpu().numpy() for i, x in enumerate(total)})
         else:
-            s = grads.sketch(acc)
-            local[cands[j]] = {"exact": grads.inner(acc, total), "sketched": {str(d): float(s[d] @ v[d]) for d in dims}}
-    return gather(local)
+            state["toy"] = total
+    _publish(path, state)
+
+
+def _load_sum(path, key, grads):
+    if not path.exists():
+        return -1, None
+    with np.load(path, allow_pickle=False) as state:
+        if str(state["key"]) != key:
+            raise ValueError("incompatible F2 validation checkpoint")
+        total = None
+        if "p0" in state:
+            total = [grads.torch.from_numpy(state[f"p{i}"]).to(p.device)
+                     for i, p in enumerate(grads.params)]
+        elif "toy" in state:
+            total = state["toy"]
+        return int(state["index"]), total
+
+
+def _parts(task, ctx, grads, parts, vals, cands, dims, rank, world):
+    backend = ctx.backend
+    seed, u = task["training_seed"], task["completed_update"]
+    def draw(purpose):
+        return ctx.srgc.stream_seed(seed, u, purpose)
+
+    m = int(task.get("exact_prompts", 0))
+    key = json.dumps([task["task_id"], task["snapshot_sha256"], seed, u, world, m, dims, vals[:m], cands[:m]])
+    state = parts / f".exact-{rank}of{world}.npz"
+    last, total = _load_sum(state, key, grads) if m else (-1, None)
+    local = {}
+    done = 0
+    steps = len(range(rank, len(vals), world)) + len(range(rank, len(cands), world))
+    # Preserve global rank assignment. Finish the exact subset early so the dense sum can be released.
+    for role, ids, lo, hi in (("val", vals, 0, m), ("cand", cands, 0, m),
+                              ("val", vals, m, len(vals)), ("cand", cands, m, len(cands))):
+        if m and role == "cand" and lo == 0:
+            total = grads.reduce(total)
+            projected = grads.sketch(total)
+        if role == "val" and lo == m:
+            total = None
+        for j in range(rank, min(hi, len(ids)), world):
+            if j < lo:
+                continue
+            prompt = ids[j]
+            path = parts / f"{role}-{j:03d}.npz"
+            done += 1
+            legacy = None
+            if path.exists():
+                if j >= m or (role == "val" and j <= last):
+                    continue
+                with np.load(path, allow_pickle=False) as data:
+                    if role == "cand" and "exact" in data:
+                        if str(data["exact_key"]) != key:
+                            raise ValueError("incompatible F2 candidate checkpoint")
+                        local[prompt] = json.loads(str(data["exact"]))
+                        continue
+                    legacy = dict(data)
+            count = int(task["candidate_responses" if role == "cand" else "validation_responses"])
+            arrays, acc = _compute(grads, prompt, "selection" if role == "cand" else "validation",
+                                   count, dims, draw, j < m, legacy)
+            if j < m and role == "val" and j > last:
+                if acc is not None:
+                    total = grads.combine(total, acc, 1.0 / m)
+                _save_sum(state, key, j, total, grads)
+            elif j < m and role == "cand":
+                if acc is None:
+                    item = {"exact": 0.0, "sketched": {str(d): 0.0 for d in dims}}
+                else:
+                    sketch = grads.sketch(acc)
+                    item = {"exact": grads.inner(acc, total),
+                            "sketched": {str(d): float(sketch[d] @ projected[d]) for d in dims}}
+                local[prompt] = item
+                arrays.update(exact=json.dumps(item), exact_key=key)
+            del acc
+            if not legacy or role == "cand":
+                _publish(path, arrays)
+            if rank == 0:
+                progress(done, steps + 1, stage="v11_grams", saved=True)
+                print(f"gradients: step {done} of {steps + 1} (rank 0; final step publishes matrices)", flush=True)
+    if rank == 0:
+        progress(steps, steps + 1, stage="v11_grams", saved=True)
+        print(f"gradients: step {steps} of {steps + 1} (assembling matrices)", flush=True)
+    return getattr(backend, "_gather", lambda obj: obj)(local) if m else None

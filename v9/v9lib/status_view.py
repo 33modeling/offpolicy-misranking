@@ -172,8 +172,9 @@ def restarted(tasks):
             from v11lib.measure import saved as measured
             n, total = measured(env.v9_root() / i["cohort"], task)
             if n:
+                unit = "steps (including final matrices)" if task["kind"] == "v11_grams" else "prompts"
                 out.append((task_name(i), last.get("host"), "continues",
-                            f"{n} of {total} prompts saved; started {len(rows)} times in {hours:.0f} h, every start goes on "
+                            f"{n} of {total} {unit} saved; started {len(rows)} times in {hours:.0f} h, every start goes on "
                             f"from the saved prompts"))
                 continue
         if task.get("kind") == "train":   # a long training is started often because nodes stop: stuck only when
