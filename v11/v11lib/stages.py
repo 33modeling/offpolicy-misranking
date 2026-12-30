@@ -89,7 +89,14 @@ def _measure(stage, g, task, key, *, one_folder=False, **extra):
     """one_folder: the readers of this result know only its plain folder, so with another task's result in it the
     measurement is not repeated elsewhere: it is blocked and named."""
     plain = task
-    task, path, note = measurement(g.root, task)
+    try:
+        task, path, note = measurement(g.root, task)
+        if path is not None and task["kind"] in ("v11_rates", "v11_grams"):
+            from v9lib.completion import v11_complete
+            if not v11_complete(path.parent, task):
+                return item(stage, g.cohort, key, "ready", "incomplete V11 output, resume", task=task, **extra)
+    except (ValueError, OSError) as exc:
+        return item(stage, g.cohort, key, "blocked", str(exc), **extra)
     if note and one_folder:
         if (Path(g.root) / plain["out_dir"] / "summary.json").is_file():
             return item(stage, g.cohort, key, "blocked", note, **extra)

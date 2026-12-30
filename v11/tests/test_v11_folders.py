@@ -21,11 +21,15 @@ def g(tmp_path):
 def put(g, folder, **doc):
     p = Path(g.root) / folder / "summary.json"
     p.parent.mkdir(parents=True, exist_ok=True)
+    if doc.get("task_id") == "t.new":
+        doc.update(training_seed=5, cohort_id=g.cohort, completed_update=0, responses=8)
+        (p.parent / "rows.jsonl").write_text(json.dumps(dict(prompt_id="p", rate=0.1, responses=8)) + "\n")
     p.write_text(json.dumps(doc))
     return p
 
 
-TASK = {"kind": "v11_rates", "task_id": "t.new", "snapshot_sha256": "b" * 64, "out_dir": "v11/math500/s5/S3"}
+TASK = {"kind": "v11_rates", "training_seed": 5, "completed_update": 0, "cohort_id": "olmo_math",
+        "prompt_ids": ["p"], "responses": 8, "task_id": "t.new", "snapshot_sha256": "b" * 64, "out_dir": "v11/math500/s5/S3"}
 
 
 def test_a_summary_of_another_snapshot_does_not_finish_the_measurement(g):
@@ -66,7 +70,7 @@ def test_gram_of_another_state_is_left_out(g, monkeypatch):
     put(g, task["out_dir"], task_id="t.old", snapshot_sha256="a" * 64)
     assert analysis.gram(g, 5, 25) is None and analysis.NOT_USED
     put(g, task["out_dir"], task_id=task["task_id"], snapshot_sha256="b" * 64, statistics=1)
-    assert analysis.gram(g, 5, 25)["statistics"] == 1
+    assert analysis.gram(g, 5, 25) is None  # matching ID alone is not a published matrix
 
 
 def test_the_second_initial_cache_is_read_without_its_input_too(g, monkeypatch):

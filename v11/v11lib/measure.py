@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from v9lib.operations import progress
+from v9lib.completion import v11_complete
 
 KINDS = ("v11_rates", "v11_grams")
 CHUNK = 20
@@ -57,7 +58,7 @@ def _ledger(task, ctx, out):
 
 def execute(task, ctx):
     summary = Path(ctx.out_root) / task["out_dir"] / "summary.json"
-    if ctx.broadcast(ctx.primary(summary.exists)):
+    if ctx.broadcast(ctx.primary(lambda: v11_complete(summary.parent, task))):
         return {"status": "skipped_complete", "path": str(summary)}
     return {"v11_rates": execute_rates, "v11_grams": execute_grams}[task["kind"]](task, ctx, summary)
 
@@ -71,9 +72,36 @@ def saved(root, task):
         return (sum(1 for _ in open(f, "rb")) if f.is_file() else 0), len(task["prompt_ids"])
     # The final matrix products and summary publication are a distinct safe point.
     count = len(list((out / "parts").glob("[!.]*.npz")))
-    complete = int((out / "summary.json").is_file())
+    complete = v11_complete(out, task)
     total = int(task["candidates"]) + 101
     return (total if complete else count), total
+
+
+def _resume_rates(path, ids, responses):
+    """Keep valid independent rows, recompute ambiguous prompts and preserve the damaged input."""
+    from switching.common import atomic_write_bytes
+    if not path.is_file():
+        return []
+    raw = path.read_bytes()
+    allowed, kept, seen = set(ids), {}, set()
+    for line in raw.splitlines():
+        try:
+            row = json.loads(line)
+            key = row["prompt_id"]
+            if key in seen:
+                kept.pop(key, None)
+                continue
+            seen.add(key)
+            if (key in allowed and row["responses"] == responses
+                    and type(row["rate"]) in (int, float) and 0 <= row["rate"] <= 1):
+                kept[key] = line
+        except (KeyError, ValueError, TypeError):
+            continue
+    clean = b"".join(line + b"\n" for line in kept.values())
+    if clean != raw:
+        atomic_write_bytes(path.with_name(f"rows.invalid-{time.time_ns()}.jsonl"), raw)
+        atomic_write_bytes(path, clean)
+    return list(kept)
 
 
 def execute_rates(task, ctx, summary):
@@ -84,7 +112,7 @@ def execute_rates(task, ctx, summary):
     ledger = _ledger(task, ctx, out)
     ctx.event_sink = ledger.on_meter_event if ledger else None
     try:
-        have = set(ctx.broadcast(ctx.primary(lambda: [r["prompt_id"] for r in read_jsonl(rows_path)])))
+        have = set(ctx.broadcast(ctx.primary(lambda: _resume_rates(rows_path, ids, n))))
         for k in range(0, len(ids), CHUNK):
             chunk = ids[k:k + CHUNK]
             if all(i in have for i in chunk):

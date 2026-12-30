@@ -89,6 +89,16 @@ def test_rates_continue_after_a_kill(env, monkeypatch):
     monkeypatch.setattr(backend, "evaluate", lambda chunk, **kw: seen.append(chunk) or original(chunk, **kw))
     assert json.loads(open(measure.execute({**task, "out_dir": "r2"}, env["ctx"])["path"]).read())["rate"] == a
     assert len(seen) == 2
+    path = env["root"] / "r1" / "rows.jsonl"
+    original_rows = path.read_bytes().splitlines(keepends=True)
+    damaged = b"".join(original_rows[:-2] + [original_rows[-3], b'{"torn"'])
+    path.write_bytes(damaged)
+    seen.clear()
+    assert measure.execute(task, env["ctx"])["status"] == "measured"
+    assert seen == [ids[60:]]
+    assert next(path.parent.glob("rows.invalid-*.jsonl")).read_bytes() == damaged
+    assert measure.execute(task, env["ctx"])["status"] == "skipped_complete"
+    assert json.loads((path.parent / "summary.json").read_text())["rate"] == a
 
 
 def test_whole_centring_and_reward_mix_are_computed_as_defined():
@@ -202,3 +212,27 @@ def test_batched_derivatives_match_individual_ones_and_fall_back(monkeypatch):
         monkeypatch.setattr(backend, "_logps_batch", unsupported)
         np.testing.assert_array_equal([grad.sketch(x)[16] for x in dense()], ref)
         assert grad.batch == 1
+
+
+def test_repair_result_without_reusing_invalid_completion(env):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from v11lib import stages
+    ctx = env["ctx"]
+    g = SimpleNamespace(root=env["root"], cohort="smoke_toy")
+    task = gram_task(env, env["prefix"], out_dir="repair")
+    path = Path(measure.execute(task, ctx)["path"]).parent / "grams.npz"
+    assert stages._measure("f2", g, task, "g")["state"] == "done"
+    with np.load(path) as archive:
+        arrays = dict(archive)
+    np.savez(path, **dict(arrays, cv64=np.ones(1)))
+    assert stages._measure("f2", g, task, "g")["state"] == "ready"
+    assert measure.saved(g.root, task) == (0, 141)
+    assert measure.execute(task, ctx)["status"] == "measured"
+    with np.load(path) as repaired:
+        for key in arrays:
+            np.testing.assert_array_equal(arrays[key], repaired[key])
+    assert measure.execute(task, ctx)["status"] == "skipped_complete"
+    with pytest.raises(ValueError, match="identity"):
+        measure.execute(dict(task, task_id="other"), ctx)
+    assert stages._measure("f2", g, task, "g")["state"] == "done"

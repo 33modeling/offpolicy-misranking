@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections import defaultdict
 import math
 import zipfile
+import zlib
+from functools import lru_cache
 from pathlib import Path
 
 from switching.common import atomic_write_json, read_json, read_jsonl, sha256_file, sha256_json
@@ -84,7 +86,8 @@ def _check_v11(out, task, doc):
         rates = {row["prompt_id"]: row["rate"] for row in rows}
         if (not rows or len(rows) != len(rates) or set(rates) != set(task["prompt_ids"])
                 or rates != doc["rate"] or doc["responses"] != task["responses"]
-                or any(row["responses"] != task["responses"] or not 0 <= row["rate"] <= 1 for row in rows)):
+                or any(row["responses"] != task["responses"] or type(row["rate"]) not in (int, float)
+                       or not 0 <= row["rate"] <= 1 for row in rows)):
             raise ValueError("V11 rate rows missing, duplicated or inconsistent")
         return
     candidates, vals = doc["candidate_ids"], doc["validation_ids"]
@@ -98,14 +101,53 @@ def _check_v11(out, task, doc):
         if (not math.isfinite(row["exact"]) or set(row["sketched"]) != set(map(str, doc["dims"]))
                 or not all(map(math.isfinite, row["sketched"].values()))):
             raise ValueError("invalid V11 exact check")
-    expected = {"cand_rewards", "val_rewards", "cand_lengths", "val_lengths"}
-    expected.update(f"{prefix}{d}" for prefix in ("cc", "cv", "vv") for d in doc["dims"])
+    path = out / "grams.npz"
+    stat = path.stat()
+    _matrices(path, (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns),
+              len(candidates), len(vals), task["candidate_responses"], task["validation_responses"], tuple(doc["dims"]))
+
+
+@lru_cache(maxsize=128)
+def _matrices(path, fingerprint, nc, nv, rc, rv, dims):
+    """Read each member once, checking its header, payload length and CRC. Cache only successful checks."""
+    from numpy.lib import format as fmt
+    expected = {"cand_rewards": (nc, rc), "val_rewards": (nv, rv),
+                "cand_lengths": (nc, rc), "val_lengths": (nv, rv)}
+    for d in dims:
+        expected.update({f"cc{d}": (nc, rc, rc), f"cv{d}": (nc, rc, nv, rv), f"vv{d}": (nv * rv, nv * rv)})
     try:
-        with zipfile.ZipFile(out / "grams.npz") as archive:
-            if any(archive.getinfo(k + ".npy").file_size == 0 for k in expected) or archive.testzip():
-                raise ValueError("damaged V11 matrices")
-    except (zipfile.BadZipFile, KeyError) as exc:
+        with zipfile.ZipFile(path) as archive:
+            if len(archive.namelist()) != len(set(archive.namelist())):
+                raise ValueError("duplicate V11 matrices")
+            for key, shape in expected.items():
+                info = archive.getinfo(key + ".npy")
+                with archive.open(info) as stream:
+                    if fmt.read_magic(stream) != (1, 0):
+                        raise ValueError("unexpected V11 matrix format")
+                    actual, _, dtype = fmt.read_array_header_1_0(stream)
+                    if (actual != shape or dtype.kind not in "iuf"
+                            or info.file_size != stream.tell() + math.prod(shape) * dtype.itemsize):
+                        raise ValueError("invalid V11 matrix: " + key)
+                    while stream.read(1024 * 1024):
+                        pass
+    except (zipfile.BadZipFile, KeyError, EOFError, zlib.error) as exc:
         raise ValueError("incomplete V11 matrices") from exc
+
+
+def v11_complete(out, task):
+    """A matching summary can outlive its payload. Never overwrite a foreign result."""
+    path = out / "summary.json"
+    if not path.is_file():
+        return False
+    doc = read_json(path)
+    for field in ("task_id", "snapshot_sha256", "completed_update", "training_seed", "cohort_id"):
+        if field not in doc or doc[field] != task.get(field):
+            raise ValueError("V11 measurement identity changed: " + field)
+    try:
+        _check_v11(out, task, doc)
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        return False
+    return True
 
 
 def verify_child(cohort, task):

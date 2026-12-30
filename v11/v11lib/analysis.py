@@ -354,7 +354,15 @@ def gram(g, seed, u):
     for kind in ("wide", "split"):
         p = Path(g.root) / f"v11/split/s{seed}/{kind}-u{u:03d}/summary.json"
         if p.parent.is_dir() and (snap := _state(g, seed, u)) is not None:
-            _, p, note = measurement(g.root, stages._gram_task(g, seed, u, snap, kind == "wide"))
+            from v9lib.completion import v11_complete
+            try:
+                task, p, note = measurement(g.root, stages._gram_task(g, seed, u, snap, kind == "wide"))
+                if p is not None and not v11_complete(p.parent, task):
+                    NOT_USED.add(f"{p}: incomplete V11 output")
+                    continue
+            except (ValueError, OSError) as exc:
+                NOT_USED.add(f"{p}: {exc}")
+                continue
             NOT_USED.update([note] if note else [])
         if p is not None and p.is_file():
             return _read(str(p), p.stat().st_mtime_ns)

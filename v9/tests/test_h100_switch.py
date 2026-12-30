@@ -241,7 +241,7 @@ def test_v11_worker_records_progress_and_checks_output(tmp_path, monkeypatch, ki
         task.update(prompt_ids=["p"], responses=8)
         summary = dict(task, rate={"p": 0.5})
     else:
-        task.update(candidates=1, dims=[2], exact_prompts=0)
+        task.update(candidates=1, dims=[2], exact_prompts=0, candidate_responses=2, validation_responses=3)
         summary = dict(task, candidate_ids=["a"], validation_ids=["b"], statistics={"D": 0.3}, exact=None)
     atomic_write_json(out / "summary.json", summary)
     it = common.item("f2", "olmo_math", kind, "ready", task=task)
@@ -254,8 +254,9 @@ def test_v11_worker_records_progress_and_checks_output(tmp_path, monkeypatch, ki
     if kind == "v11_rates":
         (out / "rows.jsonl").write_text('{"prompt_id":"p","responses":8,"rate":0.5}\n')
     else:
-        np.savez(out/"grams.npz", **{k: np.ones(1) for k in
-                 ("cand_rewards", "val_rewards", "cand_lengths", "val_lengths", "cc2", "cv2", "vv2")})
+        np.savez(out/"grams.npz", cand_rewards=np.ones((1, 2)), val_rewards=np.ones((1, 3)),
+                 cand_lengths=np.ones((1, 2)), val_lengths=np.ones((1, 3)),
+                 cc2=np.ones((1, 2, 2)), cv2=np.ones((1, 2, 1, 3)), vv2=np.ones((3, 3)))
     assert run() == 0
     rows = [read_json(p) for p in (tmp_path / ".h100-ops/attempts").rglob("*.json")]
     assert sorted(r["state"] for r in rows) == ["done", "failed"]
