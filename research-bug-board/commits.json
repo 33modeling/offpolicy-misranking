@@ -16672,6 +16672,46 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "b6b990c2a36c7b265c9a2714b0fd5951b7fb6fbc",
+      "at": "2026-12-30T18:35:00+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] 과거 사고 대조에서 찾은 결함 12건과 수정 내용을 연구 원장에 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/b6b990c2a36c7b265c9a2714b0fd5951b7fb6fbc",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "c7471003061162e0148656baff5064e9dca6121e",
+      "at": "2026-12-30T19:13:29+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: 자주 하는 요청과 바로 실행할 명령을 맨 위에 한국어로 정리",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/c7471003061162e0148656baff5064e9dca6121e",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "6f8c7d55ce3fa3c6b09fc8a57bc7739aea48dc26",
+      "at": "2026-12-30T19:14:20+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] AGENTS.md: report 뒤 진행률을 읽는 명령 추가",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/6f8c7d55ce3fa3c6b09fc8a57bc7739aea48dc26",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "15b421d396ed15de3a6f709c22acaba29fd8bec0",
+      "at": "2026-12-30T19:28:37+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] 작업 지침을 한 장으로 정리하고 git pull 뒤에 항상 보이게 함",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/15b421d396ed15de3a6f709c22acaba29fd8bec0",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }

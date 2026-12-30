@@ -14107,5 +14107,48 @@
         "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f"
       }
     ]
+  },
+  {
+    "id": "OPD-RESUME-010",
+    "title": "저장할 때와 이어갈 때 GPU 수가 다르면 학습이 멈춤",
+    "area": "OPD 학습 재개",
+    "severity": "high",
+    "first_reported": "2026-12-30",
+    "introduction_commit": "12980dd",
+    "cause": "저장본에 작업자가 볼 수 있는 모든 GPU의 난수 상태를 넣고, 이어갈 때 GPU 수가 같은지 검사했다. GPU 하나로 충분한 작업을 GPU 두 개짜리 작업자가 저장하고 한 개짜리 작업자가 이어받으면 오류로 끝났다. 반대의 경우도 같다.",
+    "impact": "v26/plain-2048/4b/mgsm-de/s661과 v26/within-2048/4b/mgsm-de/s661이 멈췄고, 이 둘을 기다리는 평가 네 건도 시작하지 못했다. v30과 v31의 GPU 하나짜리 학습에서도 생길 수 있었다.",
+    "attribution": "클러스터 report(2026-12-30 19:42 KST, 코드 f0d0692)의 오류 문구와 코드를 대조해 확인했다.",
+    "evidence": [
+      {
+        "kind": "source",
+        "label": "수정 커밋",
+        "url": "https://github.com/33modeling/opd-multilingual/commit/d25f573e63047cfffaabf5fab9bb10d6c6e62c6e"
+      },
+      {
+        "kind": "source",
+        "label": "회귀 시험",
+        "url": "https://github.com/33modeling/opd-multilingual/blob/d25f573e63047cfffaabf5fab9bb10d6c6e62c6e/tests_grid/test_resilience.py"
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-30",
+        "actor": "사용자",
+        "type": "reported",
+        "status": "open",
+        "text": "점검해 (클러스터 report 전달. ValueError: incompatible checkpoint: GPU stream count changed, 작업 2건 STOPPED)",
+        "evidence_kind": "user_report",
+        "url": "https://github.com/33modeling/opd-multilingual/commit/d25f573e63047cfffaabf5fab9bb10d6c6e62c6e"
+      },
+      {
+        "at": "2026-12-30",
+        "actor": "개발",
+        "type": "code_fix_verified",
+        "status": "remote_verification_pending",
+        "text": "두 작업자가 함께 가진 GPU의 난수 상태만 되돌린다. GPU 하나짜리 작업은 첫 GPU만 쓰고, 두 개짜리 작업은 GPU가 하나면 시작하지 않는다. CPU 시험만 했다. 실제 H100에서 멈춘 두 작업이 이어지는지는 미확인이다.",
+        "evidence_kind": "code_test_and_limitation",
+        "url": "https://github.com/33modeling/opd-multilingual/commit/d25f573e63047cfffaabf5fab9bb10d6c6e62c6e"
+      }
+    ]
   }
 ]
