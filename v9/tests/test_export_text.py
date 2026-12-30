@@ -35,7 +35,7 @@ def test_report_has_status_and_tables_and_rescoring_comes_later(tmp_path):
     assert "SR 51.25" in short and "SCREEN 3 left" in full and "UNFINISHED x7" in full
     calls = (tmp / "calls").read_text().splitlines()
     assert "collect 0" in calls and "rescore-code unset" in calls
-    assert sorted(p.name.rsplit(".", 1)[1] for p in (tmp / "out").iterdir()) == ["sha256", "txt", "txt"]
+    assert sorted(p.name.rsplit(".", 1)[1] for p in (tmp / "out").iterdir()) == ["log", "sha256", "txt", "txt"]
 
 
 def test_failed_collect_is_still_reported(tmp_path):

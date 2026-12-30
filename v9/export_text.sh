@@ -58,7 +58,8 @@ echo "[v9-text] file: $OUT ($(du -h "$OUT" | cut -f1))"
 echo "[v9-text] $(python3 "$REPO/scripts/short_report.py" "$OUT" || echo "(no short copy; the full file is complete)")"
 # one run in the background for the next report; it goes on where it stopped
 if [ "${V9_RESCORE_SECONDS:-300}" != 0 ]; then
-    nohup sh "$HERE/run.sh" rescore-code > /dev/null 2>&1 < /dev/null &
+    ( rc=0; setsid sh "$HERE/run.sh" rescore-code || rc=$?
+      echo "code answers scored again after the report: exit $rc" ) > "$OUTDIR/rescore-code-$HOST.log" 2>&1 < /dev/null &
 fi
 [ "$CRC" -eq 0 ] || { echo "[v9-text] collect failed, the file holds the previous tables"; exit 1; }
 echo "[v9-text] ok"
