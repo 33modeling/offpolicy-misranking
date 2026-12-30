@@ -29,3 +29,4 @@
 {"at": "2026-12-30 16:03 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v11 결과 재사용 전에 행렬과 응답 기록을 검증하고 손상된 측정을 재개. CPU 시험 79건 통과, H100 미실측."}
 {"at": "2026-12-30 16:03 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v11 완료 판정 및 응답 복구 재점검 결과를 V11-004에 추가"}
 {"at": "2026-12-30 18:34 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "과거 사고 대조에서 찾은 결함 12건(V9-021~032)을 원장에 기록"}
+{"at": "2026-12-30 19:13 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "AGENTS.md 맨 위에 report 저장과 진행률(완료/전체) 요청 처리 순서, git pull 규칙을 한국어로 추가. 실험 코드와 측정값은 그대로 유지."}

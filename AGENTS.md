@@ -1,3 +1,32 @@
+# 사용자가 이렇게 말하면 바로 이렇게 한다
+
+이 표에 있는 요청은 되묻지 말고 아래 명령을 바로 실행한다. 아래쪽 영어 안내와 다르면 이 부분이 우선한다. 명령은 저장소 맨 위 폴더에서 실행한다.
+
+| 사용자의 말 | 할 일 |
+|---|---|
+| "report txt 줘", "report 뽑아", "결과 줘", "보고서 저장해" | 아래 **report 순서** 1~4 |
+| "진행률", "몇 개 했어", "현황", "status" | `git pull --ff-only` → `bash scripts/run.sh status` → 아래 **진행률 쓰는 법** |
+
+**report 순서**
+
+1. `git pull --ff-only`
+2. `bash scripts/run.sh report` (몇 분 걸린다. 명령 제한 시간은 10분 이상으로 둔다. 파일은 명령이 알아서 새로 저장한다.)
+3. 출력에서 `-short.txt`로 끝나는 경로를 찾는다. 이것이 사용자가 달라는 report txt다. 저장 위치: `$WORK/v9-export/v9-results-<노드>-<시각>-short.txt`
+4. 아래 모양 그대로 답한다. 파일 내용은 옮겨 적거나 요약하지 않는다.
+
+```
+진행률: 완료/전체 (퍼센트) · 실행 중 N · 실패 N
+report: <-short.txt 전체 경로>
+```
+
+**진행률 쓰는 법**: 화면 맨 아래 `┃`로 시작하는 줄을 읽는다. `LEFT 97 of 100   RUNNING 2   DONE 3   FAILED 0`이면 전체는 `of` 뒤의 100, 완료는 `DONE` 뒤의 3이므로 `진행률: 3/100 (3%) · 실행 중 2 · 실패 0`이라고 쓴다. `ALL DONE 100 of 100`이면 `100/100 (100%)`이다. 이 줄이 없으면 숫자를 지어내지 말고 없다고 쓴다.
+
+**`git pull`**: 위 요청을 받을 때마다 먼저 하고, 오래 지켜보는 동안에는 한 시간에 한 번 한다. 실패하면 오류 한 줄을 알리고 지금 있는 코드로 다음 단계를 계속한다. `git reset`, `git stash`, `git checkout`으로 억지로 맞추지 않는다.
+
+**클러스터 노드가 아닌 곳**(`/group-volume`이 없음)에서는 새 report를 만들 수 없다. 그렇게 말하고, 진행률은 `PROGRESS.md`에 적힌 숫자와 그 기록 시각을 함께 알린다.
+
+---
+
 # Repository Instructions
 
 > **Before editing** · Read this guide and the [project overview](./README.md). Follow any more specific instructions along the path to each target file. Check the working tree for existing edits and identify the relevant tests before making changes.
@@ -239,7 +268,7 @@ Never:
 - Delete, move, rename or edit anything below `$WORK` (runs, checkpoints, evaluations, `.state/`, leases, `frozen/`, `locator.json`, `paper/`), or
   anything below `$WORK/v8`. Never create or edit a state, failure, done-time or evaluation file to make a task look done, failed or retried.
 - Change seeds, tau, budgets, thresholds, learning rates, cohort configs (`v8/experiments/configs/`), `v10/frozen/rule.json`, `v11/frozen/spec.json`, or the code in `v9/`, `v10/`, `v11/`, `v8/`, `srgc_rebuttal/`,
-  `scripts/` to change an outcome or to get past an error. No commits, no branch switches, no `git pull` unless the human asked.
+  `scripts/` to change an outcome or to get past an error. No commits, no branch switches. `git pull --ff-only` is allowed (top of this guide).
 - Kill a worker or a GPU process, or start anything on GPUs that another process holds.
 - Set `V9_AUTO_RETRIES`, `V9_WAIT_SECONDS`, `V9_ALLOW_FAKE`, `V9_ROOT` or `V8_ROOT` to get a different behaviour.
 - State a number (reward, count, time, error) that you did not read from the status screen or a file in this session. Do not estimate, round up to
@@ -364,10 +393,10 @@ in `$WORK/.h100-ops/reproduction.json` with the current measured values. Preserv
 ### 8.2 Before the first check
 
 1. `git merge-base --is-ancestor e717cb9 HEAD; echo $?` in the checkout prints `0` when this code has the
-   continue-after-stop change. Any other number: report "this checkout is older than e717cb9"; do not pull.
+   continue-after-stop change. Any other number: run `git pull --ff-only` and check again; if it is still older, report "this checkout is older than e717cb9".
 2. A stage-table row `other code version (git pull)` names nodes on another commit. A node on code older than
    `e717cb9` starts every long evaluation and block from its first question again. Report those nodes at once; the
-   human updates them (`git pull` and a worker restart are not yours to do).
+   human updates them (you may pull this checkout; a worker restart is not yours to do).
 
 3. `git merge-base --is-ancestor 22eca4e HEAD; echo $?` prints `0` when this checkout has the V10 stages. A node on older code never takes them.
 
