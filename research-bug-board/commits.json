@@ -16582,6 +16582,66 @@
       "attribution": [],
       "is_fix": true,
       "gemma": false
+    },
+    {
+      "hash": "67944de0acd39c1043af9d56dd591db4646142e1",
+      "at": "2026-12-30T01:28:01+09:00",
+      "author": "33modeling",
+      "title": "V9-020 저장 목록 교체 전 강제 종료와 복원 조건을 연구 원장에 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/67944de0acd39c1043af9d56dd591db4646142e1",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "baa6d06d7e47b63502aab0f507b62c4bf482136f",
+      "at": "2026-12-30T03:23:47+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v9~11: 과거 H100 사고와 대조해 찾은 빈틈을 막고 시험 추가(터미널 종료, 저장소 오류, 동시 실행, 끝없는 재시작, 미완 비교의 보정값)",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/baa6d06d7e47b63502aab0f507b62c4bf482136f",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
+    },
+    {
+      "hash": "8f6d676479ab612fe551b452d98291af713db8c3",
+      "at": "2026-12-30T12:42:30+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] short report에 결과 표를 먼저 담고 현황·실패 로그는 10%로 제한",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/8f6d676479ab612fe551b452d98291af713db8c3",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "2c8f810370cde1fed089053cbd6bb1f11ebbf3a4",
+      "at": "2026-12-30T13:12:34+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] report: 수집과 현황을 동시에 처리하고 재채점은 보고 뒤로 이동",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/2c8f810370cde1fed089053cbd6bb1f11ebbf3a4",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "0da906edbb3298d84a5bd35e08911a7de7dc9209",
+      "at": "2026-12-30T13:40:49+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] report 뒤 재채점의 종료 코드를 로그에 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/0da906edbb3298d84a5bd35e08911a7de7dc9209",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "abce0313051fb53f7f2151bf6bf1f3b947b8f4a5",
+      "at": "2026-12-30T15:43:52+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v11 F2 중복 생성과 검산 재실행을 없애고 묶음 미분과 측정 감시 추가",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/abce0313051fb53f7f2151bf6bf1f3b947b8f4a5",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
     }
   ]
 }
