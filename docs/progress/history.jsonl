@@ -27,3 +27,4 @@
 {"at": "2026-12-30 15:43 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v11 F2 첫 응답 재사용과 검산 재개, 묶음 미분, 측정 감시와 저장 검사, switch-v9 투영 전송 개선. CPU 모의시험에서 같은 통계와 행렬로 생성 호출 536→520회. 실제 H100 시간은 미측정."}
 {"at": "2026-12-30 15:44 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v11 F2 검산 재시작·응답별 계산·측정 감시 이슈 3건을 코드 원장에 추가. CPU 검증과 원격 미확인 구분."}
 {"at": "2026-12-30 16:03 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v11 결과 재사용 전에 행렬과 응답 기록을 검증하고 손상된 측정을 재개. CPU 시험 79건 통과, H100 미실측."}
+{"at": "2026-12-30 16:03 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "switch-v11 완료 판정 및 응답 복구 재점검 결과를 V11-004에 추가"}

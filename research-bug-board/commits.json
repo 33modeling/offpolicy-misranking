@@ -16642,6 +16642,26 @@
       "attribution": [],
       "is_fix": false,
       "gemma": false
+    },
+    {
+      "hash": "ce8dcbeb832d76c10bbd5b38562fa46c3ee49da0",
+      "at": "2026-12-30T15:44:31+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] Switch 측정 지연 세 건의 재현과 검증 결과를 원장에 기록",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/ce8dcbeb832d76c10bbd5b38562fa46c3ee49da0",
+      "attribution": [],
+      "is_fix": false,
+      "gemma": false
+    },
+    {
+      "hash": "e623a12fed0ae97ff95d63cf8479f8c932f04da9",
+      "at": "2026-12-30T16:03:02+09:00",
+      "author": "33modeling",
+      "title": "[Skip CI] [skip review] switch-v11 요약만 남은 측정의 완료 판정 오류 수정과 손상된 응답 복구",
+      "url": "https://github.com/33modeling/offpolicy-misranking/commit/e623a12fed0ae97ff95d63cf8479f8c932f04da9",
+      "attribution": [],
+      "is_fix": true,
+      "gemma": false
     }
   ]
 }
