@@ -38,6 +38,8 @@ wait $SPID; wait $UPID; URC=$?
     tail -40 "$LOG"
     echo "===== STATUS ====="
     cat "$OUT.status"
+    echo "===== gpu time ====="   # v9lib/gpu_time.py: where the time of the tasks went
+    sh "$HERE/run.sh" times 2>&1 || echo "(times failed)"
     echo "===== PROGRESS ====="   # read on the PC by scripts/progress.py import
     cat "$V9/progress/lines.txt" 2>/dev/null || echo "(no progress record)"
     echo "===== UNFINISHED TASKS (starts, saved update, failure record, last 50 log lines, rank stacks) ====="

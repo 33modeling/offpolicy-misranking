@@ -30,7 +30,7 @@ import tempfile
 import threading
 import time
 
-from . import env, gpu_check, node, source, storage
+from . import env, gpu_check, gpu_time, node, source, storage
 
 env.activate()
 
@@ -212,13 +212,15 @@ def done_times_dir():
     return env.v9_root() / ".state" / "done-times"
 
 
-def record_done_time(stage, it, tid, seconds):
+def record_done_time(stage, it, tid, seconds, spent=None):
     """Wall time of a finished task (the status estimates time left from these)."""
     from switching.common import atomic_write_json
     try:
         atomic_write_json(done_times_dir() / f"{tid}.json", {"task_id": tid, "stage": stage, "cohort": it["cohort"],
                                                              "key": it.get("key"), "seconds": round(seconds, 1),
                                                              **operations.measured(it),
+                                                             **{k: v for k, v in (spent or {}).items()
+                                                                if k in ("parts", "gpu_busy")},
                                                              "host": socket.gethostname(), "at": time.time()})
     except OSError:
         pass
@@ -637,8 +639,10 @@ def launch(stage, it):
             beat(state="working", doing="running a task", task_id=tid, stage=stage, cohort=cohort, key=it.get("key"),
                  task_started=t0)
             try:
+                gpu_time.CLOCK.begin(operations.measured(it)["gpus"])
                 rc = operations.monitored(_run_child, stage, it, tid, tfile, code_version(), CRASH)
                 CRASH["seconds"] = time.time() - t0
+                CRASH["time"] = gpu_time.CLOCK.end(**operations.parts(cohort, task, t0)) if rc == 0 else None
                 if rc == 0:
                     pass                     # attempt() asks the planner whether the output counts
                 elif rc != RESUMABLE and not STOP["flag"]:
@@ -652,6 +656,7 @@ def launch(stage, it):
                     CRASH.update(judged=fault is not None or not STOP["flag"], fault=fault)
                 return rc
             finally:
+                gpu_time.CLOCK.end()
                 try:
                     record.unlink(missing_ok=True)
                 except OSError:
@@ -1355,7 +1360,8 @@ def _work(stages):
             rc = NOT_ACCEPTED
             CRASH.update(why="the task ended without an error, but its output is missing or not accepted", error=None, native=None)
         if rc == 0:
-            record_done_time(stage, it, tid, CRASH["seconds"])
+            record_done_time(stage, it, tid, CRASH["seconds"], CRASH.get("time"))
+            say(f"{stage}: time of {tid}: {gpu_time.duration(CRASH['seconds'])}  {gpu_time.text(CRASH.get('time'))}".rstrip())
             schedule.completed(it)
             health.success()
             return True

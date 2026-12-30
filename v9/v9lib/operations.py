@@ -54,6 +54,35 @@ def measured(it):
     return {"kind": (it.get("task") or {}).get("kind"), "gpus": int(os.getenv("V9_NPROC", "4"))}
 
 
+def parts(cohort, task, since):
+    """Seconds per part of a task that just ended: the measured intervals of its cost ledger since it started."""
+    from .common import v9c
+    folder = v9c(cohort) / ("runs/" + task["run_id"] if task.get("kind") == "train" else str(task.get("out_dir")))
+    out = {}
+    try:
+        for path in [folder / "events.jsonl", *folder.glob("attempts/*/events.jsonl")]:
+            for line in path.read_text().splitlines() if path.is_file() and path.stat().st_mtime >= since else ():
+                e = json.loads(line)
+                if e.get("wall_seconds") and e.get("attribution") == "interval" and (e.get("start_epoch_ns") or 0) / 1e9 >= since:
+                    out[e.get("phase")] = out.get(e.get("phase"), 0.) + e["wall_seconds"]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return {str(k): v for k, v in out.items()}
+
+
+def time_rows():
+    """The finished tasks as records of gpu_time.table."""
+    rows = []
+    for path in (env.v9_root() / ".state" / "done-times").glob("*.json"):
+        try:
+            r = json.loads(path.read_text())
+            rows.append({**r, "task": r["task_id"], "block": f"{r['stage']} {r['cohort']}", "hours": r["seconds"] / 3600,
+                         "gpus": int(r.get("gpus") or 4), "worker": r.get("host"), "end": float(r["at"])})
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return rows
+
+
 class Schedule:
     """Prefer known fits near expiry. Preserve stage priority and opportunistically reuse cached model files."""
     def __init__(self):

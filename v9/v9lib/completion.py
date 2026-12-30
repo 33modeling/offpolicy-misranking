@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import json
 import math
 import zipfile
 import zlib
@@ -111,6 +112,9 @@ def _check_v11(out, task, doc):
 def _matrices(path, fingerprint, nc, nv, rc, rv, dims):
     """Read each member once, checking its header, payload length and CRC. Cache only successful checks."""
     from numpy.lib import format as fmt
+    seen, checked = _receipt(path), json.loads(json.dumps([fingerprint, nc, nv, rc, rv, dims]))
+    if ops.read(seen).get("checked") == checked:
+        return       # these bytes were read before; status, report and collect read gigabytes again each time
     expected = {"cand_rewards": (nc, rc), "val_rewards": (nv, rv),
                 "cand_lengths": (nc, rc), "val_lengths": (nv, rv)}
     for d in dims:
@@ -132,6 +136,12 @@ def _matrices(path, fingerprint, nc, nv, rc, rv, dims):
                         pass
     except (zipfile.BadZipFile, KeyError, EOFError, zlib.error) as exc:
         raise ValueError("incomplete V11 matrices") from exc
+    ops._write(seen, {"checked": checked, "path": str(path)})
+
+
+def _receipt(path):
+    from . import env
+    return env.v9_root() / ".state" / "matrices" / (sha256_json(str(path))[:32] + ".json")
 
 
 def v11_complete(out, task):
