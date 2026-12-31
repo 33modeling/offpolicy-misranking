@@ -625,6 +625,105 @@ def stage_eta(its, times, nodes):
     return head + work / k, head + work, f"{len(rest)} more task(s) at a measured median"
 
 
+def quantile(xs, q):
+    xs = sorted(xs)
+    k = (len(xs) - 1) * q
+    lo = int(k)
+    return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (k - lo)
+
+
+def kind_of(i):
+    task = i.get("task") or {}
+    return str(task.get("kind") or split_key(i.get("key", ""))[2] or "-")
+
+
+def task_times():
+    """[(stage, cohort, kind, seconds, end)] of finished tasks (.state/done-times/). A training run and an evaluation
+    of one stage differ by hours, so they are never put into one median."""
+    d = env.v9_root() / ".state" / "done-times"
+    out = []
+    for p in sorted(d.glob("*.json")) if d.is_dir() else []:
+        r = record(p)
+        sec = number(r, "seconds", p)
+        if sec and sec > 0:
+            out.append((r.get("stage"), str(r.get("cohort")), str(r.get("kind") or "-"), sec, number(r, "at", p)))
+    return out
+
+
+def task_seconds(i, times):
+    """(median, slowest quarter, borrowed) wall seconds of finished tasks like this one: same stage, cohort and kind,
+    then same stage and kind, then (borrowed) same cohort and kind of another stage, then same kind. None: no such task."""
+    s, c, k = i["stage"], str(i["cohort"]), kind_of(i)
+    for n, same in enumerate((lambda t: t[:3] == (s, c, k), lambda t: (t[0], t[2]) == (s, k),
+                              lambda t: t[1:3] == (c, k), lambda t: t[2] == k)):
+        got = [t[3] for t in times if same(t)]
+        if got:
+            return median(got), quantile(got, .75), n >= 2
+    return None
+
+
+def finish_at(tasks, seconds_of, nodes):
+    """(low, high seconds, tasks without a measured time) until every task that has a measured time is done on `nodes`
+    nodes, one task per node. low: median times; high: the slowest quarter, plus the longest task ending last."""
+    lows, highs, unmeasured = [], [], 0
+    for i in tasks:
+        if i["state"] == "done":
+            continue
+        per, own = seconds_of(i), left_seconds(i) if i["state"] == "running" else None
+        if own is not None:
+            lows.append(own); highs.append(own * (per[1] / per[0] if per and per[0] else 1))
+        elif per is None:
+            unmeasured += 1
+        else:
+            k = .5 if i["state"] == "running" else 1
+            lows.append(per[0] * k); highs.append(per[1])
+    if not lows or nodes < 1:
+        return (None, None, unmeasured) if unmeasured or nodes < 1 else (0., 0., 0)
+    k = min(nodes, len(lows))
+    lo = max(sum(lows) / k, max(lows))
+    return lo, max(lo, (sum(highs) - max(highs)) / k + max(highs)), unmeasured
+
+
+def forecast(tasks, top, now, working, idle, silent, planning_error=False):
+    """The ANSWER lines of the common screen: progress, nodes, finish, recent speed, and what 1/2/4/8 nodes would do.
+    The box line shows the same finish (top is updated)."""
+    c = top["box"]
+    box, times, cache = _box(), task_times(), {}
+
+    def seconds_of(i):   # many tasks share stage, cohort and kind
+        key = (i["stage"], i["cohort"], kind_of(i))
+        if key not in cache:
+            cache[key] = task_seconds(i, times)
+        return cache[key]
+    todo = [i for i in tasks if i["state"] != "done"]
+    on = len(set(working) | set(idle) - set(silent))
+    per_node = int(os.environ.get("V9_NPROC", "4") or 4)
+    left = [seconds_of(i) for i in todo]
+    whole = bool(todo) and all(left)
+    work = sum(x[0] * (.5 if i["state"] == "running" else 1) for i, x in zip(todo, left) if x)
+    past = [seconds_of(i) for i in tasks if i["state"] == "done"]
+    done = sum(x[0] for x in past if x) if whole and all(past) else None
+    lo, hi, unmeasured = finish_at(tasks, seconds_of, on)
+    note = "planning error, part of the tasks is unknown" if planning_error else \
+        f"{unmeasured} tasks have no measured time yet" if unmeasured else ""
+    exact = not note
+    borrowed = sum(bool(x and x[2]) for x in left)
+    if exact and borrowed:
+        note = f"{borrowed} tasks use the time of the same kind of task in another stage"
+    if todo and all(i["state"] in ("blocked", "failed") for i in todo) and not any(i.get("stale") for i in todo):
+        exact, lo, note = False, None, "nothing can start now (why: status --full)"
+    if exact and on and lo is not None and todo:
+        top.update(lo=lo, hi=hi)
+    return box.answer_lines(
+        c, now, work_done=done, work_left=work if whole else None, hours=work * per_node / 3600 if whole else None,
+        lo=lo if exact else None, hi=hi if exact else None, least=None if exact else lo,
+        working=working, idle=idle, silent=silent, gpus=on * per_node, gpus_per_node=per_node,
+        recent=box.pace([(t[4], t[3]) for t in times], work, now) if whole else None,
+        plans=[(n, finish_at(tasks, seconds_of, n)[1]) for n in box.PLAN_NODES] if todo and (exact or lo is not None) else (),
+        note=note, color=COLOR,
+        start="bash scripts/run.sh on every 4xH100 node" if top.get("start", START) == START else top["start"])
+
+
 def eta_text(lo, hi, now):
     a, b = span(lo), span(hi)
     short = "about " + a + ("" if a == b else "–" + b)
@@ -1056,7 +1155,8 @@ def render(plan, task_id, out=print, gpus=None, full=False):
 
     # invariants: read back in --full against the drawn counts, in the default screen against the stages
     parts = bottom_parts(tasks, working_rows, nodes, by_stage, errors, gpus, here, counted if full else {})
-    screen = _box().screen(details=details if full else (), **top, **parts)
+    answer = _box().answer_or_reason(forecast, tasks, top, now, parts["working"], parts["idle"], parts["silent"], bool(errors))
+    screen = _box().screen(details=details if full else (), answer=answer, **top, **parts)
     if errors:
         # The shared summary can count only planned tasks. A missing stage isn't an empty stage.
         screen[-2] += " · planned tasks only"
@@ -1066,12 +1166,12 @@ def render(plan, task_id, out=print, gpus=None, full=False):
     operations.publish(tasks, errors, lambda text: screen.insert(4 if full else 1, text), full=full)
     for line in screen:
         final(line)
-    write_progress(by_stage, stages, parts["attention"], now, errors)
+    write_progress(by_stage, stages, parts["attention"], now, errors, answer)
     # The worker exits from this same snapshot. Aliases and closed gates were removed above.
     return items, errors
 
 
-def write_progress(by_stage, stages, attention, now, errors=()):
+def write_progress(by_stage, stages, attention, now, errors=(), answer=()):
     """Counts of this moment into $WORK/v9/progress/ (LIVE.md for the agent, lines.txt for the report file). An aid
     only: no error here reaches the screen or the queue."""
     try:
@@ -1089,7 +1189,7 @@ def write_progress(by_stage, stages, attention, now, errors=()):
             rows.append(dict(id=s, label=what.get(s.upper(), s), group=s.upper(), total=len(states),
                              done=states.count("done"), running=states.count("running"),
                              failed=states.count("failed"), exp_total=None, exp_done=None))
-        return progress.record_live(env.v9_root() / "progress", code=code_commit(), stages=rows, now=now,
+        return progress.record_live(env.v9_root() / "progress", code=code_commit(), stages=rows, now=now, answer=answer,
                                     attention=[f"{s}: planning error (excluded from totals): {why}" for s, why in errors]
                                     + [f"{name}: {kind}: {why}" for name, _, kind, why in attention])
     except Exception:  # noqa: BLE001

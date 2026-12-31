@@ -29,6 +29,9 @@ KST = dt.timezone(dt.timedelta(hours=9))
 STAGE = re.compile(r"^progress (\S+) -> tasks (\d+)/(\d+) · experiments (\d+|-)/(\d+|-) · running (\d+) · failed (\d+)$")
 META = re.compile(r"^progress-record -> at (\S+) · code (\S+)$")
 TROUBLE = re.compile(r"^progress-attention -> (.+)$")
+ANSWER = re.compile(r"^progress-answer -> (.+)$")   # the ANSWER lines of the status screen (status_box.answer_lines)
+HOSTS = re.compile(r"(?<=allocated) \([^)]*\)|(?<=not counted) \([^)]*\)")   # node names stay on the cluster
+COLOR = re.compile(r"\033\[[0-9;]*m")
 PATH = re.compile(r"(?<![\w.~-])/(?:[\w.~-]+/)+[\w.~-]*")   # these lines reach the repository through `import`
 HISTORY_SHOWN = 15
 
@@ -124,6 +127,7 @@ def lines_of(live):
         d, t = r.get("exp_done"), r.get("exp_total")
         out.append(f"progress {r['id']} -> tasks {r['done']}/{r['total']} · experiments {'-' if d is None else d}/"
                    f"{'-' if t is None else t} · running {r['running']} · failed {r['failed']}")
+    out += [f"progress-answer -> {a}" for a in live.get("answer") or []]
     out += [f"progress-attention -> {a}" for a in live["attention"]]
     return "\n".join(out) + "\n"
 
@@ -144,6 +148,9 @@ def live_text(live, history, plan):
            f"(실행 중 {num(running)}, 실패 {num(failed)}). 코드 `{live['code']}`.", ""]
     if et:
         out += [f"학습·평가 묶음으로 세면 실험 {num(et)}개 중 {num(ed)}개 완료, {num(et - ed)}개 남음.", ""]
+    if live.get("answer"):
+        out += ["## 진행률, 노드, 끝나는 때", "", "누가 물으면 이 줄들로 답한다. 끝나는 때는 추정이고 노드가 바뀌면 달라진다.", ""]
+        out += [f"- {a}" for a in live["answer"]] + [""]
     out += [f"세는 단위: {plan.UNIT}", "",
             "`bash scripts/run.sh status`와 `report`를 실행할 때마다 다시 쓴다. 시각이 30분 넘게 지났으면 status를 먼저 실행한다.",
             "", "## 지난 기록과 비교", ""]
@@ -176,14 +183,15 @@ def live_text(live, history, plan):
     return "\n".join(out) + "\n"
 
 
-def record_live(folder, *, code, stages, attention=(), now):
+def record_live(folder, *, code, stages, attention=(), now, answer=()):
     """Called by status and report on the cluster. A failure here never changes or stops the status screen."""
     try:
         folder = Path(folder)
         plan = adapter()
         keep = ("id", "label", "group", "done", "total", "running", "failed", "exp_done", "exp_total")
         live = {"at": now, "code": code, "stages": [{k: s.get(k) for k in keep} for s in stages],
-                "attention": [PATH.sub("<path>", " ".join(str(a).split()))[:200] for a in list(attention)[:30]]}
+                "attention": [PATH.sub("<path>", " ".join(str(a).split()))[:200] for a in list(attention)[:30]],
+                "answer": [COLOR.sub("", str(a)).split("ANSWER ", 1)[-1] for a in answer]}
         history = read_lines(folder / "history.jsonl")
         row = {"at": round(now), "code": code, "done": total_of(stages, "done"), "total": total_of(stages, "total"),
                "running": sum(s["running"] for s in stages), "failed": sum(s["failed"] for s in stages),
@@ -209,20 +217,23 @@ def folder(root):
 
 
 def parse_report(text):
-    stages, meta, attention = {}, None, []
+    stages, meta, attention, answer = {}, None, [], []
     for line in text.splitlines():
         line = line.strip()
         if META.match(line):   # a later record in the same file replaces an earlier one
-            meta, stages, attention = META.match(line).groups(), {}, []
+            meta, stages, attention, answer = META.match(line).groups(), {}, [], []
         elif STAGE.match(line):
             sid, d, t, ed, et, run, bad = STAGE.match(line).groups()
             stages[sid] = {"done": int(d), "total": int(t), "running": int(run), "failed": int(bad),
                            "exp_done": None if ed == "-" else int(ed), "exp_total": None if et == "-" else int(et)}
         elif TROUBLE.match(line):
             attention.append(TROUBLE.match(line).group(1))
+        elif ANSWER.match(line):
+            answer.append(HOSTS.sub("", ANSWER.match(line).group(1)))
     if not meta or not stages:
         raise SystemExit("no progress lines in this file (reports made before 2026-12-29 have none)")
-    return {"at": int(meta[0]), "code": meta[1], "source": "클러스터 report", "stages": stages, "attention": attention}
+    return {"at": int(meta[0]), "code": meta[1], "source": "클러스터 report", "stages": stages, "attention": attention,
+            "answer": answer}
 
 
 def merged(plan_rows, cluster):
@@ -287,6 +298,9 @@ def render(plan, plan_rows, cluster, history):
     if new:
         n = total_of(new, "total")
         out.append(f"- 그 보고서 뒤에 추가된 작업: {num(n)}개 ({', '.join(dict.fromkeys(r['group'] for r in new))})")
+    if (cluster or {}).get("answer"):
+        out.append(f"- 그 보고서({kst(cluster['at'])})의 진행률, 노드, 끝나는 때. 뒤에 추가된 작업은 들어 있지 않다:")
+        out += [f"  - {a}" for a in cluster["answer"]]
     out += [f"- 세는 단위: {plan.UNIT}", f"- 마지막 갱신: {last.get('at', '없음')}", ""]
     out += ["## 현황을 답할 때", "",
             f"1. 클러스터 노드에서는 `bash scripts/run.sh status`를 실행하고 `{plan.LIVE}`를 읽는다. 그 숫자가 이 파일보다 우선한다.",

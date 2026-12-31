@@ -163,6 +163,13 @@ Read it from the bottom; the last two lines (the box) are the summary.
 
 - **Title**: repo, the git commit of this checkout, time in KST (Korea time). `--full` adds the `$WORK/v9` path.
 - **counts**: one count = one task of stages x1-x28, e1-e5 and f1-f16 (one training, evaluation or measurement run).
+- **`ANSWER` lines** (right above the box, short and full screen; also in `report` and `LIVE.md` where the repo has it): what
+  to repeat when a person asks how far the run is. `progress` (experiments, share of the GPU work, GPU-hours left),
+  `nodes` (allocated = working + idle; silent ones are not counted), `finish` (median to slowest-quarter measured task
+  time, if the nodes on now stay on), `recent speed` (work finished in the last 24 h, node stops included) and
+  `if the number of 4-GPU nodes were` (later end with 1, 2, 4, 8 nodes). `finish not before` = some tasks have no
+  measured time. Code: `answer_lines` and `pace` in `status_box.py` (the same file in all three repos), `forecast` in the
+  status file. Test: `test_forecast.py`.
 - **Box line 1.** `LEFT` = total - DONE. `RUNNING` = tasks a live worker holds now. `DONE` = finished. `FAILED` = tasks that failed at least once and
   are not finished: both those that restart by themselves and those that are stopped. `WAITING` = LEFT - RUNNING - FAILED: can start now, or blocked
   on an earlier step or on a V8 result. Always LEFT = RUNNING + FAILED + WAITING.
@@ -492,7 +499,7 @@ errors:   <lines of a failed collect or export, or "none">
 | queue, broken node, restarts | `v9/v9lib/orchestrate.py`, `stages.py` | `test_broken_node.py`, `test_worker_wait.py` |
 | worker without a terminal, node lock, one worker per node, start checks, `git pull` under a live worker, storage faults | `v9/run.sh`, `scripts/v9_cluster_env.sh`, `v9/v9lib/node.py`, `source.py`, `storage.py`, `orchestrate.py` | `test_node_display.py`, `test_queue_gaps.py` |
 | GPU check, processes left on a GPU | `v9/v9lib/gpu_check.py` (the same file in every cluster project: change all together), `orchestrate.py` | `test_gpu_fault.py` |
-| status screen | `v9/v9lib/status_view.py`, `unfinished.py` | `test_status_view.py`, `test_unfinished.py` |
+| status screen | `v9/v9lib/status_view.py`, `unfinished.py` | `test_status_view.py`, `test_unfinished.py`, `test_forecast.py` |
 | save and continue | `v9/v9lib/eval_resume.py`, `step_resume.py`, `checkpoints.py` | `test_eval_resume.py`, `test_step_resume.py`, `test_x15_resume.py` |
 | measurements, benchmarks, Llama | `v9/v9lib/measure.py`, `bench.py`, `llama.py` | `test_measure.py`, `test_bench.py`, `test_llama.py`, `test_fixes_20261225.py` |
 | code verifier v4, count on saved answers | `v9/v9lib/code_verifier.py`, `rescore_code.py` (`srgc_rebuttal/` itself must not change: its digest identifies the saved runs) | `test_fixes_20261225.py` |

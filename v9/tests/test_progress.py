@@ -40,6 +40,17 @@ class LiveRecord(unittest.TestCase):
         self.assertEqual((got["at"], got["code"]), (1_800_000_000, "abc1234"))
         self.assertEqual(got["attention"], ["b/x: STOPPED: cannot open <path>"])
 
+    def test_answer_lines_reach_live_md_and_the_pc_without_node_names(self):
+        answer = ["\033[1m┃\033[0m ANSWER progress 5 of 12 experiments done (41%)",
+                  "┃ ANSWER nodes 2 allocated (h100-a h100-b) · 2 working, 0 idle · 8 GPUs · 1 silent, not counted (h100-c)"]
+        progress.record_live(self.dir, code="c", stages=[stage("a", 5, 12)], now=1_800_000_000, answer=answer)
+        self.assertIn("- progress 5 of 12 experiments done (41%)\n- nodes 2 allocated (h100-a h100-b)",
+                      (self.dir / "LIVE.md").read_text(encoding="utf-8"))
+        got = progress.parse_report((self.dir / "lines.txt").read_text(encoding="utf-8"))
+        text = progress.render(progress.adapter(), [dict(id="a", label="a", group=GROUP, total=12, exp_total=None)], got, [])
+        self.assertIn("nodes 2 allocated · 2 working, 0 idle · 8 GPUs · 1 silent, not counted\n", text)
+        self.assertNotIn("h100", text)
+
     def test_history_grows_on_a_change_or_after_an_hour_and_live_shows_the_difference(self):
         t = 1_800_000_000
         for at, done in ((t, 1), (t + 60, 1), (t + 120, 2), (t + 3720, 2), (t + 7400, 5)):

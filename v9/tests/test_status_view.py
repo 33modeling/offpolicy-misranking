@@ -207,6 +207,10 @@ def test_default_screen_ends_with_table_and_box_and_adds_up(tmp_path, monkeypatc
     assert lines[0].startswith("offpolicy-misranking V9 status · code ") and lines[0].endswith(" KST")
     assert lines[-2] == "┃ LEFT 5 of 6   RUNNING 1   DONE 1   FAILED 1   WAITING 3", lines[-2]
     assert lines[-1].startswith("┃ finish unknown (") and lines[-1].endswith("· 1 node, 4 GPUs working"), lines[-1]
+    answer = [x for x in lines if x.startswith("┃ ANSWER ")]   # what an agent repeats: right above the box
+    assert lines[-2 - len(answer):-2] == answer and answer[0].startswith("┃ ANSWER progress 1 of 6 experiments done (16%)")
+    assert answer[1] == "┃ ANSWER nodes 1 allocated (n01) · 1 working, 0 idle · 4 GPUs"
+    lines = [x for x in lines if x not in answer]
     assert lines[-3] == ""
     total = lines[-4]
     assert total.split()[:5] == ["total", "1/6", "1", "5", "1"], total
