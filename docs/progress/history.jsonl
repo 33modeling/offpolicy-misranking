@@ -37,3 +37,4 @@
 {"at": "2026-12-30 23:45 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "작업마다 GPU 시간과 단계별 시간을 로그와 report에 기록하고, 확인이 끝난 V11 행렬을 다시 읽지 않게 함"}
 {"at": "2026-12-30 23:47 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "시간 기록 파일의 원본 위치 설명 수정"}
 {"at": "2026-12-31 11:06 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "status에 진행률, 배정된 노드 수, 끝나는 때, 최근 24시간 속도, 노드 수별 예측을 읽기 쉬운 줄로 추가"}
+{"at": "2027-01-01 09:09 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "README와 코드 구조도에서 모듈 간 연결과 참조 위치를 갱신했다. 실험 코드와 측정값은 그대로다."}

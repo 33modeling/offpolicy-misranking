@@ -1,84 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 742" width="940" height="742" role="img" aria-labelledby="title description">
-<title id="title">offpolicy-misranking · Code structure</title>
-<desc id="description">./ · v10/v10lib/engine.py · v10/v10lib/tasks.py · srgc_research/cli.py</desc>
-<rect width="940" height="742" rx="12" fill="#f5f8fa"/>
-<path d="M24 69H916" stroke="#b8cbd4"/>
-<text x="25" y="42" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="23" font-weight="700" text-anchor="start" fill="#0f2e41">offpolicy-misranking</text>
-<text x="915" y="41" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="500" text-anchor="end" fill="#3c5869">Git  /  13a3ba4e91</text>
-<rect x="24" y="150" width="342" height="56" rx="7" fill="#0d5357" stroke="#0d5357"/>
-<text x="38" y="173" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">offpolicy-misranking</text>
-<text x="38" y="195" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">Repository root</text>
-<text x="354" y="174" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#b0eadf">ROOT</text>
-<path d="M366 178 H397 M397 112 V244" stroke="#0b7774" stroke-width="2" fill="none"/>
-<circle cx="397" cy="178" r="3.5" fill="#0b7774"/>
-<path d="M397 112H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 107l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="103" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">contains</text>
-<rect x="526" y="84" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="107" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">v10/</text>
-<text x="540" y="129" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">./</text>
-<text x="904" y="108" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">DIR</text>
-<path d="M397 178H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 173l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="169" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">contains</text>
-<rect x="526" y="150" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="173" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">srgc_research/</text>
-<text x="540" y="195" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">./</text>
-<text x="904" y="174" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">DIR</text>
-<path d="M397 244H516" stroke="#0b7774" stroke-width="1.8"/><path d="M514 239l10 5-10 5Z" fill="#0b7774"/>
-<text x="457" y="235" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#0b7774">contains</text>
-<rect x="526" y="216" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="239" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">scripts/</text>
-<text x="540" y="261" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">./</text>
-<text x="904" y="240" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">DIR</text>
-<path d="M24 286H916" stroke="#cedae0" stroke-dasharray="3 5"/>
-<rect x="24" y="306" width="342" height="56" rx="7" fill="#152f45" stroke="#152f45"/>
-<text x="38" y="329" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">engine.py</text>
-<text x="38" y="351" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">v10/v10lib/</text>
-<text x="354" y="330" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#b0eadf">PY</text>
-<path d="M366 334 H397 M397 334 V334" stroke="#386581" stroke-width="2" fill="none"/>
-<path d="M397 334H516" stroke="#386581" stroke-width="1.8"/><path d="M514 329l10 5-10 5Z" fill="#386581"/>
-<text x="457" y="325" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#386581">imports</text>
-<rect x="526" y="306" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="329" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">rule.py</text>
-<text x="540" y="351" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">v10/v10lib/</text>
-<text x="904" y="330" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">PY</text>
-<path d="M24 382H916" stroke="#cedae0" stroke-dasharray="3 5"/>
-<rect x="24" y="402" width="342" height="56" rx="7" fill="#152f45" stroke="#152f45"/>
-<text x="38" y="425" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">tasks.py</text>
-<text x="38" y="447" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">v10/v10lib/</text>
-<text x="354" y="426" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#b0eadf">PY</text>
-<path d="M366 430 H397 M397 430 V430" stroke="#386581" stroke-width="2" fill="none"/>
-<path d="M397 430H516" stroke="#386581" stroke-width="1.8"/><path d="M514 425l10 5-10 5Z" fill="#386581"/>
-<text x="457" y="421" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#386581">imports</text>
-<rect x="526" y="402" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="425" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">rule.py</text>
-<text x="540" y="447" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">v10/v10lib/</text>
-<text x="904" y="426" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">PY</text>
-<path d="M24 478H916" stroke="#cedae0" stroke-dasharray="3 5"/>
-<rect x="24" y="558" width="342" height="56" rx="7" fill="#152f45" stroke="#152f45"/>
-<text x="38" y="581" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#ffffff">cli.py</text>
-<text x="38" y="603" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#c4e2ea">srgc_research/</text>
-<text x="354" y="582" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#b0eadf">PY</text>
-<path d="M366 586 H397 M397 520 V652" stroke="#386581" stroke-width="2" fill="none"/>
-<circle cx="397" cy="586" r="3.5" fill="#386581"/>
-<path d="M397 520H516" stroke="#386581" stroke-width="1.8"/><path d="M514 515l10 5-10 5Z" fill="#386581"/>
-<text x="457" y="511" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#386581">imports</text>
-<rect x="526" y="492" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="515" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">runtime.py</text>
-<text x="540" y="537" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">srgc_rebuttal/</text>
-<text x="904" y="516" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">PY</text>
-<path d="M397 586H516" stroke="#386581" stroke-width="1.8"/><path d="M514 581l10 5-10 5Z" fill="#386581"/>
-<text x="457" y="577" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#386581">imports</text>
-<rect x="526" y="558" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="581" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">srgc_extra_plan.py</text>
-<text x="540" y="603" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">scripts/</text>
-<text x="904" y="582" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">PY</text>
-<path d="M397 652H516" stroke="#386581" stroke-width="1.8"/><path d="M514 647l10 5-10 5Z" fill="#386581"/>
-<text x="457" y="643" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#386581">imports</text>
-<rect x="526" y="624" width="390" height="56" rx="7" fill="#ffffff" stroke="#adbfcc"/>
-<text x="540" y="647" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="700" text-anchor="start" fill="#14364a">srgc_pair_inputs.py</text>
-<text x="540" y="669" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="14" font-weight="500" text-anchor="start" fill="#466274">scripts/</text>
-<text x="904" y="648" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#12625c">PY</text>
-<path d="M24 694H916" stroke="#b8cbd4"/>
-<text x="24" y="723" font-family="DejaVu Sans,Noto Sans CJK KR,sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#3e5968">Selected paths  ·  Each arrow names the relationship it shows.</text>
-<text x="915" y="723" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="500" text-anchor="end" fill="#3e5968">33modeling</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="798" viewBox="0 0 960 798" role="img" aria-labelledby="title desc">
+<title id="title">offpolicy-misranking · Shared dependencies</title>
+<desc id="desc">./ contains → v10/ | ./ contains → srgc_research/ | ./ contains → scripts/ | engine.py imports · L30 → rule.py | tasks.py imports · L5 → rule.py | cli.py imports · L11 → runtime.py | cli.py imports · L92 → srgc_extra_plan.py | cli.py imports · L93 → srgc_pair_inputs.py</desc>
+<rect width="960" height="798" fill="#f7fafc"/>
+<text x="25" y="104" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#112b41">Shared module</text>
+<text x="934" y="104" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="400" text-anchor="end" fill="#435d70">engine.py   /   tasks.py</text>
+<g><title>v10/v10lib/engine.py</title>
+<rect x="24" y="257" width="446" height="71" rx="10" fill="#93400f" stroke="#93400f"/>
+<text x="39" y="285" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">engine.py</text>
+<text x="39" y="309" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">Engine  ·  v10/v10lib</text>
+</g>
+<g><title>v10/v10lib/tasks.py</title>
+<rect x="490" y="257" width="446" height="71" rx="10" fill="#93400f" stroke="#93400f"/>
+<text x="505" y="285" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">tasks.py</text>
+<text x="505" y="309" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">arm_block  ·  v10/v10lib</text>
+</g>
+<g><title>v10/v10lib/rule.py</title>
+<rect x="24" y="120" width="912" height="71" rx="10" fill="#93400f" stroke="#93400f"/>
+<text x="39" y="148" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">rule.py</text>
+<text x="39" y="172" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">load_rule  ·  v10/v10lib</text>
+</g>
+<path d="M247 257V198" fill="none" stroke="#435d70" stroke-width="2" stroke-linejoin="round"/>
+<path d="M242 201l5-8 5 8Z" fill="#435d70" stroke="#435d70" stroke-width="1" stroke-linejoin="round"/>
+<rect x="150" y="212" width="194" height="26" rx="0" fill="#f7fafc" stroke="none"/>
+<text x="247" y="231" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#435d70">imports · L30</text>
+<path d="M713 257V198" fill="none" stroke="#435d70" stroke-width="2" stroke-linejoin="round"/>
+<path d="M708 201l5-8 5 8Z" fill="#435d70" stroke="#435d70" stroke-width="1" stroke-linejoin="round"/>
+<rect x="616" y="212" width="194" height="26" rx="0" fill="#f7fafc" stroke="none"/>
+<text x="713" y="231" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#435d70">imports · L5</text>
+<path d="M24 340H936" fill="none" stroke="#c7d6e0" stroke-width="1" stroke-linejoin="round"/>
+<text x="25" y="370" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#112b41">Components</text>
+<text x="934" y="370" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="16" font-weight="400" text-anchor="end" fill="#435d70">   /   cli.py</text>
+<g><title>./</title>
+<rect x="24" y="386" width="446" height="71" rx="10" fill="#006858" stroke="#006858"/>
+<text x="39" y="414" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">offpolicy-misranking</text>
+<text x="39" y="438" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">Repository root</text>
+</g>
+<path d="M37 457V517H53" fill="none" stroke="#006858" stroke-width="2" stroke-linejoin="round"/>
+<path d="M49 512l7 5-7 5Z" fill="#006858" stroke="#006858" stroke-width="1" stroke-linejoin="round"/>
+<g><title>v10/</title>
+<rect x="58" y="472" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="58" y="482" width="4" height="70" rx="2" fill="#006858" stroke="none"/>
+<text x="73" y="494" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#006858">contains</text>
+<text x="457" y="494" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">DIR</text>
+<text x="73" y="522" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">v10/</text>
+<text x="73" y="546" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">./</text>
+</g>
+<path d="M37 517V618H53" fill="none" stroke="#006858" stroke-width="2" stroke-linejoin="round"/>
+<path d="M49 613l7 5-7 5Z" fill="#006858" stroke="#006858" stroke-width="1" stroke-linejoin="round"/>
+<g><title>srgc_research/</title>
+<rect x="58" y="573" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="58" y="583" width="4" height="70" rx="2" fill="#006858" stroke="none"/>
+<text x="73" y="595" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#006858">contains</text>
+<text x="457" y="595" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">DIR</text>
+<text x="73" y="623" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">srgc_research/</text>
+<text x="73" y="647" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">./</text>
+</g>
+<path d="M37 618V719H53" fill="none" stroke="#006858" stroke-width="2" stroke-linejoin="round"/>
+<path d="M49 714l7 5-7 5Z" fill="#006858" stroke="#006858" stroke-width="1" stroke-linejoin="round"/>
+<g><title>scripts/</title>
+<rect x="58" y="674" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="58" y="684" width="4" height="70" rx="2" fill="#006858" stroke="none"/>
+<text x="73" y="696" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#006858">contains</text>
+<text x="457" y="696" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">DIR</text>
+<text x="73" y="724" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">scripts/</text>
+<text x="73" y="748" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">./</text>
+</g>
+<g><title>srgc_research/cli.py</title>
+<rect x="490" y="386" width="446" height="71" rx="10" fill="#93400f" stroke="#93400f"/>
+<text x="505" y="414" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#ffffff">cli.py</text>
+<text x="505" y="438" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#f4f8ff">CLI  ·  srgc_research</text>
+</g>
+<path d="M503 457V517H519" fill="none" stroke="#93400f" stroke-width="2" stroke-linejoin="round"/>
+<path d="M515 512l7 5-7 5Z" fill="#93400f" stroke="#93400f" stroke-width="1" stroke-linejoin="round"/>
+<g><title>srgc_rebuttal/runtime.py</title>
+<rect x="524" y="472" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="524" y="482" width="4" height="70" rx="2" fill="#93400f" stroke="none"/>
+<text x="539" y="494" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#93400f">imports · L11</text>
+<text x="923" y="494" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">PY</text>
+<text x="539" y="522" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">runtime.py</text>
+<text x="539" y="546" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">srgc_rebuttal</text>
+</g>
+<path d="M503 517V618H519" fill="none" stroke="#93400f" stroke-width="2" stroke-linejoin="round"/>
+<path d="M515 613l7 5-7 5Z" fill="#93400f" stroke="#93400f" stroke-width="1" stroke-linejoin="round"/>
+<g><title>scripts/srgc_extra_plan.py</title>
+<rect x="524" y="573" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="524" y="583" width="4" height="70" rx="2" fill="#93400f" stroke="none"/>
+<text x="539" y="595" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#93400f">imports · L92</text>
+<text x="923" y="595" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">PY</text>
+<text x="539" y="623" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">srgc_extra_plan.py</text>
+<text x="539" y="647" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">select_plan  ·  scripts</text>
+</g>
+<path d="M503 618V719H519" fill="none" stroke="#93400f" stroke-width="2" stroke-linejoin="round"/>
+<path d="M515 714l7 5-7 5Z" fill="#93400f" stroke="#93400f" stroke-width="1" stroke-linejoin="round"/>
+<g><title>scripts/srgc_pair_inputs.py</title>
+<rect x="524" y="674" width="412" height="90" rx="10" fill="#ffffff" stroke="#c7d6e0"/>
+<rect x="524" y="684" width="4" height="70" rx="2" fill="#93400f" stroke="none"/>
+<text x="539" y="696" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#93400f">imports · L93</text>
+<text x="923" y="696" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="13" font-weight="700" text-anchor="end" fill="#435d70">PY</text>
+<text x="539" y="724" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="700" text-anchor="start" fill="#112b41">srgc_pair_inputs.py</text>
+<text x="539" y="748" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="15" font-weight="400" text-anchor="start" fill="#435d70">source_root  ·  scripts</text>
+</g>
+<rect x="0" y="0" width="960" height="67" rx="0" fill="#112b41" stroke="none"/>
+<rect x="23" y="19" width="5" height="29" rx="2" fill="#4bd6c7" stroke="none"/>
+<text x="42" y="42" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="23" font-weight="700" text-anchor="start" fill="#ffffff">offpolicy-misranking</text>
+<text x="935" y="41" font-family="DejaVu Sans,Noto Sans CJK KR,Apple SD Gothic Neo,sans-serif" font-size="19" font-weight="700" text-anchor="end" fill="#ddf7f4">Shared dependencies</text>
+<path d="M24 783H936" fill="none" stroke="#c7d6e0" stroke-width="1" stroke-linejoin="round"/>
 </svg>

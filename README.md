@@ -16,34 +16,34 @@ The current prompt-selection experiments run in one queue, `bash scripts/run.sh`
 rule) and [V11](v11/README.md) (the experiments of the 2026-12-27 plan).
 
 <!-- code-structure:begin -->
-## Code structure
+## Architecture
 
 [**Data flow, change impact, tests and maintenance →**](./docs/code-atlas.md)
 
-![offpolicy-misranking · Code structure](./docs/code-structure.svg)
+![offpolicy-misranking · Architecture](./docs/code-structure.svg)
 
-[Full-size SVG](./docs/code-structure.svg) · [Source tree `13a3ba4e91`](https://github.com/33modeling/offpolicy-misranking/tree/13a3ba4e91a65cd288b7cd2460976eb14276d769)
+[Full-size SVG](./docs/code-structure.svg) · [Source tree `cb405158e7`](https://github.com/33modeling/offpolicy-misranking/tree/cb405158e7005acb9e12a909065239b5b72fac6e)
 
 <details>
 <summary>Source paths and references</summary>
 
-- [`./`](https://github.com/33modeling/offpolicy-misranking/tree/13a3ba4e91a65cd288b7cd2460976eb14276d769)
-  - contains → [`v10/`](https://github.com/33modeling/offpolicy-misranking/tree/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10)
-  - contains → [`srgc_research/`](https://github.com/33modeling/offpolicy-misranking/tree/13a3ba4e91a65cd288b7cd2460976eb14276d769/srgc_research)
-  - contains → [`scripts/`](https://github.com/33modeling/offpolicy-misranking/tree/13a3ba4e91a65cd288b7cd2460976eb14276d769/scripts)
-- [`v10/v10lib/engine.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/v10lib/engine.py)
-  - [L30](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/v10lib/engine.py#L30) imports → [`v10/v10lib/rule.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/v10lib/rule.py)
-- [`v10/v10lib/tasks.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/v10lib/tasks.py)
-  - [L5](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/v10lib/tasks.py#L5) imports → [`v10/v10lib/rule.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/v10lib/rule.py)
-- [`srgc_research/cli.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/srgc_research/cli.py)
-  - [L11](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/srgc_research/cli.py#L11) imports → [`srgc_rebuttal/runtime.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/srgc_rebuttal/runtime.py)
-  - [L92](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/srgc_research/cli.py#L92) imports → [`scripts/srgc_extra_plan.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/scripts/srgc_extra_plan.py)
-  - [L93](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/srgc_research/cli.py#L93) imports → [`scripts/srgc_pair_inputs.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/scripts/srgc_pair_inputs.py)
+- [`./`](https://github.com/33modeling/offpolicy-misranking/tree/cb405158e7005acb9e12a909065239b5b72fac6e)
+  - contains → [`v10/`](https://github.com/33modeling/offpolicy-misranking/tree/cb405158e7005acb9e12a909065239b5b72fac6e/v10)
+  - contains → [`srgc_research/`](https://github.com/33modeling/offpolicy-misranking/tree/cb405158e7005acb9e12a909065239b5b72fac6e/srgc_research)
+  - contains → [`scripts/`](https://github.com/33modeling/offpolicy-misranking/tree/cb405158e7005acb9e12a909065239b5b72fac6e/scripts)
+- [`v10/v10lib/engine.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/engine.py)
+  - [L30](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/engine.py#L30) imports → [`v10/v10lib/rule.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/rule.py)
+- [`v10/v10lib/tasks.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/tasks.py)
+  - [L5](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/tasks.py#L5) imports → [`v10/v10lib/rule.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/rule.py)
+- [`srgc_research/cli.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/srgc_research/cli.py)
+  - [L11](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/srgc_research/cli.py#L11) imports → [`srgc_rebuttal/runtime.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/srgc_rebuttal/runtime.py)
+  - [L92](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/srgc_research/cli.py#L92) imports → [`scripts/srgc_extra_plan.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/scripts/srgc_extra_plan.py)
+  - [L93](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/srgc_research/cli.py#L93) imports → [`scripts/srgc_pair_inputs.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/scripts/srgc_pair_inputs.py)
 
 Related tests
 
-- [`v10/tests/test_engine_toy.py:12`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/tests/test_engine_toy.py#L12) → [`v10/v10lib/engine.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/v10/v10lib/engine.py)
-- [`tests/test_srgc_v8_nodes.py:754`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/tests/test_srgc_v8_nodes.py#L754) → [`srgc_rebuttal/runtime.py`](https://github.com/33modeling/offpolicy-misranking/blob/13a3ba4e91a65cd288b7cd2460976eb14276d769/srgc_rebuttal/runtime.py)
+- [`v10/tests/test_engine_toy.py:12`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/tests/test_engine_toy.py#L12) → [`v10/v10lib/engine.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/engine.py)
+- [`v10/tests/test_h100_switch_resume.py:6`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/tests/test_h100_switch_resume.py#L6) → [`v10/v10lib/engine.py`](https://github.com/33modeling/offpolicy-misranking/blob/cb405158e7005acb9e12a909065239b5b72fac6e/v10/v10lib/engine.py)
 
 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [AGENTS.md](./AGENTS.md)
 
