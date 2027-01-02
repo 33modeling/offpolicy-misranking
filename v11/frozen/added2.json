@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "name": "switch-v11 additions of 2027-01-02",
+  "note": "Registered before any of their runs. spec.json and added.json are not changed; nothing here changes a run id of f1 to f16. Exploratory: no verdict, no part in the main decision.",
+  "observed": {
+    "stage": "f17",
+    "question": "Cached keeps the success rates of the initial model. The rewards of its own training batches give newer rates for free. Is the gain of the switch only a consequence of comparing Alignment with old rates?",
+    "cohorts": ["olmo_math", "olmo_mbpp"],
+    "seeds": [5, 6, 7, 8, 9],
+    "policies": {"O": "Cached from update 25, each prompt ranked by a rate that moves to the reward of its own training responses", "S3O": "S3 until its switch, then O"},
+    "rate": "the value f9 chose on the validation prompts of OLMo MATH seeds 5 and 6 (frozen/v11/cheap_observed.json); no new tuning",
+    "measure": "O minus C, S3O minus S3 and S3 minus O at update 275, paired over seeds"
+  },
+  "rotate": {
+    "stage": "f18",
+    "question": "Alignment trains 25 updates on the same 4 prompts and Cached takes new ones at every update. Is Alignment worse late in training only because it repeats its prompts?",
+    "cohorts": ["olmo_math", "olmo_mbpp"],
+    "seeds": [5, 6, 7, 8, 9],
+    "top": 12,
+    "policy": "A12: at every refresh the 12 best of the 40 scored prompts are kept, and every update trains on 4 of them drawn without replacement. The scoring passes, draws and validation prompts are those of Alignment.",
+    "measure": "A12 minus A, A12 minus C and S3 minus A12 at update 275, paired over seeds"
+  },
+  "knights": {
+    "stage": "f19",
+    "question": "All results are on mathematics and short Python functions. Does the rule choose a good time on a task of another kind?",
+    "cohort": "olmo_math",
+    "seeds": [5, 6, 7, 8, 9],
+    "puzzle_seed": 20270102,
+    "people": [3, 4, 5, 6, 7],
+    "per_size": 160,
+    "records_sha256": "8d8f890c32dd7eb2691ef614e26ff31861d240528abbc3b4e597fed2255aa32d",
+    "sizes": {"candidates": 400, "validation": 100, "test": 300},
+    "curve_prompts": 100,
+    "min_mixed": 80,
+    "gate": "the runs start only when at least min_mixed of the 400 candidates have a success rate strictly between 0 and 1 under the initial model; otherwise the stage is closed and the report says so",
+    "policies": ["A", "C", "S3", "F50", "R"],
+    "measure": "mean success rate over 8 responses on the 300 test puzzles at update 275, paired over seeds; every 25 updates on the first 100 of them"
+  },
+  "replay": {
+    "thinned": "S3 with a decision at every second check (updates 50, 100, ...), replayed on the DEV paths; training is that of Alignment until the switch in both cases",
+    "swapped": "the switch time of S3 in one seed used in every other seed of the same setting, replayed on the DEV paths",
+    "note": "The DEV paths were known when the rule was designed."
+  },
+  "literature": ["2410.23123", "2502.14768", "2504.05520", "2506.05316"]
+}

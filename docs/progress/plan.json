@@ -313,5 +313,26 @@
   "group": "F16",
   "total": null,
   "exp_total": null
+ },
+ {
+  "id": "f17",
+  "label": "V11: 학습 보상으로 갱신하는 성공률(OLMo)",
+  "group": "F17",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f18",
+  "label": "V11: 문제를 바꿔 가며 쓰는 Alignment(OLMo)",
+  "group": "F18",
+  "total": null,
+  "exp_total": null
+ },
+ {
+  "id": "f19",
+  "label": "V11: 기사와 거짓말쟁이 논리 문제(OLMo)",
+  "group": "F19",
+  "total": null,
+  "exp_total": null
  }
 ]

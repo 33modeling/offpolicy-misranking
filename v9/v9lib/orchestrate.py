@@ -1,6 +1,6 @@
 """V9 worker: `sh v9/run.sh [stage]` -> python -m v9lib.orchestrate [stage].
 
-No stage: freeze-tau -> x1 -> e1 -> e2 -> e3 -> e5 -> e4 -> x2 -> x5 -> x3 -> x4 -> x8 -> x9 -> x10 -> x11 -> x12 -> x13 -> x14 -> x15 -> x16 -> x17 -> x21 -> x19 -> x20 -> x23 -> x24 -> x25 -> x26 -> x27 -> x28 -> f1 -> f2 -> f3 -> f4 -> f5 -> f6 -> f7 -> f8 -> f9 -> f10 -> f11 -> f12 -> f13 -> f14 -> f15 -> f16 -> collect. GPU tasks are taken in that priority
+No stage: freeze-tau -> x1 -> e1 -> e2 -> e3 -> e5 -> e4 -> x2 -> x5 -> x3 -> x4 -> x8 -> x9 -> x10 -> x11 -> x12 -> x13 -> x14 -> x15 -> x16 -> x17 -> x21 -> x19 -> x20 -> x23 -> x24 -> x25 -> x26 -> x27 -> x28 -> f1 -> f2 -> f3 -> f4 -> f5 -> f6 -> f7 -> f8 -> f9 -> f10 -> f11 -> f12 -> f13 -> f14 -> f15 -> f16 -> f17 -> f18 -> f19 -> collect. GPU tasks are taken in that priority
 order, one at a time; after each finished task the worker starts again from the first stage, so a
 newly unlocked high-priority task goes first. Stages with nothing ready are skipped. A failing
 stage or task is recorded and the worker continues with the rest. When nothing is ready anywhere
@@ -10,7 +10,7 @@ takes no task, or no further one, and exits with code 5.
 
 Word x23_x24 (bash v9/run.sh): the X23-X24 stages x23 -> x24, then collect.
 
-Words: status | x23_x24 | freeze-tau | x1 | e1 | e2 | e3 | e5 | e4 | x2 | x3 | x4 | x5 | x8 | x9 | x10 | x11 | x12 | x13 | x14 | x15 | x16 | x17 | x21 | x19 | x20 | x23 | x24 | x25 | x26 | x27 | x28 | f1 | f2 | f3 | f4 | f5 | f6 | f7 | f8 | f9 | f10 | f11 | f12 | f13 | f14 | f15 | f16 | collect | retry-failed
+Words: status | x23_x24 | freeze-tau | x1 | e1 | e2 | e3 | e5 | e4 | x2 | x3 | x4 | x5 | x8 | x9 | x10 | x11 | x12 | x13 | x14 | x15 | x16 | x17 | x21 | x19 | x20 | x23 | x24 | x25 | x26 | x27 | x28 | f1 | f2 | f3 | f4 | f5 | f6 | f7 | f8 | f9 | f10 | f11 | f12 | f13 | f14 | f15 | f16 | f17 | f18 | f19 | collect | retry-failed
 """
 
 from __future__ import annotations

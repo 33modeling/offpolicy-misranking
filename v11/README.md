@@ -1,8 +1,8 @@
 # switch-v11: the experiments of the 2026-12-27 plan
 
 Same commands, queue, status screen and report as V9 and V10: `bash scripts/run.sh [status|report|retry-failed]`. The
-stages `f1` to `f16` run after `x28`. Results: `$WORK/v9/paper/v11_report.txt`, record files in `$WORK/v9/paper/v11/`.
-Settings that define a run are in `v11/frozen/spec.json` (f1 to f14) and `v11/frozen/added.json` (f15, f16); `v10/frozen/rule.json` and `srgc_rebuttal/` are not changed.
+stages `f1` to `f19` run after `x28`. Results: `$WORK/v9/paper/v11_report.txt`, record files in `$WORK/v9/paper/v11/`.
+Settings that define a run are in `v11/frozen/spec.json` (f1 to f14), `v11/frozen/added.json` (f15, f16) and `v11/frozen/added2.json` (f17 to f19); `v10/frozen/rule.json` and `srgc_rebuttal/` are not changed.
 
 ## Names
 
@@ -41,6 +41,9 @@ GPU-hours are planned values from the manuscript's cost table, without evaluatio
 | f14 | seeds 15-19; closed until `fresh.open` is true in the spec | FRESH | not counted |
 | f15 | A, C, F50 and S3 from update 275 to 525 on OLMo MATH and OLMo MBPP, seeds 5-9; S3 keeps checking | E17 | not measured |
 | f16 | S3 at learning rates 3e-5 and 3e-6 on OLMo MATH, seeds 5-9; controls are the X24 runs | E18 | not measured |
+| f17 | Cached with rates that follow its own training rewards, from update 25 (O) and after the switch of S3 (S3O); OLMo MATH and MBPP, seeds 5-9 | E19 | up to 340 |
+| f18 | Alignment that draws 4 of its 12 best prompts at every update (A12); OLMo MATH and MBPP, seeds 5-9 | E20 | 320 |
+| f19 | knights-and-knaves puzzles, 400 candidates, 300 test puzzles, A, C, S3, F50, R; OLMo, seeds 5-9 | E21 | up to 570 |
 
 f15 and f16 were added on 2026-12-29, before any of their runs. They are exploratory and have no part in the decision.
 
@@ -50,6 +53,16 @@ f15 and f16 were added on 2026-12-29, before any of their runs. They are explora
   (`test_longer_training_is_the_uninterrupted_main_rule`).
 - **f16.** The cached rates describe the initial model, and the learning rate sets how fast the policy leaves it. X24 has A, C and fixed
   times at both rates, but not S3.
+
+f17 to f19 were added on 2027-01-02, before any of their runs. They are exploratory as well. Their GPU-hours are the cost table's
+values per run times the number of runs; puzzle responses may be longer or shorter than MATH responses.
+
+- **f17.** Answers "Cached wins only because its rates are never updated, or Alignment loses only to old rates". Needs the rate f9 chooses.
+- **f18.** Answers "Alignment is worse late only because it repeats 4 prompts for 25 updates". f8 tests the reverse (Cached held for 25 updates).
+- **f19.** Answers "only mathematics and short Python functions". The puzzles are made by `v11lib/knights.py`, each with exactly one answer. The
+  runs start only if at least 80 of the 400 candidates have a success rate between 0 and 1 under the initial model; otherwise the stage closes.
+
+E22 is a replay without GPU: S3 deciding at every second check, and S3 with the switch times of the other seeds.
 
 CPU only, in the report: E00, E01, E02, E05 (replays), the theorem simulations, the registered decision and sample sizes.
 
@@ -85,6 +98,6 @@ means that the condition of a branch never occurred: the policy is then the S3 r
 | training arms | `engine.py`, `tasks.py` | `tests/test_v11_engine.py` |
 | measurements | `measure.py`, `split.py` | `tests/test_v11_measure.py` |
 | policies, costs, branches after the switch | `runs.py`, `after.py` | `tests/test_v11_stages.py` |
-| queue | `stages.py` | `tests/test_v11_stages.py` |
+| queue | `stages.py`, `added.py` (f15, f16), `added2.py` and `knights.py` (f17 to f19) | `tests/test_v11_stages.py`, `tests/test_v11_added2.py` |
 | decision, simulations | `decision.py`, `simulate.py` | `tests/test_v11_decision.py` |
 | report, record files | `analysis.py`, `outputs.py`, `report.py` | `tests/test_v11_stages.py` |

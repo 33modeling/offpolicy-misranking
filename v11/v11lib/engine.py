@@ -9,6 +9,7 @@ A task whose method carries `v11` = {"arm", "spec_sha256", ...} runs under this 
   keep_cache  a fork goes on with the cache its parent had rebuilt (extension of a refreshed run)
   keep_sum  a fork of a main-rule run that has not switched goes on with the D values of its parent (f15)
   batch     how a Cached update picks its 4 prompts: {"kind": "observed" | "mixture" | "difficulty" | "periodic"}
+  rotate    {"top": k}: an Alignment refresh keeps its k best prompts and every update draws 4 of them (f18)
 
 Everything else (draws, seeds, scoring, training, snapshots, resume) is the code of the runs it is compared with.
 """
@@ -40,6 +41,9 @@ def make_v11_engine_class(seq_make):
                 self.x_p0 = {i: float(np.mean(cached_rewards[i])) for i in self.candidates}
                 self.x_rate = dict(self.x_p0)       # `observed`: the rate each prompt is ranked by now
                 self.x_picked = None
+                self.x_top = None                   # `rotate`: the best prompts of the last refresh, best first
+                if self.x.get("rotate") and not self.config.training_prompts <= int(self.x["rotate"]["top"]) <= self.config.scoring_prompts:
+                    raise ValueError(f"v11 rotate {self.x['rotate']} does not fit the batch and the scored prompts")
                 batch = self.x.get("batch") or {}
                 if batch.get("kind", "observed") not in ("observed", "mixture", "difficulty", "periodic"):
                     raise ValueError(f"unknown v11 batch rule {batch}")
@@ -91,6 +95,22 @@ def make_v11_engine_class(seq_make):
                     return tuple(self.x_picked["train_ids"])
                 return self._x_pick(candidates)
 
+            def _x_rotated(self):
+                rng = np.random.default_rng(srgc.stream_seed(self.config.seed, self.step, "v11-rotate"))
+                picks = rng.choice(len(self.x_top["ids"]), self.config.training_prompts, replace=False)
+                return [self.x_top["ids"][k] for k in sorted(int(k) for k in picks)]
+
+            def _end(self, phase, started):
+                if phase == "selection" and self.x.get("rotate") and (self.active_selection or {}).get("step") == self.step:
+                    # the ranking of this refresh, longer than the 4 prompts the base engine keeps; same scores, same ties
+                    ids, sel, val = self.active_selection["on_ids"], self._stash["selection"], self._stash["validation"]
+                    v = np.stack([val[i] for i in self.validation]).mean(axis=0)
+                    best = srgc.top_ids(ids, srgc.cosine_scores(np.stack([sel[i] for i in ids]), v), int(self.x["rotate"]["top"]),
+                                        srgc.stream_seed(self.config.seed + 1000, self.step, "online-ties"))
+                    self.x_top = {"step": self.step, "ids": list(best)}
+                    self.active_selection["train_ids"] = self._x_rotated()
+                return super()._end(phase, started)
+
             # ---- decision
             def _seq_check(self):
                 name = self.x.get("rule")
@@ -131,6 +151,10 @@ def make_v11_engine_class(seq_make):
                     ids = self._x_pick(self._draw_candidates())
                     means = self._metered("rollout_preview", t, lambda: self._training_rollout_means(ids, t))
                     self.x_picked = {"step": t, "train_ids": list(ids), "means": means}
+                if self.x.get("rotate") and self.phase == "on_policy" and t % self.config.selection_interval:
+                    if self.x_top is None or self.x_top["step"] != self.active_selection["step"]:
+                        raise ValueError(f"rotate at update {t} has no ranking of the last refresh")
+                    self.active_selection["train_ids"] = self._x_rotated()
                 ranked = self.sr_ranked_ids
                 record = super().update()
                 if self.x and self.sr_ranked_ids != ranked and record.get("metrics") is not None:
@@ -156,6 +180,8 @@ def make_v11_engine_class(seq_make):
                 s = super().state_dict()
                 if self.x:
                     s["v11"] = {"block": self.x, "rate": dict(self.x_rate)}
+                    if self.x.get("rotate"):
+                        s["v11"]["top"] = None if self.x_top is None else {"step": self.x_top["step"], "ids": list(self.x_top["ids"])}
                 return s
 
             def load_state_dict(self, state, *, fork_arm=None):
@@ -180,6 +206,7 @@ def make_v11_engine_class(seq_make):
                     if not saved or saved["block"] != self.x:
                         raise ValueError("resume requires a checkpoint of the same v11 arm and settings")
                     self.x_rate = dict(saved["rate"])
+                    self.x_top = saved.get("top")
                 self.x_picked = None
 
         V11Engine.__name__ = "V11Engine"

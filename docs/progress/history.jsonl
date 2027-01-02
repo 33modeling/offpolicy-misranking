@@ -38,3 +38,4 @@
 {"at": "2026-12-30 23:47 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "시간 기록 파일의 원본 위치 설명 수정"}
 {"at": "2026-12-31 11:06 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "status에 진행률, 배정된 노드 수, 끝나는 때, 최근 24시간 속도, 노드 수별 예측을 읽기 쉬운 줄로 추가"}
 {"at": "2027-01-01 09:09 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "README와 코드 구조도에서 모듈 간 연결과 참조 위치를 갱신했다. 실험 코드와 측정값은 그대로다."}
+{"at": "2027-01-02 18:37 KST", "total": null, "done": null, "left": null, "failed": null, "delta": {}, "note": "심사 지적 대비 실험 f17(갱신한 성공률), f18(문제를 바꾸는 Alignment), f19(논리 문제)와 계산만 하는 E22를 f16 뒤에 등록"}

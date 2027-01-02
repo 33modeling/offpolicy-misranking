@@ -16,7 +16,7 @@ import numpy as np
 from v9lib import env
 from v9lib.common import Blocked, bank, eval_records, is_complete, measurement, read_json, v8c, v9c
 
-from . import added, after, decision, rules, runs, simulate, spec, stages
+from . import added, added2, after, decision, rules, runs, simulate, spec, stages
 from .split import spearman
 
 DEV = [("DEV", c) for c in env.BANK_COHORTS]
@@ -1227,5 +1227,6 @@ def not_used(res):
 
 
 SECTIONS = (("decision", verdict), ("E00", e00), ("E01", e01), ("E02", e02), ("E03", e03), ("E04", e04), ("E05", e05), ("E06", e06), ("E07", e07), ("E08", e08),
-            ("E09", e09), ("E10", e10), ("E11", e11), ("E12", e12), ("E13", e13), ("E14", e14), ("E15", e15), ("E16", e16), ("FRESH", fresh), ("theory", theory), ("E17", added.e17), ("E18", added.e18), ("not used", not_used))
+            ("E09", e09), ("E10", e10), ("E11", e11), ("E12", e12), ("E13", e13), ("E14", e14), ("E15", e15), ("E16", e16), ("FRESH", fresh), ("theory", theory), ("E17", added.e17), ("E18", added.e18),
+            ("E19", added2.e19), ("E20", added2.e20), ("E21", added2.e21), ("E22", added2.e22), ("not used", not_used))
 

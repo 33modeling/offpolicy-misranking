@@ -16,7 +16,7 @@ from pathlib import Path
 from v9lib import env
 from v9lib.common import read_json, v8c, v9c
 
-from . import added, analysis, runs, spec
+from . import added, added2, analysis, runs, spec
 
 
 def _csv(path, columns, rows, packed=False):
@@ -46,7 +46,7 @@ def used_runs():
                 p = analysis.policy(g, seed, name)
                 if not p.why:
                     seen += [(g, seed, name, r, i, lo, hi) for r, i, lo, hi, *_ in p.segments]
-    return seen + added.used()
+    return seen + added.used() + added2.used()
 
 
 def write_all(folder, res):

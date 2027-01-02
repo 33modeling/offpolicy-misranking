@@ -486,6 +486,9 @@ STAGE_TITLES = {
     "f14": "F14 fresh seeds 15-19",
     "f15": "F15 update 525, checks going on (OLMo)",
     "f16": "F16 main rule at other learning rates (OLMo MATH)",
+    "f17": "F17 rates that follow the training rewards (OLMo)",
+    "f18": "F18 Alignment with changing prompts (OLMo)",
+    "f19": "F19 knights-and-knaves puzzles (OLMo)",
     "collect": "result files",
 }
 COHORT_NAMES = {"olmo_math": "OLMo MATH", "olmo_mbpp": "OLMo MBPP", "qwen_math": "Qwen MATH",

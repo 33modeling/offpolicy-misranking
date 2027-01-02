@@ -17,7 +17,7 @@ def empty(tmp_path, monkeypatch):
 
 
 def test_stages_are_the_last_ones_of_the_queue():
-    assert env.STAGES[-17:-1] == env.V11_STAGES and env.STAGES[-1] == "collect"
+    assert env.STAGES[-20:-1] == env.V11_STAGES and env.STAGES[-1] == "collect"
     assert set(env.V11_STAGES) <= set(PLANNERS) and set(stages.TITLES) == set(env.V11_STAGES)
     from v9lib.status_view import STAGE_TITLES
     assert {n: STAGE_TITLES[n] for n in env.V11_STAGES} == stages.TITLES

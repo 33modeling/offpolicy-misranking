@@ -26,7 +26,10 @@ TITLES = {"f1": "F1 Fixed-50, Two-neg, T3 and N3 on the confirmation sets",
           "f13": "F13 changed prompt mix",
           "f14": "F14 fresh seeds 15-19",
           "f15": "F15 update 525, checks going on (OLMo)",
-          "f16": "F16 main rule at other learning rates (OLMo MATH)"}
+          "f16": "F16 main rule at other learning rates (OLMo MATH)",
+          "f17": "F17 rates that follow the training rewards (OLMo)",
+          "f18": "F18 Alignment with changing prompts (OLMo)",
+          "f19": "F19 knights-and-knaves puzzles (OLMo)"}
 BUDGET_POLICIES = ("A", "C", "R", "F50", "T19", "S3", "T3", "N3", "B3", "REV", "REF")
 
 
@@ -832,5 +835,6 @@ def add_seeds(g, seeds):
 
 
 from .added import f15_items, f16_items  # noqa: E402,F401 - registered 2026-12-29 (v11/frozen/added.json)
+from .added2 import f17_items, f18_items, f19_items  # noqa: E402,F401 - registered 2027-01-02 (v11/frozen/added2.json)
 
 PLANNERS = {name: globals()[f"{name}_items"] for name in env.V11_STAGES}

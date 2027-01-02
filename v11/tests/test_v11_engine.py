@@ -162,3 +162,44 @@ def test_longer_training_is_the_uninterrupted_main_rule(tmp_path):
     with pytest.raises(Exception, match="keep_sum"):
         toyrun.run(env, make(env, "late", block={"keep_sum": True}, seq=True, horizon=375,
                              parent=mx.parent_from_snapshot(env["root"], rest["run_id"], 350)))
+
+
+def test_rotation_draws_from_the_best_prompts_and_resumes(tmp_path):
+    """f18: same scoring passes as Alignment, 4 of the 12 best at every update; also stopped inside a block."""
+    env, task, rows = both_ways(tmp_path, lambda e: make(e, "top12", block={"rotate": {"top": 12}}), 137)
+    plain = toyrun.plain(env, "on_continued")
+    toyrun.run(env, plain)
+    first = history(env, plain)[0]
+    assert rows[0]["on_ids"] == first["on_ids"] and rows[0]["ranking_scores"] == first["ranking_scores"]
+    assert rows[0]["selected_on_ids"] == first["selected_on_ids"]
+    for k in range(0, len(rows), 25):
+        block = rows[k:k + 25]
+        assert block[0]["selection_refreshed"] and not any(r["selection_refreshed"] for r in block[1:])
+        order = sorted(block[0]["ranking_scores"], reverse=True)
+        best = {i for i, s in zip(block[0]["on_ids"], block[0]["ranking_scores"]) if s >= order[11]}
+        used = {i for r in block for i in r["train_ids"]}
+        assert used <= best and len(used) > 4 and all(len(set(r["train_ids"])) == 4 for r in block)
+
+
+def test_rotation_over_four_prompts_is_alignment(tmp_path):
+    env = toyrun.setup(tmp_path)
+    task, plain = make(env, "top04", block={"rotate": {"top": 4}}), toyrun.plain(env, "on_continued")
+    toyrun.run(env, task), toyrun.run(env, plain)
+    assert [set(r["train_ids"]) for r in history(env, task)] == [set(r["train_ids"]) for r in history(env, plain)]
+    with pytest.raises(Exception, match="rotate"):
+        toyrun.run(env, make(env, "top41", block={"rotate": {"top": 41}}))
+
+
+def test_observed_rates_start_from_the_initial_cache_at_the_switch(tmp_path):
+    """f17: the branch of a saved Alignment state is Cached until a rate has moved, and resumes."""
+    def build(e):
+        a = toyrun.plain(e, "on_continued")
+        toyrun.run(e, a)
+        return make(e, "s3_observed", base="bank_sr_t100", block={"batch": {"kind": "observed", "rate": 0.5}},
+                    parent=mx.parent_from_snapshot(e["root"], a["run_id"], 100))
+    env, task, rows = both_ways(tmp_path, build, 160)
+    cached = make(env, "cached", base="bank_sr_t100", block={}, parent=task["parent"])
+    toyrun.run(env, cached)
+    assert set(rows[0]["train_ids"]) == set(history(env, cached)[0]["train_ids"])
+    assert all(r["observed_cache"]["same_rollouts"] for r in rows)
+    assert [r["train_ids"] for r in rows] != [r["train_ids"] for r in history(env, cached)]
