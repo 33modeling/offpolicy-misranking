@@ -32,6 +32,7 @@ TITLES = {"e1": "E1 V10 statistic on saved states (scoring only)",
           "e5": "E5 V10 seq with one cache rebuild",
           "e4": "E4 V10 two-way arm (gated)"}
 COHORT_NAMES = {"gemma_math": "Gemma MATH", "gemma_mbpp": "Gemma MBPP"}
+CONTROLS = ("three_v1", "budget_v1")
 GEMMA_BASELINES = {"alignment": "on_continued", "sr": "bank_sr_t025", "random": "uniform_early"}
 CACHED_BRANCH = 25                 # the Cached run: Cached from the 25-update prefix
 SCORE_SPEC = "v10-score-v1"
@@ -123,6 +124,31 @@ def gemma_baseline(s, seed, arm):
                          horizon=s.H, stage="v10-gemma-baseline", interval=s.cl.interval)
 
 
+def baseline_curves(stage, s, seed):
+    """Retained baseline checkpoints outside the V8 X19 and Gemma evaluation queues."""
+    from switching import matrix as mx
+    if stage == "e3":
+        methods = ("on_continued", "sr_early")
+        planned, _ = mx.build_stage("prospective", s.c, s.cl, s.root, role="test", seeds=[seed],
+                                    prospective_methods=list(methods))
+        ids = [next(t["run_id"] for t in planned if t["method_id"] == m or m in t.get("aliases", []))
+               for m in methods]
+    elif s.cohort in env.LLAMA_COHORTS:
+        ids = [entry[1] for entry in saved_runs(s, seed)[:2]]
+    else:
+        return []
+    out = []
+    for arm, rid in zip(("alignment", "sr"), ids):
+        if not is_complete(s.root, rid):
+            continue
+        for u in sorted(mx.snapshot_index(s.root, rid)):
+            if s.P < u < s.H and u % s.every == 0:
+                ev = eval_item(stage, s.cohort, s.root, rid, u, f"s{seed}.{arm}.curve{u:03d}", loc=s.loc)
+                ev.update(seed=seed, arm=arm, run_id=rid, update=u, late=True, curve=True)
+                out.append(ev)
+    return out
+
+
 def e2_items():
     def cohort_items(s):
         out = _arm_stage("e2", "seq", "v10_e2")(s)
@@ -135,6 +161,10 @@ def e2_items():
                         out.append(item("e2", s.cohort, f"s{seed}.{arm}", "blocked", str(exc), seed=seed, arm=arm))
                         continue
                     out += _train_eval("e2", s, task, f"s{seed}.{arm}", seed=seed, arm=arm)
+        for arm in CONTROLS:
+            out += _arm_stage("e2", arm, "v10_e2")(s)
+        for seed in s.seeds:
+            out += baseline_curves("e2", s, seed)
         return out
     return _per_cohort("e2", COHORTS, cohort_items)
 
@@ -176,11 +206,15 @@ def e3_items():
                 if not is_complete(s.root, pre["run_id"]):
                     # the same prefix task as X4 / X23 (same run id): whichever stage reaches it first runs it
                     out.append(item("e3", cohort, f"s{seed}.prefix", "ready", task=pre, seed=seed))
-                    out.append(item("e3", cohort, f"s{seed}.seq", "blocked", "waiting for the prefix of this seed",
-                                    seed=seed, arm="seq"))
+                    for arm in ("seq", *CONTROLS):
+                        out.append(item("e3", cohort, f"s{seed}.{arm}", "blocked", "waiting for the prefix of this seed",
+                                        seed=seed, arm=arm))
                     continue
-                task = seq_run(s, seed, "seq", "v10_e3", fresh_parent(s, seed))
-                out += _train_eval("e3", s, task, f"s{seed}.seq", seed=seed, arm="seq")
+                parent = fresh_parent(s, seed)
+                for arm in ("seq", *CONTROLS):
+                    task = seq_run(s, seed, arm, "v10_e3", parent)
+                    out += _train_eval("e3", s, task, f"s{seed}.{arm}", seed=seed, arm=arm)
+                out += baseline_curves("e3", s, seed)
         except Blocked as exc:
             out.append(item("e3", cohort, "all", "blocked", str(exc)))
         except Exception as exc:  # noqa: BLE001

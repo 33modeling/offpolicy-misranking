@@ -134,11 +134,13 @@ def make_seq_engine_class(base_make, *, run_dir_for=None, rule_path=None):
                         "arm": self.seq["arm"], "rule_sha256": self.seq["rule_sha256"]}
 
             def _seq_cost(self, rec, pass_seconds):
-                """Budget-aware value (recorded only): D - lambda, rule `secondary.budget_aware`."""
+                """Budget-aware value: D - lambda, rule `secondary.budget_aware`."""
                 rec["selection_gpu_seconds"] = pass_seconds
                 train = [r.get("training_gpu_seconds") for r in self.history
                          if isinstance(r.get("training_gpu_seconds"), (int, float))]
                 per_update = sum(train) / len(train) if train else None
+                if self.seq["arm"] == "budget_v1" and not train:
+                    per_update = self.seq_extra.get("prefix_seconds")
                 kappa = lam = None
                 if per_update and pass_seconds is not None and per_update > 0:
                     kappa = pass_seconds / per_update
@@ -150,22 +152,46 @@ def make_seq_engine_class(base_make, *, run_dir_for=None, rule_path=None):
             def _seq_switch(self, t, rec, out):
                 decision = {"completed_update": t, "action": "switch", "reason": "v10_self_normalized_sum",
                             "rule_id": self.seq["arm"], "S": out["S"], "V": out["V"], "n": out["n"]}
+                if self.seq["arm"] in ("three_v1", "budget_v1"):
+                    decision["reason"] = "v10_" + self.seq["arm"]
                 self._log_decision(decision)
                 self._enter("sr", t, decision)
                 self.switched_at = t          # the base engine trains this update with the Cached batch
                 self.seq_probes = []
                 self.seq_extra["switches"].append(t)
 
-            def _seq_check(self):
+            def _seq_measure(self):
                 """Forward check of the refresh that has just been scored (inside the selection phase)."""
                 t = self.step
                 sel, val = self._stash.get("selection"), self._stash.get("validation")
                 if sel is None or val is None or self._seq_half is None:
                     raise RuntimeError("v10 check: the refresh left no scored vectors")
-                rec = self._seq_values(t, self.active_selection["on_ids"], sel, val, self._seq_half,
+                return self._seq_values(t, self.active_selection["on_ids"], sel, val, self._seq_half,
                                        self.active_selection["train_ids"], "forward")
-                self.seq_forward.append(rec["D"])
+
+            def _seq_check(self, rec=None):
+                if rec is None:
+                    rec = self._seq_measure()
+                t = self.step
+                if self.seq["arm"] == "budget_v1":
+                    # Include this pass, never the training step that follows the decision.
+                    self._seq_cost(rec, self.costs["selection_gpu_seconds"] - self._before_pass)
+                    # Timing can vary across ranks. Use one decision input on all ranks.
+                    import sys
+                    dist = sys.modules.get("torch.distributed")
+                    if dist and dist.is_available() and dist.is_initialized():
+                        payload = [{key: rec[key] for key in ("selection_gpu_seconds", "kappa",
+                                    "training_gpu_seconds_per_update", "budget_lambda", "D_budget_aware")}]
+                        dist.broadcast_object_list(payload, src=0)
+                        rec.update(payload[0])
+                    if rec["D_budget_aware"] is None or not np.isfinite(rec["D_budget_aware"]):
+                        raise RuntimeError("budget_v1 requires measured selection and prior training times")
+                    self.seq_forward.append(rec["D_budget_aware"])
+                else:
+                    self.seq_forward.append(rec["D"])
                 out = rule_mod.decide(self.seq_forward)
+                if self.seq["arm"] == "three_v1":
+                    out["switch"] = len(self.seq_forward) >= 3 and max(self.seq_forward[-3:]) < 0
                 rec.update(n=out["n"], S=out["S"], V=out["V"], t=rule_mod.t_statistic(self.seq_forward),
                            rule_fires=out["switch"], decision="continue")
                 if not self.seq.get("decide"):
@@ -265,6 +291,11 @@ def make_seq_engine_class(base_make, *, run_dir_for=None, rule_path=None):
             def _end(self, phase, started):
                 if (phase == "selection" and self.seq is not None and self._seq_due == self.step
                         and self._seq_pending is None):
+                    if self.seq["arm"] == "budget_v1":
+                        rec = self._seq_measure()
+                        result = super()._end(phase, started)
+                        self._seq_check(rec)
+                        return result
                     self._seq_check()
                 return super()._end(phase, started)
 
@@ -306,12 +337,14 @@ def make_seq_engine_class(base_make, *, run_dir_for=None, rule_path=None):
                 self._seq_due = t if due or returned else None
                 if returned:
                     self._seq_pending = {"skip": True}     # this update's refresh reuses the probe: no second check
+                self._before_pass = self.costs["selection_gpu_seconds"]
                 record = super().update()
                 rec = self._seq_pending
                 self._seq_due, self._seq_pending = None, None
                 if rec is not None and not rec.get("skip"):
                     rec["cosine"] = list(record.get("ranking_scores") or [])
-                    self._seq_cost(rec, record.get("selection_gpu_seconds"))
+                    if self.seq["arm"] != "budget_v1":
+                        self._seq_cost(rec, record.get("selection_gpu_seconds"))
                     self.seq_checks.append(rec)
                     self._seq_file()
                     record["v10"] = {"D": rec["D"], "S": rec["S"], "V": rec["V"], "n": rec["n"],
@@ -352,6 +385,10 @@ def make_seq_engine_class(base_make, *, run_dir_for=None, rule_path=None):
                 else:
                     self.seq_checks, self.seq_forward, self.seq_probes = [], [], []
                     self.seq_extra = {"refreshed_at": None, "returns": [], "drift": [], "switches": []}
+                    if self.seq["arm"] == "budget_v1":
+                        times = [r.get("training_gpu_seconds") for r in state.get("history", [])]
+                        if times and all(isinstance(t, (int, float)) and t > 0 for t in times):
+                            self.seq_extra["prefix_seconds"] = sum(times) / len(times)
                 self._seq_file()
 
         SeqEngine.__name__ = "SeqEngine"

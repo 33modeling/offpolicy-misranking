@@ -13,7 +13,9 @@ FAMILY = "fixed_srrefresh"     # ledger components of a v10 arm: on_selection, t
 def arm_block(arm, rule=None, sha=None):
     if rule is None:
         rule, sha = rule_mod.load_rule()
-    spec = rule["arms"][arm]
+    # Distinct versioned controls inherit only Seq's measurement protocol.
+    # Do not change the frozen file or the identity of existing experiments.
+    spec = rule["arms"]["seq" if arm in ("three_v1", "budget_v1") else arm]
     return {"arm": arm, "rule_sha256": sha, "decide": bool(spec.get("decide")),
             "refresh": bool(spec.get("refresh")), "two_way": bool(spec.get("two_way"))}
 

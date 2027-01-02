@@ -101,3 +101,29 @@ def test_closed_gate_items_are_marked_for_the_status_screen(monkeypatch):
     assert len(items) == len(st.COHORTS) and all(status_view.not_needed(i) for i in items)
     monkeypatch.setattr(st, "reverse_gate", lambda s: ("wait", "waiting for the e1 reverse probe", {}))
     assert not any(status_view.not_needed(i) for i in st.e4_items())
+
+
+def test_online_comparison_matrix(monkeypatch):
+    from types import SimpleNamespace
+
+    def setting(cohort, fresh=False):
+        seeds = list(range(10, 15) if fresh else range(5, 10))
+        return SimpleNamespace(cohort=cohort, seeds=seeds, root="test",
+                               prefix=lambda seed: (cohort, seed),
+                               prefix_tasks={seed: {"run_id": str(seed)} for seed in seeds})
+
+    monkeypatch.setattr(st, "Setting", setting)
+    monkeypatch.setattr(st, "fresh_setting", lambda cohort: setting(cohort, True))
+    monkeypatch.setattr(st, "fresh_parent", lambda s, seed: s.prefix(seed))
+    monkeypatch.setattr(st, "is_complete", lambda *args: True)
+    monkeypatch.setattr(st, "baseline_curves", lambda *args: [])
+    monkeypatch.setattr(st, "gemma_baseline", lambda s, seed, arm: s.prefix(seed))
+    monkeypatch.setattr(st, "seq_run", lambda s, seed, arm, role, parent: parent)
+    monkeypatch.setattr(st, "_train_eval", lambda stage, s, task, key, **kw: [(task, kw["arm"])])
+    for planned, cohorts, seeds in ((st.e2_items(), st.COHORTS, range(5, 10)),
+                                    (st.e3_items(), env.BANK_COHORTS, range(10, 15))):
+        assert len(planned) == len(set(planned))
+        for cohort in cohorts:
+            for seed in seeds:
+                for arm in ("seq", "three_v1", "budget_v1"):
+                    assert ((cohort, seed), arm) in planned

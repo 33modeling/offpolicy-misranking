@@ -52,14 +52,13 @@ the cosine scores Alignment ranked by, and the earlier forms computed with the w
 (`a_j^h = <v, p_j^h>` for the half sums): the inner-product form `Cov_j(a^A, a^B) / sd_j(a/2) - Cov_j(z(q), a/2)`
 (its null mean is slightly negative, -0.02 in units of the half-score sd, because the divisor grows with the same
 covariance), the half-selector form, the cross-fitted top-k contrast (k = 4), `rho_hat = Corr_j(a^A, a^B)`,
-`r_c_hat = Corr_j(q, a)`. Budget-aware value `D - lambda`, not used by any run; the report (E6) replays the rule and its controls on it offline:
+`r_c_hat = Corr_j(q, a)`. The online control `budget_v1` applies `D - lambda`. E6 separately replays this adjustment offline.
 
     lambda = (kappa / I) * ( mean_j(mbar_j) / c_kn + Cov_j(z(q), mbar) )
     kappa  = GPU-seconds of this pass / mean training GPU-seconds per update of the run so far
     I = 25 (check interval), c_kn = 1.694 for k = 4 of n = 40
 
-A run records the value at its own checks from its update records (none before its first update, so the first
-check has no value). An e1 scoring task loads its state as a fork and holds no update records, so the report
+The original Seq run records the adjustment after each update. The budget control computes it before training. An e1 scoring task loads its state as a fork and holds no update records, so the report
 completes the value for the e1 checks: the recorded pass GPU-seconds, `mean_mbar` and Cached term, divided by the
 mean training GPU-seconds per update of the run that made the state, up to that state (that run's ledger; for the
 update-25 state the update records inside the prefix checkpoint). A check it cannot complete is named in E6.
@@ -121,7 +120,7 @@ same candidates, D and the secondary values, n, S, V, t, decision, validation-gr
 split cost, rule SHA-256. The same list is in the engine state (`latest.pt` and every snapshot), so a resumed run
 continues with the same history; the file is rewritten from the state. `rule.replay` reproduces a run's decisions
 from the file. Training-batch rewards are in the run's `updates.jsonl` (every update). Held-out rewards are the
-evaluation records: update 275 for every run; for `seq` in e2 / e3 and the Gemma baselines also every other retained
+evaluation records: update 275 for every run; for Seq and its two online controls in E2 / E3 and Gemma baselines also every other retained
 state (50, 75, ..., 250), queued last (taken only when no other task is ready), because one evaluation costs as much
 as several scoring passes. `seq_refresh` and `seq2` are evaluated at update 275 only.
 
@@ -133,8 +132,8 @@ The plain Alignment runs of the Llama and Gemma cohorts (`on_continued`) also wr
 | Stage | What | New GPU work |
 |---|---|---|
 | e1 | one scoring pass per saved state: the Alignment trajectory at 25..250 and the Cached run at 75, 125, 175, 225 (reverse probe), seeds 5-9. OLMo-3 / Qwen3.5: V8 bank runs. Llama: X1 runs (Alignment states only if that run did not record the statistic). Gemma: reverse probe on the e2 Cached baseline. A state that is not there is one status line "skipped so far". | passes only |
-| e2 | `seq`, eight cohorts, seeds 5-9. Gemma: also Alignment, Cached, Random | 40 runs + 30 Gemma baselines |
-| e3 | `seq`, seeds 10-14, OLMo-3 / Qwen3.5 (prefixes and baselines: X4, X23) | 20 runs |
+| e2 | `seq`, `three_v1`, `budget_v1`, eight cohorts, seeds 5-9. Gemma: also Alignment, Cached, Random | 120 runs + 30 Gemma baselines |
+| e3 | `seq`, `three_v1`, `budget_v1`, seeds 10-14, OLMo-3 / Qwen3.5 (prefixes and baselines: X4, X23) | 60 runs |
 | e5 | `seq_refresh`, eight cohorts, seeds 5-9 | 40 runs |
 | e4 | `seq2`, only in a cohort whose reverse probe fires the mirrored rule in some seed; otherwise status shows "not needed" and why | gated |
 
@@ -146,6 +145,35 @@ prefixes. Fixed switch and SR-GC do not exist for Gemma and are not added.
 The report section also replays rule controls offline (fixed times, the V8 SR-GC and plateau rows, two negative in
 a row, one-shot sign, t thresholds 0.5 / 1.5 / 2) on the recorded SR-GC contrast and on D of e1, against the
 existing branches.
+
+## Online comparison protocol (2027-01-02)
+
+The two versioned controls add 80 E2 and 40 E3 training jobs if none have run.
+They inherit the frozen measurement, start from the same prefix as Seq and have
+separate run IDs. Existing Seq checkpoints and the frozen rule file stay intact.
+The controls test whether using magnitudes or charging for ranking improves
+held-out accuracy over waiting for three negative signs.
+
+* `three_v1` requires three successive strictly negative D values. Zero breaks a streak.
+* `budget_v1` uses the same stopping inequality on D minus lambda. Use the current
+  scoring time and mean time per completed training update since the fork, using
+  the prefix history for the first decision. Rank zero supplies the timing adjustment.
+  The state saves adjusted history. New timings after a restart may differ.
+* E1 pairs D and measured d by update. Only complete trajectories count toward
+  agreement of stopping times. Both methods continuing through 250 counts as agreement.
+* E2 and E3 compare at update 275 and under a common GPU-time cap. For each seed
+  take the least continuation cost through 275 across the three rules, Alignment
+  and Cached. For each run use the latest 25-update boundary from 50 to 275
+  under that cap. Report actual spend and update, with no interpolation. This is a
+  separate comparison from the fixed replay budgets. The final split is required.
+  Missing measurements leave the affected comparison open. Training rewards never
+  substitute for evaluation. E3 and E2 Llama/Gemma are confirmation cohorts.
+
+The existing report writes `paper/v10_report.json` (online audit, run IDs,
+per-seed scores and differences), `paper/v10_report.txt` and `paper/v10_checks.csv`.
+Per-run sources are `runs/<run_id>/seq_checks.jsonl`, training logs, ledger
+and retained checkpoints every 25 updates. No H100 results were collected
+when these controls were added.
 
 ## What the cohorts need on the cluster
 

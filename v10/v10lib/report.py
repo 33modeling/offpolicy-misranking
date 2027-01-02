@@ -375,7 +375,13 @@ def e1_section(L, res, items):
                 ds = [(u, fw[u]["check"]["D"]) for u in sorted(fw)]
                 full = [u for u, _ in ds] == list(range(s.P, s.H, s.every))
                 t_new = rule_mod.rule_seq(ds) if full else "pending"
-                t_old = rule_mod.rule_seq(sorted(old.items())) if old and all(v is not None for v in old.values()) else "n/a"
+                expected = list(range(s.P, s.H, s.every))
+                complete = full and all(old.get(u) is not None for u in expected)
+                t_old = rule_mod.rule_seq([(u, old[u]) for u in expected]) if complete else "n/a"
+                if complete:
+                    rec.setdefault("paired_checks", {})[seed] = {
+                        **agreement([(d, old[u]) for u, d in ds]), "estimated_stop": t_new,
+                        "measured_stop": t_old, "same_stop": t_new == t_old}
                 L.append(f"  seed {seed}: D " + " ".join(f"{u}:{d:+.2e}" for u, d in ds))
                 if old:
                     L.append(f"          d " + " ".join(f"{u}:{d:+.2e}" for u, d in sorted(old.items()) if d is not None))
@@ -394,6 +400,10 @@ def e1_section(L, res, items):
                          + f"; mirrored rule fires at: {at}")
         if own_checks:
             L.insert(own_line, f"  checks recorded by the Alignment runs themselves: {own_checks}")
+        if rec.get("paired_checks"):
+            stops = list(rec["paired_checks"].values())
+            L.append(f"  Identical stop including both never: {sum(t['same_stop'] for t in stops)}/{len(stops)} "
+                     f"complete pairs of {len(s.seeds)} planned seeds.")
         if pairs:
             rec["agreement"] = agreement(pairs)
             a = rec["agreement"]
@@ -480,6 +490,96 @@ def e6_section(L, res):
                 None if B is None else (lambda t: (t, outcome(rows, t)))(fn(B))))
 
 
+ONLINE = ("seq", "three_v1", "budget_v1", "alignment", "sr")
+
+
+def cost_grid(cohort, rid):
+    """Read the surviving lineage once. Require every training step before using an endpoint."""
+    from switching.ledger import REQUIRED, component_totals, views
+    from switching.matrix import manifest
+    from switching.runner import run_events
+    root = run_root(cohort, rid)
+    if root is None:
+        return None
+    family = manifest(root, rid)["task"]["method"]["family"]
+    events = list(run_events(Path(root) / "runs" / rid))
+    updates = {e.get("completed_update") for e in events if e.get("source_phase") == "training"
+               and e.get("attribution") != "exclusive_stage" and e.get("gpu_seconds") is not None}
+    if not set(range(25, 275)) <= updates:
+        return None
+    grid = {}
+    for u in range(50, 276, 25):
+        totals, missing = component_totals(events, min_update=25, max_update=u)
+        if any(m.get("component") in REQUIRED[family] - {"prefix", "cache_build"} for m in missing):
+            return None
+        grid[u] = views(totals, family)["continuation_algorithm"]
+    return grid
+
+
+def matched_endpoints(grids):
+    """Common cap within seed, chosen from costs before looking at held-out scores."""
+    for arm in ONLINE:
+        g = grids.get(arm)
+        if not g or set(g) != set(range(50, 276, 25)):
+            return None
+        times = [g[u] for u in sorted(g)]
+        if any(t is None or not math.isfinite(t) or t <= 0 for t in times):
+            return None
+        if any(a >= b for a, b in zip(times, times[1:])):
+            return None
+    cap = min(grids[arm][275] for arm in ONLINE)
+    if any(grids[arm][50] > cap for arm in ONLINE):
+        return None
+    return cap, {arm: max(u for u, t in grids[arm].items() if t <= cap) for arm in ONLINE}
+
+
+def online_pairs(lines, res, stage, cohort, seeds, items):
+    from v9lib.common import eval_item
+    vals, ids = values(items, cohort)
+    at_cap = {a: {} for a in ONLINE}
+    audit = {}
+    lines.append(f"{stage} {cohort}: online held-out accuracy, seeds {seeds[0]}-{seeds[-1]}")
+    for seed in seeds:
+        runs = {a: ids.get(a, {}).get(seed) for a in ONLINE}
+        entry = audit[seed] = {"runs": runs}
+        if not all(runs.values()) or not all(seed in vals.get(a, {}) for a in ONLINE):
+            entry["reason"] = "missing completed run or final evaluation"
+            continue
+        try:
+            grids = {a: cost_grid(cohort, rid) for a, rid in runs.items()}
+            match = matched_endpoints(grids)
+            if match is None:
+                entry["reason"] = "incomplete costs or no common post-prefix checkpoint"
+                continue
+            cap, ends = match
+            entry.update(cap_gpu_seconds=cap, updates=ends,
+                         used_gpu_seconds={a: grids[a][u] for a, u in ends.items()})
+            for a, u in ends.items():
+                if u == 275:
+                    at_cap[a][seed] = vals[a][seed]
+                else:
+                    ev = eval_item(stage, cohort, run_root(cohort, runs[a]), runs[a], u, "paired")
+                    if ev["state"] == "done" and ev.get("value") is not None:
+                        at_cap[a][seed] = float(ev["value"])
+                    else:
+                        entry.setdefault("missing_final_split", []).append(a)
+            lines.append(f"  s{seed}: cap {cap / 3600:.3f} GPU-h, updates " +
+                         " ".join(f"{a}={u}" for a, u in ends.items()))
+        except Exception as exc:
+            entry["reason"] = f"{type(exc).__name__}: {exc}"
+    block = res.setdefault("online", {}).setdefault(stage, {})[cohort] = {"audit": audit}
+    for seed, entry in audit.items():
+        if "reason" in entry or "missing_final_split" in entry:
+            lines.append(f"  s{seed}: {entry.get('reason') or 'missing final split '+str(entry['missing_final_split'])}")
+    for name, scores in (("update275", vals), ("equal_gpu_cap", at_cap)):
+        rec = block[name] = {"held_out": {a: scores.get(a, {}) for a in ONLINE}}
+        for a, b in (("seq", "three_v1"), ("budget_v1", "seq"), ("budget_v1", "alignment"),
+                     ("budget_v1", "sr"), ("seq", "alignment"), ("seq", "sr")):
+            pair = paired(scores.get(a, {}), scores.get(b, {}), seeds)
+            rec[f"{a}_minus_{b}"] = pair
+            lines.append(f"  {name} {a} - {b}: {fmt_pair(pair)}")
+
+
 def write_report():
     from switching.common import atomic_write_json, atomic_write_text, utc_now
     from v9lib import stages as v9s
@@ -510,6 +610,16 @@ def write_report():
     arm_section(L, res, "E3  seq on fresh seeds 10-14 (confirmation)", "e3", "seq", env.BANK_COHORTS,
                 lambda c: list(st.FRESH_SEEDS), plans["e3"], by(fresh),
                 "Baselines: X4 (OLMo-3 MATH) and X23 (the other three) runs of the same seeds.")
+    L += ["Online controls: three_v1 switches on three consecutive D < 0. budget_v1 uses Seq on D-lambda.",
+          "Common cap per seed: minimum cost to 275 across five arms. Last 25-update checkpoint under cap.",
+          "Excludes shared prefix, initial cache and evaluation. Includes scoring. Separate from E6 replay."]
+    for stage, cohorts, seeds_of, base in (("e2", st.COHORTS, old_seeds, x1),
+                                            ("e3", env.BANK_COHORTS, lambda c: list(st.FRESH_SEEDS), fresh)):
+        for cohort in cohorts:
+            online_pairs(L, res, stage, cohort, seeds_of(cohort), plans[stage] + base)
+        for arm in st.CONTROLS:
+            arm_section(L, res, f"{stage} online control {arm}", stage + "_" + arm, arm,
+                        cohorts, seeds_of, plans[stage], by(base), "Same prefixes as Seq.")
     rows_csv = e1_section(L, res, plans["e1"])
     arm_section(L, res, "E5  seq_refresh (cache rebuilt once when the training-batch success rates drift)", "e5",
                 "seq_refresh", st.COHORTS, old_seeds, plans["e5"], by(x1 + plans["e2"]),

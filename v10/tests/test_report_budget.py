@@ -50,3 +50,39 @@ def test_e1_check_without_kappa_is_completed_from_the_source_run(tmp_path, monke
     # nothing to complete it from: stays open
     assert report.budget_value(S, 6, 50, {"check": check, "source": {"run_id": "gone"}}, 1.694) is None
     assert report.budget_value(S, 6, 75, {"check": {"D": 0.1}, "source": {"run_id": "traj"}}, 1.694) is None
+
+
+def test_matched_cap_never_uses_later_or_incomplete_observations(monkeypatch):
+    from v9lib import common
+    arms = report.ONLINE
+    grids = {a: {u: (u - 25) * (i+1) for u in range(50, 276, 25)} for i, a in enumerate(arms)}
+    cap, ends = report.matched_endpoints(grids)
+    assert cap == 250 and list(ends.values()) == [275, 150, 100, 75, 75]
+    monkeypatch.setattr(report, "cost_grid", lambda c, rid: grids[rid])
+    monkeypatch.setattr(report, "run_root", lambda c, rid: None)
+    def evaluate(stage, cohort, root, rid, u, key):
+        assert u == ends[rid]
+        return {"state": "ready"} if rid == "sr" else {"state": "done", "value": .2}
+    monkeypatch.setattr(common, "eval_item", evaluate)
+    items = [dict(cohort="test", arm=a, run_id=a, state="done", seed=s, value=.5)
+             for a in arms for s in range(5, 10)]
+    res = {}
+    report.online_pairs([], res, "e2", "test", list(range(5, 10)), items)
+    r = res["online"]["e2"]["test"]
+    assert r["update275"]["seq_minus_three_v1"]["zero"] == 5
+    assert r["equal_gpu_cap"]["seq_minus_three_v1"]["mean_pp"] == 30
+    assert r["equal_gpu_cap"]["seq_minus_sr"]["n"] == 0
+    grids["sr"][75] = None
+    assert report.matched_endpoints(grids) is None
+
+
+def test_cost_grid_uses_every_training_step(monkeypatch):
+    from switching import matrix, runner
+    monkeypatch.setattr(report, "run_root", lambda *args: ".")
+    monkeypatch.setattr(matrix, "manifest", lambda *args: {"task": {"method": {"family": "fixed_srrefresh"}}})
+    events = [dict(completed_update=i, source_phase="training", component="training",
+                   state="finished", gpu_seconds=1., event_id=str(i)) for i in range(25, 275)]
+    monkeypatch.setattr(runner, "run_events", lambda path: events)
+    assert report.cost_grid("cohort", "fake")[275] == 250
+    events.pop(12)
+    assert report.cost_grid("cohort", "fake") is None

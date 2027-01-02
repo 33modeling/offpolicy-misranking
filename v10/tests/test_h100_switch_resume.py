@@ -1,4 +1,5 @@
 """Same switch-v10 rule, rollback across two scoring blocks, no GPU."""
+import pytest
 import toyrun
 from switching.common import read_json, read_jsonl
 from v9lib.checkpoints import protected_training
@@ -6,9 +7,13 @@ from v9lib.completion import check_train
 from v10lib.engine import read_checks
 
 
-def test_switch_rule_restores_verified_retained_step(tmp_path):
+@pytest.mark.parametrize("arm", ["seq", "three_v1", "budget_v1"])
+def test_switch_rule_restores_verified_retained_step(tmp_path, arm, monkeypatch):
+    # Hold measured cost adjustment fixed when comparing different wall-clock runs.
+    from v10lib import rule
+    monkeypatch.setattr(rule, "budget_lambda", lambda *args: 0.001)
     fixture = toyrun.setup(tmp_path, horizon=53)
-    base, cut = (toyrun.seq(fixture, role=name) for name in ("base", "cut"))
+    base, cut = (toyrun.seq(fixture, arm=arm, role=name) for name in ("base", "cut"))
     assert toyrun.run(fixture, base) == "completed_horizon"
     full = tmp_path / "runs" / base["run_id"]
     interrupted = tmp_path / "runs" / cut["run_id"]

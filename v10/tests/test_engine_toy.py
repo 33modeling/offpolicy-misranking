@@ -291,3 +291,25 @@ def test_report_cost_is_the_v9_incremental_scope(env, monkeypatch):
     assert got is not None and got["total"] == costs.run_cost(env["root"], t["run_id"], lo=25)
     if got["total"] is not None:
         assert got["total"] >= got["selection"] + got["training"] - 1e-9
+
+
+@pytest.mark.parametrize("arm,at", [("three_v1", 100), ("budget_v1", 50)])
+def test_online_controls(env, monkeypatch, arm, at):
+    forced(monkeypatch, [0., -1., -1., -1.] if arm == "three_v1" else [1., 1.])
+    monkeypatch.setattr(rule, "budget_lambda", lambda *args: 2.)
+    t = toyrun.seq(env, arm=arm, role="controls")
+    assert toyrun.run(env, t) == "completed_horizon"
+    rows = checks(env, t)
+    assert [r["update"] for r in rows] == list(range(25, at+1, 25))
+    assert rows[-1]["decision"] == "switch"
+    if arm == "budget_v1":
+        assert all(r["D"] == 1 and r["D_budget_aware"] == -1 for r in rows)
+        assert rows[-1]["S"] == -2
+    assert toyrun.final_state(env, t)["v8"]["transition_update"] == at
+    assert {s for _, s, _, _ in trajectory(env, t, at)} == {"sr"}
+    from v10lib import report
+    rid = t["run_id"]
+    monkeypatch.setattr(report, "run_root", lambda *args: env["root"])
+    assert set(report.cost_grid("test", rid)) == set(range(50, 276, 25))
+    assert set(report.block_rewards(env["root"], rid, 25, 275)) == set(range(25, 276, 25))
+    assert set(range(50, 276, 25)) <= set(mx.snapshot_index(env["root"], rid))
